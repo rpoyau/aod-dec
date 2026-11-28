@@ -32,6 +32,7 @@ const TK_AND: int = 18
 const TK_OR: int = 19
 const TK_NOT: int = 20
 const TK_RETURN: int = 21
+const TK_ENUM: int = 22
 
 const TK_LPAREN: int = 30
 const TK_RPAREN: int = 31
@@ -64,6 +65,8 @@ const TK_GT: int = 65
 const TK_GE: int = 66
 const TK_CMP: int = 67
 const TK_DCOLON: int = 68
+const TK_SLASH: int = 69
+const TK_QUESTION: int = 70
 
 const TY_UNIT: int = 0
 const TY_INT: int = 1
@@ -72,15 +75,17 @@ const TY_T1: int = 3
 const TY_B8: int = 4
 const TY_B64: int = 5
 const TY_BYTES: int = 6
+const TY_RATIO: int = 7
 const TY_ADDR8: int = 8
 const TY_STRUCT_BASE: int = 100
+const TY_TUPLE_BASE: int = 500
 const TY_FN_BASE: int = 1000
-const TY_LIST_BASE: int = 10000
+const TY_LIST_BASE: int = 4096
 
 const ELF_BASE_VADDR: int = 0x00400000
 const ELF_ENTRY_VADDR: int = 0x00400078
-const RT_TABLE_VADDR: int = 0x00400F00
-const FN_TABLE_VADDR: int = 0x00401000
+const RT_TABLE_VADDR: int = 0x00401100
+const FN_TABLE_VADDR: int = 0x00401240
 
 const RT_ALLOC: int = 0
 const RT_CLI_ARGS: int = 1
@@ -113,6 +118,8 @@ const RT_EMIT_T1: int = 27
 const RT_ASSERT_FAIL: int = 28
 const RT_PACK_TRIT32: int = 29
 const RT_UNPACK_TRIT32: int = 30
+const RT_WRITE_RAW: int = 31
+const RT_WRITE_INT_RAW: int = 32
 
 # ============================================================================
 # Section 2: Compiler Data Structures
@@ -160,6 +167,9 @@ struct StructDef:
     field_names: [bytes]
     field_tys: [int]
 
+struct TupleDef:
+    elem_tys: [int]
+
 struct ConstDef:
     unit_id: int
     name: bytes
@@ -181,6 +191,7 @@ struct SymTab:
     fns: [FnSig]
     imports: [ImportBind]
     aliases: [ModAlias]
+    tuples: [TupleDef]
 
 struct LocalVar:
     name: bytes
@@ -1204,6 +1215,53 @@ dec add_rt_fn(acc: RtLayoutAcc, code: bytes) -> RtLayoutAcc:
         push(acc.blobs, code),
     )
 
+dec build_rt_write_raw() -> bytes:
+    let wr_bytes = join_bytes([
+        b3(0x48, 0x8B, 0x17),
+        b4(0x48, 0x8D, 0x77, 0x08),
+        b5(0xBF, 1, 0, 0, 0),
+        b5(0xB8, 1, 0, 0, 0),
+        b2(0x0F, 0x05),
+    ])
+    join_bytes([
+        b4(0x48, 0x83, 0x3F, 0x00),
+        jz_over(wr_bytes),
+        b1(0xC3),
+    ])
+
+dec build_rt_write_int_raw() -> bytes:
+    let neg_adj = cb2(b4(0x41, 0xB0, 0x01, 0x48), b2(0xF7, 0xD8))
+    let dig_step = join_bytes([
+        b2(0x31, 0xD2),
+        b3(0x49, 0xF7, 0xF1),
+        b3(0x80, 0xC2, 0x30),
+        b3(0x48, 0xFF, 0xC9),
+        b2(0x88, 0x11),
+        b3(0x48, 0x85, 0xC0),
+    ])
+    let dig_loop = cb2(dig_step, jz_over(jmp_back(len(dig_step) + 6)))
+    let put_minus = cb2(b3(0x48, 0xFF, 0xC9), b3(0xC6, 0x01, 0x2D))
+    join_bytes([
+        b4(0x48, 0x83, 0xEC, 0x28),
+        bytes([b8(0x48), b8(0x8D), b8(0x4C), b8(0x24), b8(0x20)]),
+        b3(0x48, 0x89, 0xF8),
+        b3(0x45, 0x31, 0xC0),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(neg_adj),
+        bytes([b8(0x41), b8(0xB9), b8(10), b8(0), b8(0), b8(0)]),
+        dig_loop,
+        b3(0x45, 0x84, 0xC0),
+        jz_over(put_minus),
+        bytes([b8(0x48), b8(0x8D), b8(0x54), b8(0x24), b8(0x20)]),
+        b3(0x48, 0x29, 0xCA),
+        b3(0x48, 0x89, 0xCE),
+        b5(0xBF, 1, 0, 0, 0),
+        b5(0xB8, 1, 0, 0, 0),
+        b2(0x0F, 0x05),
+        b4(0x48, 0x83, 0xC4, 0x28),
+        b1(0xC3),
+    ])
+
 dec build_rt_section(main_idx: int, main_prints_int: int) -> bytes:
     let st_code = build_start_code(main_idx, main_prints_int)
     let helpers: [bytes] = [
@@ -1238,6 +1296,14 @@ dec build_rt_section(main_idx: int, main_prints_int: int) -> bytes:
         build_rt_assert_fail(),
         build_rt_pack_trit32(),
         build_rt_unpack_trit32(),
+        build_rt_write_raw(),
+        build_rt_write_int_raw(),
+        b1(0xC3),
+        b1(0xC3),
+        b1(0xC3),
+        b1(0xC3),
+        b1(0xC3),
+        b1(0xC3),
         b1(0xC3),
     ]
     let init_acc = RtLayoutAcc(ELF_ENTRY_VADDR + len(st_code), [], [st_code])
@@ -1246,7 +1312,7 @@ dec build_rt_section(main_idx: int, main_prints_int: int) -> bytes:
     let pad_len = (RT_TABLE_VADDR - ELF_ENTRY_VADDR) - len(code_blob)
     assert pad_len >= 0
     let tbl_blob = join_bytes(fin_acc.ptrs)
-    assert len(tbl_blob) == 256
+    assert len(tbl_blob) == 320
     cb3(code_blob, make_nops(pad_len), tbl_blob)
 
 dec build_elf64_headers(total_len: int) -> bytes:
@@ -1346,7 +1412,11 @@ dec top_line_kind(src: bytes, pos: int, limit: int) -> int:
             select(
                 has_prefix_at(src, pos, limit, b"const "),
                 TK_CONST,
-                select(has_prefix_at(src, pos, limit, b"use "), TK_USE, 0),
+                select(
+                    has_prefix_at(src, pos, limit, b"use "),
+                    TK_USE,
+                    select(has_prefix_at(src, pos, limit, b"enum "), TK_ENUM, 0),
+                ),
             ),
         ),
     )
@@ -1981,6 +2051,17 @@ dec lex_punct_tilde(st: LexState, p: int, c0: int) -> LexState:
     )
 
 dec lex_punct_only_tilde(st: LexState, p: int, c0: int) -> LexState:
+    select(
+        c0 == 47,
+        push_punct(st, p + 1, 0, TK_SLASH),
+        select(
+            c0 == 63,
+            push_punct(st, p + 1, 0, TK_QUESTION),
+            lex_punct_must_tilde(st, p, c0),
+        ),
+    )
+
+dec lex_punct_must_tilde(st: LexState, p: int, c0: int) -> LexState:
     assert c0 == 126
     push_punct(st, p + 1, 0, TK_TILDE)
 
@@ -2033,7 +2114,14 @@ dec join_segs_loop(segs: [bytes], idx: int, limit: int, acc: bytes) -> bytes:
         ),
     )
 
-dec build_mod_path(base_dir: bytes, segs: [bytes], count: int) -> bytes:
+dec build_mod_path(base_dir: bytes, stdlib_dir: bytes, segs: [bytes], count: int) -> bytes:
+    select(
+        count >= 2 and segs[0] == b"stdlib" and len(stdlib_dir) > 0,
+        cb3(stdlib_dir, b"/", cb2(join_segs_loop(segs, 1, count, b""), b".dec")),
+        build_rel_mod_path(base_dir, segs, count),
+    )
+
+dec build_rel_mod_path(base_dir: bytes, segs: [bytes], count: int) -> bytes:
     let rel = cb2(join_segs_loop(segs, 0, count, b""), b".dec")
     select(len(base_dir) == 0, rel, cb3(base_dir, b"/", rel))
 
@@ -2079,6 +2167,7 @@ struct LoadState:
     units: [UnitRec]
     imports: [ImportBind]
     aliases: [ModAlias]
+    stdlib_dir: bytes
 
 dec parse_use_block_items(toks: [Tok], pos: int, from_uid: int, target_uid: int, acc: [ImportBind]) -> [ImportBind]:
     let k = toks[pos].kind
@@ -2103,11 +2192,11 @@ dec parse_use_item_one(toks: [Tok], pos: int, from_uid: int, target_uid: int, ac
 dec finish_use_block_colon(st: LoadState, cur_uid: int, toks: [Tok], sc: SegScanOut) -> LoadState:
     let segs = sc.segs
     let u = st.units[cur_uid]
-    let mpath = build_mod_path(u.dir, segs, len(segs))
+    let mpath = build_mod_path(u.dir, st.stdlib_dir, segs, len(segs))
     let eu = ensure_unit(st.units, mpath)
     let next_aliases = push(st.aliases, ModAlias(cur_uid, segs[len(segs) - 1], eu.uid))
     let next_imports = parse_use_block_items(toks, sc.pos + 1, cur_uid, eu.uid, st.imports)
-    LoadState(eu.units, next_imports, next_aliases)
+    LoadState(eu.units, next_imports, next_aliases, st.stdlib_dir)
 
 dec finish_use_inline(st: LoadState, cur_uid: int, toks: [Tok], sc: SegScanOut) -> LoadState:
     let segs = sc.segs
@@ -2116,21 +2205,21 @@ dec finish_use_inline(st: LoadState, cur_uid: int, toks: [Tok], sc: SegScanOut) 
     let has_as = toks[sc.pos].kind == TK_IDENT and toks[sc.pos].text == b"as" and toks[sc.pos + 1].kind == TK_IDENT
     select(
         has_as,
-        finish_use_mod_alias(st, cur_uid, build_mod_path(u.dir, segs, n), toks[sc.pos + 1].text),
+        finish_use_mod_alias(st, cur_uid, build_mod_path(u.dir, st.stdlib_dir, segs, n), toks[sc.pos + 1].text),
         select(
             n == 1,
-            finish_use_mod_alias(st, cur_uid, build_mod_path(u.dir, segs, 1), segs[0]),
-            finish_use_single_sym(st, cur_uid, build_mod_path(u.dir, segs, n - 1), segs[n - 1]),
+            finish_use_mod_alias(st, cur_uid, build_mod_path(u.dir, st.stdlib_dir, segs, 1), segs[0]),
+            finish_use_single_sym(st, cur_uid, build_mod_path(u.dir, st.stdlib_dir, segs, n - 1), segs[n - 1]),
         ),
     )
 
 dec finish_use_mod_alias(st: LoadState, cur_uid: int, mpath: bytes, alias_name: bytes) -> LoadState:
     let eu = ensure_unit(st.units, mpath)
-    LoadState(eu.units, st.imports, push(st.aliases, ModAlias(cur_uid, alias_name, eu.uid)))
+    LoadState(eu.units, st.imports, push(st.aliases, ModAlias(cur_uid, alias_name, eu.uid)), st.stdlib_dir)
 
 dec finish_use_single_sym(st: LoadState, cur_uid: int, mpath: bytes, sym: bytes) -> LoadState:
     let eu = ensure_unit(st.units, mpath)
-    LoadState(eu.units, push(st.imports, ImportBind(cur_uid, sym, eu.uid, sym)), st.aliases)
+    LoadState(eu.units, push(st.imports, ImportBind(cur_uid, sym, eu.uid, sym)), st.aliases, st.stdlib_dir)
 
 dec process_one_use(st: LoadState, cur_uid: int, blk: TopBlock) -> LoadState:
     let u = st.units[cur_uid]
@@ -2148,16 +2237,19 @@ dec process_one_use(st: LoadState, cur_uid: int, blk: TopBlock) -> LoadState:
         ),
     )
 
-dec process_unit_uses_loop(st: LoadState, cur_uid: int, blks: [TopBlock], bidx: int) -> LoadState:
+struct UnitUseAcc:
+    st: LoadState
+    cur_uid: int
+
+dec process_unit_use_step(acc: UnitUseAcc, blk: TopBlock) -> UnitUseAcc:
     select(
-        bidx >= len(blks),
-        st,
-        select(
-            blks[bidx].kind == TK_USE,
-            process_unit_uses_loop(process_one_use(st, cur_uid, blks[bidx]), cur_uid, blks, bidx + 1),
-            process_unit_uses_loop(st, cur_uid, blks, bidx + 1),
-        ),
+        blk.kind == TK_USE,
+        UnitUseAcc(process_one_use(acc.st, acc.cur_uid, blk), acc.cur_uid),
+        acc,
     )
+
+dec process_unit_uses_loop(st: LoadState, cur_uid: int, blks: [TopBlock], _bidx: int) -> LoadState:
+    fold(blks, UnitUseAcc(st, cur_uid), process_unit_use_step).st
 
 dec load_units_worklist(st: LoadState, cursor: int) -> LoadState:
     select(
@@ -2169,19 +2261,20 @@ dec load_units_worklist(st: LoadState, cursor: int) -> LoadState:
         ),
     )
 
-dec load_all_units(entry_path: bytes) -> LoadState:
+dec load_all_units(entry_path: bytes, stdlib_dir: bytes) -> LoadState:
     let src0 = read_file_bytes(entry_path)
     let blks0 = split_source_blocks(src0, 1)
     let units0: [UnitRec] = [UnitRec(entry_path, dirname_bytes(entry_path), src0, blks0)]
     let empty_imp: [ImportBind] = []
     let empty_al: [ModAlias] = []
-    load_units_worklist(LoadState(units0, empty_imp, empty_al), 0)
+    load_units_worklist(LoadState(units0, empty_imp, empty_al, stdlib_dir), 0)
 
 struct TypeScope:
     structs: [StructDef]
     imports: [ImportBind]
     aliases: [ModAlias]
     cur_uid: int
+    tuples: [TupleDef]
 
 dec find_struct_in_unit_loop(structs: [StructDef], uid: int, name: bytes, idx: int, n: int) -> int:
     select(
@@ -2197,30 +2290,33 @@ dec find_struct_in_unit_loop(structs: [StructDef], uid: int, name: bytes, idx: i
 dec find_struct_in_unit(structs: [StructDef], uid: int, name: bytes) -> int:
     find_struct_in_unit_loop(structs, uid, name, 0, len(structs))
 
-dec find_const_in_unit_loop(consts: [ConstDef], uid: int, name: bytes, idx: int, n: int) -> int:
-    select(
-        idx >= n,
-        -1,
-        select(
-            consts[idx].unit_id == uid and consts[idx].name == name,
-            idx,
-            find_const_in_unit_loop(consts, uid, name, idx + 1, n),
-        ),
-    )
+struct FindSymAcc:
+    uid: int
+    name: bytes
+    idx: int
+    found: int
 
-dec find_fn_in_unit_loop(fns: [FnSig], uid: int, name: bytes, idx: int, n: int) -> int:
-    select(
-        idx >= n,
-        -1,
-        select(
-            fns[idx].unit_id == uid and fns[idx].name == name,
-            idx,
-            find_fn_in_unit_loop(fns, uid, name, idx + 1, n),
-        ),
+dec find_const_fold_step(acc: FindSymAcc, c: ConstDef) -> FindSymAcc:
+    let next_found = select(
+        acc.found >= 0,
+        acc.found,
+        select(c.unit_id == acc.uid and c.name == acc.name, acc.idx, -1),
     )
+    FindSymAcc(acc.uid, acc.name, acc.idx + 1, next_found)
+
+dec find_const_in_unit_loop(consts: [ConstDef], uid: int, name: bytes, _idx: int, _n: int) -> int:
+    fold(consts, FindSymAcc(uid, name, 0, -1), find_const_fold_step).found
+
+dec find_fn_fold_step(acc: FindSymAcc, f: FnSig) -> FindSymAcc:
+    let next_found = select(
+        acc.found >= 0,
+        acc.found,
+        select(f.unit_id == acc.uid and f.name == acc.name, acc.idx, -1),
+    )
+    FindSymAcc(acc.uid, acc.name, acc.idx + 1, next_found)
 
 dec find_fn_in_unit(fns: [FnSig], uid: int, name: bytes) -> int:
-    find_fn_in_unit_loop(fns, uid, name, 0, len(fns))
+    fold(fns, FindSymAcc(uid, name, 0, -1), find_fn_fold_step).found
 
 dec find_import_bind_loop(imports: [ImportBind], uid: int, name: bytes, idx: int, n: int) -> int:
     select(
@@ -2297,7 +2393,77 @@ dec unwrap_list_ty(ty: int) -> int:
 
 dec is_nominal_ty(ty: int) -> bool:
     let base = unwrap_list_ty(ty)
-    base >= TY_STRUCT_BASE and base < TY_FN_BASE
+    base >= TY_STRUCT_BASE and base < TY_TUPLE_BASE
+
+dec is_tuple_ty(ty: int) -> bool:
+    ty < 0 or (ty >= TY_TUPLE_BASE and ty < TY_FN_BASE)
+
+dec int_lists_eq_loop(a: [int], b: [int], idx: int, n: int) -> bool:
+    select(
+        idx >= n,
+        true,
+        select(a[idx] == b[idx], int_lists_eq_loop(a, b, idx + 1, n), false),
+    )
+
+dec int_lists_eq(a: [int], b: [int]) -> bool:
+    select(len(a) != len(b), false, int_lists_eq_loop(a, b, 0, len(a)))
+
+dec find_tuple_ty_loop(tuples: [TupleDef], elems: [int], idx: int, n: int) -> int:
+    select(
+        idx >= n,
+        -1,
+        select(
+            int_lists_eq(tuples[idx].elem_tys, elems),
+            idx,
+            find_tuple_ty_loop(tuples, elems, idx + 1, n),
+        ),
+    )
+
+dec find_tuple_ty(tuples: [TupleDef], elems: [int]) -> int:
+    find_tuple_ty_loop(tuples, elems, 0, len(tuples))
+
+struct TupleInternOut:
+    ty: int
+    tuples: [TupleDef]
+
+dec intern_tuple_ty(tuples: [TupleDef], elems: [int]) -> TupleInternOut:
+    let idx = find_tuple_ty(tuples, elems)
+    select(
+        idx >= 0,
+        TupleInternOut(TY_TUPLE_BASE + idx, tuples),
+        TupleInternOut(TY_TUPLE_BASE + len(tuples), push(tuples, TupleDef(elems))),
+    )
+
+dec pack_inline_tuple(elems: [int]) -> int:
+    let n = len(elems)
+    assert n >= 2 and n <= 4
+    let e0 = elems[0]
+    let e1 = elems[1]
+    let e2 = select(n >= 3, elems[2], 0)
+    let e3 = select(n >= 4, elems[3], 0)
+    assert e0 >= 0 and e0 < 32768 and e1 >= 0 and e1 < 32768 and e2 >= 0 and e2 < 32768 and e3 >= 0 and e3 < 32768
+    let p = (n * 1152921504606846976) + e0 + (e1 * 32768) + (e2 * 1073741824) + (e3 * 35184372088832)
+    0 - p
+
+dec unpack_inline_tuple_loop(rem: int, idx: int, n: int, acc: [int]) -> [int]:
+    select(
+        idx >= n,
+        acc,
+        unpack_inline_tuple_loop(rem // 32768, idx + 1, n, push(acc, rem % 32768)),
+    )
+
+dec tuple_elem_tys(sym: SymTab, ty: int) -> [int]:
+    select(
+        ty < 0,
+        unpack_inline_tuple(0 - ty),
+        sym.tuples[ty - TY_TUPLE_BASE].elem_tys,
+    )
+
+dec unpack_inline_tuple(p: int) -> [int]:
+    let n = p // 1152921504606846976
+    let body = p % 1152921504606846976
+    let empty_e: [int] = []
+    unpack_inline_tuple_loop(body, 0, n, empty_e)
 
 dec assert_nominal_compat(expected: int, actual: int) -> int:
     assert (not (expected != 0 and is_nominal_ty(expected))) or actual == expected
@@ -2320,6 +2486,7 @@ dec find_local_idx_loop(locals: [LocalVar], name: bytes, idx: int) -> int:
 struct TypeParse:
     pos: int
     ty: int
+    tuples: [TupleDef]
 
 dec parse_type_toks(toks: [Tok], pos: int, sc: TypeScope) -> TypeParse:
     let tk = toks[pos]
@@ -2327,8 +2494,8 @@ dec parse_type_toks(toks: [Tok], pos: int, sc: TypeScope) -> TypeParse:
         tk.kind == TK_LBRACKET,
         parse_list_type(toks, pos + 1, sc),
         select(
-            tk.kind == TK_LPAREN and toks[pos + 1].kind == TK_RPAREN,
-            TypeParse(pos + 2, TY_UNIT),
+            tk.kind == TK_LPAREN,
+            parse_paren_or_tuple_type(toks, pos + 1, sc),
             parse_named_type(toks, pos, sc),
         ),
     )
@@ -2336,7 +2503,49 @@ dec parse_type_toks(toks: [Tok], pos: int, sc: TypeScope) -> TypeParse:
 dec parse_list_type(toks: [Tok], pos: int, sc: TypeScope) -> TypeParse:
     let inner = parse_type_toks(toks, pos, sc)
     assert toks[inner.pos].kind == TK_RBRACKET
-    TypeParse(inner.pos + 1, TY_LIST_BASE + inner.ty)
+    TypeParse(inner.pos + 1, TY_LIST_BASE + inner.ty, inner.tuples)
+
+dec parse_paren_or_tuple_type(toks: [Tok], pos: int, sc: TypeScope) -> TypeParse:
+    select(
+        toks[pos].kind == TK_RPAREN,
+        TypeParse(pos + 1, TY_UNIT, sc.tuples),
+        parse_tuple_type_first(toks, pos, sc),
+    )
+
+dec parse_tuple_type_first(toks: [Tok], pos: int, sc: TypeScope) -> TypeParse:
+    let first = parse_type_toks(toks, pos, sc)
+    let sc1 = TypeScope(sc.structs, sc.imports, sc.aliases, sc.cur_uid, first.tuples)
+    select(
+        toks[first.pos].kind == TK_RPAREN,
+        TypeParse(first.pos + 1, first.ty, first.tuples),
+        parse_tuple_type_rest(toks, first.pos, sc1, [first.ty]),
+    )
+
+dec parse_tuple_type_rest(toks: [Tok], pos: int, sc: TypeScope, acc: [int]) -> TypeParse:
+    assert toks[pos].kind == TK_COMMA
+    select(
+        toks[pos + 1].kind == TK_RPAREN,
+        finish_tuple_type(pos + 2, sc.tuples, acc),
+        parse_tuple_type_next(toks, pos + 1, sc, acc),
+    )
+
+dec parse_tuple_type_next(toks: [Tok], pos: int, sc: TypeScope, acc: [int]) -> TypeParse:
+    let nxt = parse_type_toks(toks, pos, sc)
+    let next_acc = push(acc, nxt.ty)
+    let sc1 = TypeScope(sc.structs, sc.imports, sc.aliases, sc.cur_uid, nxt.tuples)
+    select(
+        toks[nxt.pos].kind == TK_COMMA,
+        parse_tuple_type_rest(toks, nxt.pos, sc1, next_acc),
+        finish_tuple_type_rparen(toks, nxt.pos, nxt.tuples, next_acc),
+    )
+
+dec finish_tuple_type_rparen(toks: [Tok], pos: int, tuples: [TupleDef], acc: [int]) -> TypeParse:
+    assert toks[pos].kind == TK_RPAREN
+    finish_tuple_type(pos + 1, tuples, acc)
+
+dec finish_tuple_type(end_pos: int, tuples: [TupleDef], acc: [int]) -> TypeParse:
+    let interned = intern_tuple_ty(tuples, acc)
+    TypeParse(end_pos, interned.ty, interned.tuples)
 
 dec parse_named_type(toks: [Tok], pos: int, sc: TypeScope) -> TypeParse:
     let tk = toks[pos]
@@ -2352,7 +2561,7 @@ dec parse_qual_struct_type(toks: [Tok], pos: int, sc: TypeScope) -> TypeParse:
     assert target_uid >= 0
     let sidx = find_struct_in_unit(sc.structs, target_uid, toks[pos + 2].text)
     assert sidx >= 0
-    TypeParse(pos + 3, TY_STRUCT_BASE + sidx)
+    TypeParse(pos + 3, TY_STRUCT_BASE + sidx, sc.tuples)
 
 dec parse_unqual_named_type(pos: int, w: bytes, sc: TypeScope) -> TypeParse:
     let ty = select(
@@ -2374,9 +2583,13 @@ dec parse_unqual_named_type(pos: int, w: bytes, sc: TypeScope) -> TypeParse:
                             w == b"bytes",
                             TY_BYTES,
                             select(
-                                w == b"addr8",
-                                TY_ADDR8,
-                                resolve_struct_type(sc, w),
+                                w == b"ratio",
+                                TY_RATIO,
+                                select(
+                                    w == b"addr8",
+                                    TY_ADDR8,
+                                    resolve_struct_type(sc, w),
+                                ),
                             ),
                         ),
                     ),
@@ -2384,7 +2597,7 @@ dec parse_unqual_named_type(pos: int, w: bytes, sc: TypeScope) -> TypeParse:
             ),
         ),
     )
-    TypeParse(pos + 1, ty)
+    TypeParse(pos + 1, ty, sc.tuples)
 
 dec resolve_struct_type(sc: TypeScope, w: bytes) -> int:
     let sidx = resolve_struct_scoped(sc, w)
@@ -2397,7 +2610,7 @@ dec skip_newlines(toks: [Tok], pos: int) -> int:
 dec collect_struct_stub(acc: [StructDef], uid: int, blk: TopBlock, src: bytes) -> [StructDef]:
     let hdr_end = find_nl(src, blk.start, blk.end_pos)
     let toks = lex_slice(src, blk.start, hdr_end)
-    assert toks[0].kind == TK_STRUCT and toks[1].kind == TK_IDENT
+    assert (toks[0].kind == TK_STRUCT or toks[0].kind == TK_IDENT) and toks[1].kind == TK_IDENT
     let empty_names: [bytes] = []
     let empty_tys: [int] = []
     push(acc, StructDef(uid, toks[1].text, empty_names, empty_tys))
@@ -2409,7 +2622,7 @@ struct StubScanCtx:
 
 dec add_struct_stub_step(ctx: StubScanCtx, blk: TopBlock) -> StubScanCtx:
     select(
-        blk.kind == TK_STRUCT,
+        blk.kind == TK_STRUCT or blk.kind == TK_ENUM,
         StubScanCtx(ctx.uid, ctx.src, collect_struct_stub(ctx.structs, ctx.uid, blk, ctx.src)),
         ctx,
     )
@@ -2429,13 +2642,14 @@ struct FieldAcc:
     pos: int
     fnames: [bytes]
     ftys: [int]
+    tuples: [TupleDef]
 
 dec parse_struct_fields_loop(toks: [Tok], sc: TypeScope, acc: FieldAcc) -> FieldAcc:
     let p = skip_newlines(toks, acc.pos)
     select(
         toks[p].kind == TK_DEDENT or toks[p].kind == TK_EOF,
-        FieldAcc(p, acc.fnames, acc.ftys),
-        parse_struct_field_one(toks, sc, FieldAcc(p, acc.fnames, acc.ftys)),
+        FieldAcc(p, acc.fnames, acc.ftys, acc.tuples),
+        parse_struct_field_one(toks, TypeScope(sc.structs, sc.imports, sc.aliases, sc.cur_uid, acc.tuples), FieldAcc(p, acc.fnames, acc.ftys, acc.tuples)),
     )
 
 dec parse_struct_field_one(toks: [Tok], sc: TypeScope, acc: FieldAcc) -> FieldAcc:
@@ -2445,12 +2659,45 @@ dec parse_struct_field_one(toks: [Tok], sc: TypeScope, acc: FieldAcc) -> FieldAc
     parse_struct_fields_loop(
         toks,
         sc,
-        FieldAcc(tp.pos, push(acc.fnames, toks[p].text), push(acc.ftys, tp.ty)),
+        FieldAcc(tp.pos, push(acc.fnames, toks[p].text), push(acc.ftys, tp.ty), tp.tuples),
+    )
+
+struct PatLitOut:
+    pos: int
+    val: int
+
+dec parse_pat_lit_val(toks: [Tok], pos: int) -> PatLitOut:
+    let k = toks[pos].kind
+    select(
+        k == TK_MINUS and (toks[pos + 1].kind == TK_INT or toks[pos + 1].kind == TK_TRIT),
+        PatLitOut(pos + 2, 0 - toks[pos + 1].val),
+        select(
+            k == TK_PLUS and (toks[pos + 1].kind == TK_INT or toks[pos + 1].kind == TK_TRIT),
+            PatLitOut(pos + 2, toks[pos + 1].val),
+            PatLitOut(pos + 1, toks[pos].val),
+        ),
+    )
+
+dec lit_kind_to_ty(toks: [Tok], pos: int) -> int:
+    let k = toks[pos].kind
+    select(
+        k == TK_BYTES,
+        TY_BYTES,
+        select(
+            k == TK_BOOL,
+            TY_BOOL,
+            select(
+                k == TK_TRIT or ((k == TK_MINUS or k == TK_PLUS) and toks[pos + 1].kind == TK_TRIT),
+                TY_T1,
+                select(k == TK_OCTAL, TY_ADDR8, TY_INT),
+            ),
+        ),
     )
 
 struct ParamTysOut:
     pos: int
     tys: [int]
+    tuples: [TupleDef]
 
 dec skip_to_colon(toks: [Tok], pos: int) -> int:
     assert toks[pos].kind != TK_EOF and toks[pos].kind != TK_RPAREN
@@ -2459,30 +2706,40 @@ dec skip_to_colon(toks: [Tok], pos: int) -> int:
 dec parse_sig_params(toks: [Tok], pos: int, sc: TypeScope, acc: [int]) -> ParamTysOut:
     select(
         toks[pos].kind == TK_RPAREN,
-        ParamTysOut(pos + 1, acc),
+        ParamTysOut(pos + 1, acc, sc.tuples),
         parse_sig_param_one(toks, pos, sc, acc),
     )
 
 dec parse_sig_param_one(toks: [Tok], pos: int, sc: TypeScope, acc: [int]) -> ParamTysOut:
-    let cpos = skip_to_colon(toks, pos)
-    let tp = parse_type_toks(toks, cpos + 1, sc)
+    let is_bind = toks[pos].kind == TK_IDENT
+    let pat_lit = select(is_bind, PatLitOut(pos + 1, 0), parse_pat_lit_val(toks, pos))
+    let tp = select(
+        toks[pat_lit.pos].kind == TK_COLON,
+        parse_type_toks(toks, pat_lit.pos + 1, sc),
+        TypeParse(pat_lit.pos, lit_kind_to_ty(toks, pos), sc.tuples),
+    )
     let next_acc = push(acc, tp.ty)
+    let sc1 = TypeScope(sc.structs, sc.imports, sc.aliases, sc.cur_uid, tp.tuples)
     select(
         toks[tp.pos].kind == TK_COMMA,
-        parse_sig_params(toks, tp.pos + 1, sc, next_acc),
-        finish_sig_params(toks, tp.pos, next_acc),
+        parse_sig_params(toks, tp.pos + 1, sc1, next_acc),
+        finish_sig_params(toks, tp.pos, next_acc, tp.tuples),
     )
 
-dec finish_sig_params(toks: [Tok], pos: int, acc: [int]) -> ParamTysOut:
+dec finish_sig_params(toks: [Tok], pos: int, acc: [int], tuples: [TupleDef]) -> ParamTysOut:
     assert toks[pos].kind == TK_RPAREN
-    ParamTysOut(pos + 1, acc)
+    ParamTysOut(pos + 1, acc, tuples)
 
 dec skip_where_to_arrow_or_colon(toks: [Tok], pos: int) -> int:
     let k = toks[pos].kind
     assert k != TK_EOF
     select(k == TK_ARROW or k == TK_COLON, pos, skip_where_to_arrow_or_colon(toks, pos + 1))
 
-dec parse_fn_sig_block(src: bytes, blk: TopBlock, sc: TypeScope) -> FnSig:
+struct FnSigOut:
+    sig: FnSig
+    tuples: [TupleDef]
+
+dec parse_fn_sig_block(src: bytes, blk: TopBlock, sc: TypeScope) -> FnSigOut:
     let toks = lex_slice(src, blk.start, blk.end_pos)
     assert toks[0].kind == TK_DEC and toks[1].kind == TK_IDENT
     let fname = toks[1].text
@@ -2493,30 +2750,32 @@ dec parse_fn_sig_block(src: bytes, blk: TopBlock, sc: TypeScope) -> FnSig:
         parse_multi_arm_sig(toks, fname, blk, sc, empty_tys),
     )
 
-dec parse_single_arm_sig(toks: [Tok], fname: bytes, blk: TopBlock, sc: TypeScope, empty_tys: [int]) -> FnSig:
+dec parse_single_arm_sig(toks: [Tok], fname: bytes, blk: TopBlock, sc: TypeScope, empty_tys: [int]) -> FnSigOut:
     let pm = parse_sig_params(toks, 3, sc, empty_tys)
+    let sc1 = TypeScope(sc.structs, sc.imports, sc.aliases, sc.cur_uid, pm.tuples)
     let p_after = skip_where_to_arrow_or_colon(toks, pm.pos)
-    let ret_ty = select(
+    let ret_p = select(
         toks[p_after].kind == TK_ARROW,
-        parse_type_toks(toks, p_after + 1, sc).ty,
-        TY_UNIT,
+        parse_type_toks(toks, p_after + 1, sc1),
+        TypeParse(p_after, TY_UNIT, pm.tuples),
     )
-    FnSig(sc.cur_uid, fname, pm.tys, ret_ty, blk.start, blk.end_pos)
+    FnSigOut(FnSig(sc.cur_uid, fname, pm.tys, ret_p.ty, blk.start, blk.end_pos), ret_p.tuples)
 
-dec parse_multi_arm_sig(toks: [Tok], fname: bytes, blk: TopBlock, sc: TypeScope, empty_tys: [int]) -> FnSig:
+dec parse_multi_arm_sig(toks: [Tok], fname: bytes, blk: TopBlock, sc: TypeScope, empty_tys: [int]) -> FnSigOut:
     assert toks[2].kind == TK_COLON
     let p0 = skip_newlines(toks, 3)
     assert toks[p0].kind == TK_INDENT
     let p1 = skip_newlines(toks, p0 + 1)
     assert toks[p1].kind == TK_LPAREN
     let pm = parse_sig_params(toks, p1 + 1, sc, empty_tys)
+    let sc1 = TypeScope(sc.structs, sc.imports, sc.aliases, sc.cur_uid, pm.tuples)
     let p_arrow = skip_where_to_arrow_or_colon(toks, pm.pos)
-    let ret_ty = select(
+    let ret_p = select(
         toks[p_arrow].kind == TK_ARROW,
-        parse_type_toks(toks, p_arrow + 1, sc).ty,
-        TY_UNIT,
+        parse_type_toks(toks, p_arrow + 1, sc1),
+        TypeParse(p_arrow, TY_UNIT, pm.tuples),
     )
-    FnSig(sc.cur_uid, fname, pm.tys, ret_ty, blk.start, blk.end_pos)
+    FnSigOut(FnSig(sc.cur_uid, fname, pm.tys, ret_p.ty, blk.start, blk.end_pos), ret_p.tuples)
 
 dec parse_const_block(src: bytes, blk: TopBlock, sc: TypeScope) -> ConstDef:
     let toks = lex_slice(src, blk.start, blk.end_pos)
@@ -2574,39 +2833,60 @@ struct SymBuildState:
     fns: [FnSig]
     imports: [ImportBind]
     aliases: [ModAlias]
+    tuples: [TupleDef]
 
 dec sym_build_step(st: SymBuildState, blk: TopBlock) -> SymBuildState:
-    let sc = TypeScope(st.structs, st.imports, st.aliases, st.uid)
+    let sc = TypeScope(st.structs, st.imports, st.aliases, st.uid, st.tuples)
     select(
         blk.kind == TK_STRUCT,
         sym_fill_struct(st, blk, sc),
         select(
-            blk.kind == TK_CONST,
+            blk.kind == TK_ENUM,
             SymBuildState(
                 st.uid,
                 st.src,
-                st.struct_cursor,
+                st.struct_cursor + 1,
                 st.structs,
-                push(st.consts, parse_const_block(st.src, blk, sc)),
+                st.consts,
                 st.fns,
                 st.imports,
                 st.aliases,
+                st.tuples,
             ),
             select(
-                blk.kind == TK_DEC,
+                blk.kind == TK_CONST,
                 SymBuildState(
                     st.uid,
                     st.src,
                     st.struct_cursor,
                     st.structs,
-                    st.consts,
-                    push(st.fns, parse_fn_sig_block(st.src, blk, sc)),
+                    push(st.consts, parse_const_block(st.src, blk, sc)),
+                    st.fns,
                     st.imports,
                     st.aliases,
+                    st.tuples,
                 ),
-                st,
+                select(
+                    blk.kind == TK_DEC,
+                    sym_add_fn_sig(st, blk, sc),
+                    st,
+                ),
             ),
         ),
+    )
+
+dec sym_add_fn_sig(st: SymBuildState, blk: TopBlock, sc: TypeScope) -> SymBuildState:
+    let fo = parse_fn_sig_block(st.src, blk, sc)
+    SymBuildState(
+        st.uid,
+        st.src,
+        st.struct_cursor,
+        st.structs,
+        st.consts,
+        push(st.fns, fo.sig),
+        st.imports,
+        st.aliases,
+        fo.tuples,
     )
 
 dec sym_fill_struct(st: SymBuildState, blk: TopBlock, sc: TypeScope) -> SymBuildState:
@@ -2615,7 +2895,7 @@ dec sym_fill_struct(st: SymBuildState, blk: TopBlock, sc: TypeScope) -> SymBuild
     assert toks[2].kind == TK_COLON and toks[p0].kind == TK_INDENT
     let empty_names: [bytes] = []
     let empty_tys: [int] = []
-    let fa = parse_struct_fields_loop(toks, sc, FieldAcc(p0 + 1, empty_names, empty_tys))
+    let fa = parse_struct_fields_loop(toks, sc, FieldAcc(p0 + 1, empty_names, empty_tys, sc.tuples))
     let sdef = StructDef(st.uid, toks[1].text, fa.fnames, fa.ftys)
     SymBuildState(
         st.uid,
@@ -2626,6 +2906,7 @@ dec sym_fill_struct(st: SymBuildState, blk: TopBlock, sc: TypeScope) -> SymBuild
         st.fns,
         st.imports,
         st.aliases,
+        fa.tuples,
     )
 
 dec sym_build_units_loop(units: [UnitRec], uid: int, st: SymBuildState) -> SymBuildState:
@@ -2637,7 +2918,7 @@ dec sym_build_units_loop(units: [UnitRec], uid: int, st: SymBuildState) -> SymBu
             uid + 1,
             fold(
                 units[uid].blocks,
-                SymBuildState(uid, units[uid].src, st.struct_cursor, st.structs, st.consts, st.fns, st.imports, st.aliases),
+                SymBuildState(uid, units[uid].src, st.struct_cursor, st.structs, st.consts, st.fns, st.imports, st.aliases, st.tuples),
                 sym_build_step,
             ),
         ),
@@ -2647,10 +2928,11 @@ dec build_symtab_units(loaded: LoadState) -> SymTab:
     let empty_structs: [StructDef] = []
     let empty_consts: [ConstDef] = []
     let empty_fns: [FnSig] = []
+    let empty_tuples: [TupleDef] = []
     let stubs = collect_all_stubs_loop(loaded.units, 0, empty_structs)
-    let init = SymBuildState(0, b"", 0, stubs, empty_consts, empty_fns, loaded.imports, loaded.aliases)
+    let init = SymBuildState(0, b"", 0, stubs, empty_consts, empty_fns, loaded.imports, loaded.aliases, empty_tuples)
     let built = sym_build_units_loop(loaded.units, 0, init)
-    SymTab(built.structs, built.consts, built.fns, loaded.imports, loaded.aliases)
+    SymTab(built.structs, built.consts, built.fns, loaded.imports, loaded.aliases, built.tuples)
 # ============================================================================
 # Section 8: Recursive-Descent x86-64 Code Generator & Self-Hosting Driver
 # ============================================================================
@@ -2662,7 +2944,15 @@ dec resolve_list_ty(a: int, b: int) -> int:
     select(
         a > TY_LIST_BASE,
         a,
-        select(b > TY_LIST_BASE, b, select(a != 0, a, b)),
+        select(
+            b > TY_LIST_BASE,
+            b,
+            select(
+                a < 0 and b >= TY_TUPLE_BASE and b < TY_FN_BASE,
+                b,
+                select(a != 0, a, b),
+            ),
+        ),
     )
 
 dec call_rt1(a0: bytes, slot: int) -> bytes:
@@ -2789,19 +3079,115 @@ dec emit_cmp(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
     let op = env.toks[lhs.pos].kind
     select(is_cmp_tok(op), emit_cmp_rhs(env, lhs, op), lhs)
 
+dec is_compound_ty(ty: int) -> bool:
+    ty >= TY_LIST_BASE or (ty >= TY_STRUCT_BASE and ty < TY_FN_BASE) or ty < 0
+
 dec emit_cmp_rhs(env: CgEnv, lhs: ExprOut, op: int) -> ExprOut:
     let rhs = emit_bitor(env, lhs.pos + 1, lhs.ty)
     let ms = max_int(lhs.max_slot, rhs.max_slot)
+    let cmp_ty = resolve_list_ty(lhs.ty, rhs.ty)
     select(
-        lhs.ty == TY_BYTES,
+        cmp_ty == TY_BYTES,
         emit_cmp_bytes(lhs, rhs, op, ms),
-        emit_cmp_scalar(lhs, rhs, op, ms),
+        select(
+            (op == TK_EQ or op == TK_NE) and is_compound_ty(cmp_ty),
+            emit_cmp_compound(env.sym, lhs, rhs, cmp_ty, op, ms),
+            emit_cmp_scalar(lhs, rhs, op, ms),
+        ),
     )
 
 dec emit_cmp_bytes(lhs: ExprOut, rhs: ExprOut, op: int, ms: int) -> ExprOut:
     let eq_code = call_rt2(lhs.code, rhs.code, RT_BYTES_EQ)
     let code = select(op == TK_NE, cb2(eq_code, b4(0x48, 0x83, 0xF0, 0x01)), eq_code)
     ExprOut(rhs.pos, TY_BOOL, ms, code)
+
+dec emit_cmp_compound(sym: SymTab, lhs: ExprOut, rhs: ExprOut, ty: int, op: int, ms: int) -> ExprOut:
+    let eval_both = cb4(lhs.code, b1(0x50), rhs.code, b4(0x48, 0x89, 0xC1, 0x58))
+    let eq_code = cb2(eval_both, emit_eq_rax_rcx(sym, ty))
+    let code = select(op == TK_NE, cb2(eq_code, b4(0x48, 0x83, 0xF0, 0x01)), eq_code)
+    ExprOut(rhs.pos, TY_BOOL, ms, code)
+
+dec emit_eq_rax_rcx(sym: SymTab, ty: int) -> bytes:
+    select(
+        ty == TY_BYTES,
+        cb3(b3(0x48, 0x89, 0xC7), b3(0x48, 0x89, 0xCE), call_rt(RT_BYTES_EQ)),
+        select(
+            ty >= TY_LIST_BASE,
+            emit_eq_list_rax_rcx(sym, ty - TY_LIST_BASE),
+            select(
+                is_tuple_ty(ty),
+                emit_eq_fields_rax_rcx(sym, tuple_elem_tys(sym, ty)),
+                select(
+                    ty >= TY_STRUCT_BASE and ty < TY_TUPLE_BASE,
+                    emit_eq_fields_rax_rcx(sym, sym.structs[ty - TY_STRUCT_BASE].field_tys),
+                    cb3(b3(0x48, 0x39, 0xC8), b3(0x0F, 0x94, 0xC0), b3(0x0F, 0xB6, 0xC0)),
+                ),
+            ),
+        ),
+    )
+
+dec emit_eq_list_rax_rcx(sym: SymTab, elem_ty: int) -> bytes:
+    let hdr = cb2(b5(0xB8, 1, 0, 0, 0), b4(0x49, 0x3B, 0x1C, 0x24))
+    let load_lhs = join_bytes([
+        b3(0x48, 0x89, 0xDA),
+        b4(0x48, 0xC1, 0xE2, 0x03),
+        b3(0x4C, 0x01, 0xE2),
+        b4(0x48, 0x8B, 0x42, 0x08),
+    ])
+    let load_rhs = join_bytes([
+        b3(0x48, 0x89, 0xDA),
+        b4(0x48, 0xC1, 0xE2, 0x03),
+        b3(0x48, 0x01, 0xEA),
+        b4(0x48, 0x8B, 0x4A, 0x08),
+    ])
+    let load_eq_test = cb4(load_lhs, load_rhs, emit_eq_rax_rcx(sym, elem_ty), b3(0x48, 0x85, 0xC0))
+    let back_dist = len(hdr) + 6 + len(load_eq_test) + 6 + 3
+    let iter_code = cb2(load_eq_test, jz_over(cb2(b3(0x48, 0xFF, 0xC3), jmp_back(back_dist))))
+    let loop_code = cb2(hdr, jae_over(iter_code))
+    let loop_body = join_bytes([
+        b4(0x53, 0x41, 0x54, 0x55),
+        b4(0x48, 0x83, 0xEC, 0x08),
+        b3(0x49, 0x89, 0xC4),
+        b3(0x48, 0x89, 0xCD),
+        b2(0x31, 0xDB),
+        loop_code,
+        b4(0x48, 0x83, 0xC4, 0x08),
+        b4(0x5D, 0x41, 0x5C, 0x5B),
+    ])
+    let slow_len = cb3(b3(0x48, 0x8B, 0x10), b3(0x48, 0x3B, 0x11), if_eq_else(loop_body, b2(0x31, 0xC0)))
+    cb2(b3(0x48, 0x39, 0xC8), if_eq_else(b5(0xB8, 1, 0, 0, 0), slow_len))
+
+dec emit_eq_fields_chain(sym: SymTab, ftys: [int], idx: int, rest: bytes) -> bytes:
+    select(
+        idx < 0,
+        rest,
+        emit_eq_fields_step(sym, ftys, idx, rest),
+    )
+
+dec emit_eq_fields_step(sym: SymTab, ftys: [int], idx: int, rest: bytes) -> bytes:
+    let off = i32_le_bytes(idx * 8)
+    let load_f = cb4(b3(0x48, 0x8B, 0x83), off, b4(0x49, 0x8B, 0x8C, 0x24), off)
+    let chk = cb4(load_f, emit_eq_rax_rcx(sym, ftys[idx]), b3(0x48, 0x85, 0xC0), jz_over(rest))
+    emit_eq_fields_chain(sym, ftys, idx - 1, chk)
+
+dec emit_eq_fields_rax_rcx(sym: SymTab, ftys: [int]) -> bytes:
+    let k = len(ftys)
+    select(
+        k == 0,
+        b5(0xB8, 1, 0, 0, 0),
+        emit_eq_fields_nonempty(sym, ftys, k),
+    )
+
+dec emit_eq_fields_nonempty(sym: SymTab, ftys: [int], k: int) -> bytes:
+    let chain = emit_eq_fields_chain(sym, ftys, k - 1, b5(0xB8, 1, 0, 0, 0))
+    let slow = join_bytes([
+        b3(0x53, 0x41, 0x54),
+        b3(0x48, 0x89, 0xC3),
+        b3(0x49, 0x89, 0xCC),
+        chain,
+        b3(0x41, 0x5C, 0x5B),
+    ])
+    cb2(b3(0x48, 0x39, 0xC8), if_eq_else(b5(0xB8, 1, 0, 0, 0), slow))
 
 dec emit_cmp_scalar(lhs: ExprOut, rhs: ExprOut, op: int, ms: int) -> ExprOut:
     let eval_both = cb4(lhs.code, b1(0x50), rhs.code, b4(0x48, 0x89, 0xC1, 0x58))
@@ -3011,9 +3397,24 @@ dec emit_postfix_loop(env: CgEnv, cur: ExprOut) -> ExprOut:
     )
 
 dec emit_field_proj(env: CgEnv, cur: ExprOut) -> ExprOut:
+    select(
+        env.toks[cur.pos + 1].kind == TK_INT,
+        emit_tuple_index_proj(env, cur),
+        emit_struct_field_proj(env, cur),
+    )
+
+dec emit_tuple_index_proj(env: CgEnv, cur: ExprOut) -> ExprOut:
+    assert is_tuple_ty(cur.ty)
+    let tidx = env.toks[cur.pos + 1].val
+    let etys = tuple_elem_tys(env.sym, cur.ty)
+    assert tidx >= 0 and tidx < len(etys)
+    let load_f = cb2(b3(0x48, 0x8B, 0x80), i32_le_bytes(tidx * 8))
+    ExprOut(cur.pos + 2, etys[tidx], cur.max_slot, cb2(cur.code, load_f))
+
+dec emit_struct_field_proj(env: CgEnv, cur: ExprOut) -> ExprOut:
     assert env.toks[cur.pos + 1].kind == TK_IDENT
     let fname = env.toks[cur.pos + 1].text
-    assert cur.ty >= TY_STRUCT_BASE and cur.ty < TY_FN_BASE
+    assert cur.ty >= TY_STRUCT_BASE and cur.ty < TY_TUPLE_BASE
     let sdef = env.sym.structs[cur.ty - TY_STRUCT_BASE]
     let fidx = find_field_idx_loop(sdef.field_names, fname, 0, len(sdef.field_names))
     assert fidx >= 0
@@ -3076,13 +3477,93 @@ dec emit_paren_expr(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
     select(
         env.toks[pos].kind == TK_RPAREN,
         ExprOut(pos + 1, TY_UNIT, env.next_slot, b2(0x31, 0xC0)),
-        finish_paren_expr(env, pos, hint_ty),
+        finish_paren_or_tuple_expr(env, pos, hint_ty),
     )
 
-dec finish_paren_expr(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
-    let inner = emit_expr(env, pos, hint_ty)
-    assert env.toks[inner.pos].kind == TK_RPAREN
+struct TupleElemAcc:
+    pos: int
+    count: int
+    max_slot: int
+    elem_tys: [int]
+    chunks: [bytes]
+
+dec tuple_hint_at(hints: [int], idx: int) -> int:
+    select(idx < len(hints), hints[idx], 0)
+
+dec finish_paren_or_tuple_expr(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+    let empty_h: [int] = []
+    let hints = select(is_tuple_ty(hint_ty), tuple_elem_tys(env.sym, hint_ty), empty_h)
+    let first_h = select(len(hints) > 0, hints[0], hint_ty)
+    let first = emit_expr(env, pos, first_h)
+    select(
+        env.toks[first.pos].kind == TK_COMMA,
+        emit_tuple_lit_rest(env, first, hints, hint_ty),
+        finish_single_paren(env.toks, first),
+    )
+
+dec finish_single_paren(toks: [Tok], inner: ExprOut) -> ExprOut:
+    assert toks[inner.pos].kind == TK_RPAREN
     ExprOut(inner.pos + 1, inner.ty, inner.max_slot, inner.code)
+
+dec resolve_tuple_expr_ty(sym: SymTab, elem_tys: [int], hint_ty: int) -> int:
+    let found = find_tuple_ty(sym.tuples, elem_tys)
+    select(
+        found >= 0,
+        TY_TUPLE_BASE + found,
+        select(
+            is_tuple_ty(hint_ty) and len(tuple_elem_tys(sym, hint_ty)) == len(elem_tys),
+            hint_ty,
+            pack_inline_tuple(elem_tys),
+        ),
+    )
+
+dec emit_tuple_lit_rest(env: CgEnv, first: ExprOut, hints: [int], hint_ty: int) -> ExprOut:
+    let st0 = cb3(
+        first.code,
+        b4(0x48, 0x8B, 0x0C, 0x24),
+        cb2(b3(0x48, 0x89, 0x81), i32_le_bytes(0)),
+    )
+    let init_acc = TupleElemAcc(first.pos + 1, 1, first.max_slot, [first.ty], [st0])
+    let acc = emit_tuple_elems_loop(env, hints, init_acc)
+    let hdr = cb3(
+        cb2(b1(0xBF), i32_le_bytes(acc.count * 8)),
+        call_rt(RT_ALLOC),
+        b1(0x50),
+    )
+    let code = cb3(hdr, join_bytes(acc.chunks), b1(0x58))
+    let res_ty = resolve_tuple_expr_ty(env.sym, acc.elem_tys, hint_ty)
+    ExprOut(acc.pos, res_ty, acc.max_slot, code)
+
+dec emit_tuple_elems_loop(env: CgEnv, hints: [int], acc: TupleElemAcc) -> TupleElemAcc:
+    select(
+        env.toks[acc.pos].kind == TK_RPAREN,
+        TupleElemAcc(acc.pos + 1, acc.count, acc.max_slot, acc.elem_tys, acc.chunks),
+        emit_tuple_elem_one(env, hints, acc),
+    )
+
+dec emit_tuple_elem_one(env: CgEnv, hints: [int], acc: TupleElemAcc) -> TupleElemAcc:
+    let el = emit_expr(env, acc.pos, tuple_hint_at(hints, acc.count))
+    let st_el = cb3(
+        el.code,
+        b4(0x48, 0x8B, 0x0C, 0x24),
+        cb2(b3(0x48, 0x89, 0x81), i32_le_bytes(acc.count * 8)),
+    )
+    let next_acc = TupleElemAcc(
+        el.pos,
+        acc.count + 1,
+        max_int(acc.max_slot, el.max_slot),
+        push(acc.elem_tys, el.ty),
+        push(acc.chunks, st_el),
+    )
+    select(
+        env.toks[el.pos].kind == TK_COMMA,
+        emit_tuple_elems_loop(env, hints, TupleElemAcc(el.pos + 1, next_acc.count, next_acc.max_slot, next_acc.elem_tys, next_acc.chunks)),
+        finish_tuple_elems(env.toks, next_acc),
+    )
+
+dec finish_tuple_elems(toks: [Tok], acc: TupleElemAcc) -> TupleElemAcc:
+    assert toks[acc.pos].kind == TK_RPAREN
+    TupleElemAcc(acc.pos + 1, acc.count, acc.max_slot, acc.elem_tys, acc.chunks)
 
 struct ListElemAcc:
     pos: int
@@ -3633,7 +4114,7 @@ dec emit_u64_int_call(env: CgEnv, pos: int) -> ExprOut:
     ExprOut(ep, TY_INT, a0.max_slot, cb2(a0.code, chk))
 
 dec emit_struct_or_fn_call(env: CgEnv, w: bytes, pos: int) -> ExprOut:
-    let sc = TypeScope(env.sym.structs, env.sym.imports, env.sym.aliases, env.cur_uid)
+    let sc = TypeScope(env.sym.structs, env.sym.imports, env.sym.aliases, env.cur_uid, env.sym.tuples)
     let sidx = resolve_struct_scoped(sc, w)
     select(
         sidx >= 0,
@@ -3767,18 +4248,105 @@ dec compile_stmt(env: CgEnv, pos: int) -> StmtOut:
         ),
     )
 
+struct TupleNamesOut:
+    pos: int
+    names: [bytes]
+
+dec parse_tuple_let_names(toks: [Tok], pos: int, acc: [bytes]) -> TupleNamesOut:
+    assert toks[pos].kind == TK_IDENT
+    let next_acc = push(acc, toks[pos].text)
+    select(
+        toks[pos + 1].kind == TK_COMMA,
+        select(
+            toks[pos + 2].kind == TK_RPAREN,
+            TupleNamesOut(pos + 3, next_acc),
+            parse_tuple_let_names(toks, pos + 2, next_acc),
+        ),
+        finish_tuple_let_names(toks, pos + 1, next_acc),
+    )
+
+dec finish_tuple_let_names(toks: [Tok], pos: int, acc: [bytes]) -> TupleNamesOut:
+    assert toks[pos].kind == TK_RPAREN
+    TupleNamesOut(pos + 1, acc)
+
+struct TupleBindAcc:
+    locals: [LocalVar]
+    next_slot: int
+    chunks: [bytes]
+
+dec bind_tuple_let_loop(names: [bytes], etys: [int], ptr_slot: int, idx: int, n: int, acc: TupleBindAcc) -> TupleBindAcc:
+    select(
+        idx >= n,
+        acc,
+        bind_tuple_let_one(names, etys, ptr_slot, idx, n, acc),
+    )
+
+dec bind_tuple_let_one(names: [bytes], etys: [int], ptr_slot: int, idx: int, n: int, acc: TupleBindAcc) -> TupleBindAcc:
+    let nm = names[idx]
+    select(
+        nm == b"_",
+        bind_tuple_let_loop(names, etys, ptr_slot, idx + 1, n, acc),
+        bind_tuple_let_var(names, etys, ptr_slot, idx, n, acc, nm),
+    )
+
+dec bind_tuple_let_var(names: [bytes], etys: [int], ptr_slot: int, idx: int, n: int, acc: TupleBindAcc, nm: bytes) -> TupleBindAcc:
+    let v_slot = acc.next_slot
+    let load_store = cb4(
+        load_slot_rax(ptr_slot),
+        b3(0x48, 0x8B, 0x80),
+        i32_le_bytes(idx * 8),
+        store_slot_rax(v_slot),
+    )
+    let next_acc = TupleBindAcc(
+        push(acc.locals, LocalVar(nm, v_slot, etys[idx])),
+        v_slot + 1,
+        push(acc.chunks, load_store),
+    )
+    bind_tuple_let_loop(names, etys, ptr_slot, idx + 1, n, next_acc)
+
+dec compile_let_tuple_stmt(env: CgEnv, pos: int) -> StmtOut:
+    let empty_n: [bytes] = []
+    let tn = parse_tuple_let_names(env.toks, pos, empty_n)
+    assert env.toks[tn.pos].kind == TK_ASSIGN
+    let rhs = emit_expr(env, tn.pos + 1, 0)
+    assert is_tuple_ty(rhs.ty)
+    let etys = tuple_elem_tys(env.sym, rhs.ty)
+    assert len(tn.names) == len(etys)
+    let ptr_slot = env.next_slot
+    let init_chunks = [cb2(rhs.code, store_slot_rax(ptr_slot))]
+    let ba = bind_tuple_let_loop(
+        tn.names,
+        etys,
+        ptr_slot,
+        0,
+        len(etys),
+        TupleBindAcc(env.locals, ptr_slot + 1, init_chunks),
+    )
+    let new_next = max_int(ba.next_slot, rhs.max_slot)
+    let new_env = CgEnv(env.sym, env.toks, ba.locals, new_next, env.ret_ty, env.cur_uid)
+    StmtOut(rhs.pos, new_env, 0, join_bytes(ba.chunks))
+
 dec compile_let_stmt(env: CgEnv, pos: int) -> StmtOut:
+    select(
+        env.toks[pos].kind == TK_LPAREN,
+        compile_let_tuple_stmt(env, pos + 1),
+        compile_let_single_stmt(env, pos),
+    )
+
+dec compile_let_single_stmt(env: CgEnv, pos: int) -> StmtOut:
     assert env.toks[pos].kind == TK_IDENT
     let vname = env.toks[pos].text
     let has_ann = env.toks[pos + 1].kind == TK_COLON
-    let sc = TypeScope(env.sym.structs, env.sym.imports, env.sym.aliases, env.cur_uid)
+    let sc = TypeScope(env.sym.structs, env.sym.imports, env.sym.aliases, env.cur_uid, env.sym.tuples)
     let ann = select(
         has_ann,
         parse_type_toks(env.toks, pos + 2, sc),
-        TypeParse(pos + 1, 0),
+        TypeParse(pos + 1, 0, env.sym.tuples),
     )
     assert env.toks[ann.pos].kind == TK_ASSIGN
-    let rhs = emit_expr(env, ann.pos + 1, ann.ty)
+    let sym1 = SymTab(env.sym.structs, env.sym.consts, env.sym.fns, env.sym.imports, env.sym.aliases, ann.tuples)
+    let env1 = CgEnv(sym1, env.toks, env.locals, env.next_slot, env.ret_ty, env.cur_uid)
+    let rhs = emit_expr(env1, ann.pos + 1, ann.ty)
     let _nc = assert_nominal_compat(ann.ty, rhs.ty)
     let vty = select(ann.ty != 0, ann.ty, rhs.ty)
     let slot = env.next_slot
@@ -3788,7 +4356,7 @@ dec compile_let_stmt(env: CgEnv, pos: int) -> StmtOut:
         env.locals,
         push(env.locals, LocalVar(vname, slot, vty)),
     )
-    let new_env = CgEnv(env.sym, env.toks, new_locals, new_next, env.ret_ty, env.cur_uid)
+    let new_env = CgEnv(sym1, env.toks, new_locals, new_next, env.ret_ty, env.cur_uid)
     StmtOut(rhs.pos, new_env, 0, cb2(rhs.code, store_slot_rax(slot)))
 
 dec compile_assert_stmt(env: CgEnv, pos: int) -> StmtOut:
@@ -3797,8 +4365,174 @@ dec compile_assert_stmt(env: CgEnv, pos: int) -> StmtOut:
     let chk = cb3(cond.code, b3(0x48, 0x85, 0xC0), jnz_over(call_rt(RT_ASSERT_FAIL)))
     StmtOut(cond.pos, new_env, 0, chk)
 
+dec emit_write_lit_raw(s: bytes) -> bytes:
+    call_rt1(emit_inline_bytes_lit(s), RT_WRITE_RAW)
+
+dec emit_print_val_rax(sym: SymTab, ty: int) -> bytes:
+    select(
+        ty == TY_BYTES,
+        join_bytes([
+            b2(0x53, 0x53),
+            b3(0x48, 0x89, 0xC3),
+            emit_write_lit_raw(b"b\""),
+            b3(0x48, 0x89, 0xDF),
+            call_rt(RT_WRITE_RAW),
+            emit_write_lit_raw(b"\""),
+            b2(0x5B, 0x5B),
+        ]),
+        select(
+            ty == TY_BOOL,
+            cb2(b3(0x48, 0x85, 0xC0), if_nz_else(emit_write_lit_raw(b"true"), emit_write_lit_raw(b"false"))),
+            select(
+                ty == TY_T1,
+                cb2(
+                    b4(0x48, 0x83, 0xF8, 0xFF),
+                    if_eq_else(
+                        emit_write_lit_raw(b"t1(-1)"),
+                        cb2(b3(0x48, 0x85, 0xC0), if_eq_else(emit_write_lit_raw(b"t1(0)"), emit_write_lit_raw(b"t1(1)"))),
+                    ),
+                ),
+                select(
+                    ty >= TY_LIST_BASE,
+                    emit_print_list_rax(sym, ty - TY_LIST_BASE),
+                    select(
+                        is_tuple_ty(ty),
+                        emit_print_tuple_rax(sym, tuple_elem_tys(sym, ty)),
+                        select(
+                            ty >= TY_STRUCT_BASE and ty < TY_TUPLE_BASE,
+                            emit_print_struct_rax(sym, sym.structs[ty - TY_STRUCT_BASE]),
+                            cb2(b3(0x48, 0x89, 0xC7), call_rt(RT_WRITE_INT_RAW)),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+dec emit_print_list_rax(sym: SymTab, elem_ty: int) -> bytes:
+    let hdr = b4(0x49, 0x3B, 0x1C, 0x24)
+    let comma_if = cb2(b3(0x48, 0x85, 0xDB), jz_over(emit_write_lit_raw(b", ")))
+    let load_el = join_bytes([
+        b3(0x48, 0x89, 0xDA),
+        b4(0x48, 0xC1, 0xE2, 0x03),
+        b3(0x4C, 0x01, 0xE2),
+        b4(0x48, 0x8B, 0x42, 0x08),
+    ])
+    let body = cb4(comma_if, load_el, emit_print_val_rax(sym, elem_ty), b3(0x48, 0xFF, 0xC3))
+    let lp = cb2(hdr, jae_over(cb2(body, jmp_back(len(hdr) + 6 + len(body)))))
+    join_bytes([
+        b3(0x53, 0x41, 0x54),
+        b3(0x49, 0x89, 0xC4),
+        emit_write_lit_raw(b"["),
+        b2(0x31, 0xDB),
+        lp,
+        emit_write_lit_raw(b"]"),
+        b3(0x41, 0x5C, 0x5B),
+    ])
+
+dec emit_print_tuple_elems_loop(sym: SymTab, etys: [int], idx: int, n: int, acc: [bytes]) -> bytes:
+    select(
+        idx >= n,
+        join_bytes(acc),
+        emit_print_tuple_elem_one(sym, etys, idx, n, acc),
+    )
+
+dec emit_print_tuple_elem_one(sym: SymTab, etys: [int], idx: int, n: int, acc: [bytes]) -> bytes:
+    let sep = select(idx > 0, emit_write_lit_raw(b", "), b"")
+    let load_e = cb2(b4(0x49, 0x8B, 0x84, 0x24), i32_le_bytes(idx * 8))
+    let chunk = cb3(sep, load_e, emit_print_val_rax(sym, etys[idx]))
+    emit_print_tuple_elems_loop(sym, etys, idx + 1, n, push(acc, chunk))
+
+dec emit_print_tuple_rax(sym: SymTab, etys: [int]) -> bytes:
+    let empty_b: [bytes] = []
+    join_bytes([
+        b3(0x53, 0x41, 0x54),
+        b3(0x49, 0x89, 0xC4),
+        emit_write_lit_raw(b"("),
+        emit_print_tuple_elems_loop(sym, etys, 0, len(etys), empty_b),
+        emit_write_lit_raw(b")"),
+        b3(0x41, 0x5C, 0x5B),
+    ])
+
+dec bytes_lt_loop(a: bytes, b: bytes, i: int, lim: int) -> bool:
+    select(
+        i >= lim,
+        len(a) < len(b),
+        select(
+            int(a[i]) != int(b[i]),
+            int(a[i]) < int(b[i]),
+            bytes_lt_loop(a, b, i + 1, lim),
+        ),
+    )
+
+dec bytes_lt(a: bytes, b: bytes) -> bool:
+    let lim = select(len(a) < len(b), len(a), len(b))
+    bytes_lt_loop(a, b, 0, lim)
+
+dec pick_min_unused_loop(names: [bytes], used: [int], idx: int, n: int, best: int) -> int:
+    select(
+        idx >= n,
+        best,
+        select(
+            used[idx] == 0 and (best < 0 or bytes_lt(names[idx], names[best])),
+            pick_min_unused_loop(names, used, idx + 1, n, idx),
+            pick_min_unused_loop(names, used, idx + 1, n, best),
+        ),
+    )
+
+dec sort_field_indices_loop(names: [bytes], used: [int], rem: int, acc: [int]) -> [int]:
+    select(
+        rem <= 0,
+        acc,
+        sort_field_indices_step(names, used, rem, acc),
+    )
+
+dec sort_field_indices_step(names: [bytes], used: [int], rem: int, acc: [int]) -> [int]:
+    let m = pick_min_unused_loop(names, used, 0, len(names), -1)
+    sort_field_indices_loop(names, set_at(used, m, 1), rem - 1, push(acc, m))
+
+dec sort_field_indices(names: [bytes]) -> [int]:
+    let empty_i: [int] = []
+    let used = fold(range_seq(0, len(names)), empty_i, make_zeros_step)
+    sort_field_indices_loop(names, used, len(names), empty_i)
+
+dec emit_print_struct_fields_loop(sym: SymTab, sdef: StructDef, order: [int], pos: int, n: int, acc: [bytes]) -> bytes:
+    select(
+        pos >= n,
+        join_bytes(acc),
+        emit_print_struct_field_one(sym, sdef, order, pos, n, acc),
+    )
+
+dec emit_print_struct_field_one(sym: SymTab, sdef: StructDef, order: [int], pos: int, n: int, acc: [bytes]) -> bytes:
+    let fidx = order[pos]
+    let sep = select(pos > 0, emit_write_lit_raw(b", "), b"")
+    let lbl = emit_write_lit_raw(cb2(sdef.field_names[fidx], b": "))
+    let load_f = cb2(b4(0x49, 0x8B, 0x84, 0x24), i32_le_bytes(fidx * 8))
+    let chunk = cb4(sep, lbl, load_f, emit_print_val_rax(sym, sdef.field_tys[fidx]))
+    emit_print_struct_fields_loop(sym, sdef, order, pos + 1, n, push(acc, chunk))
+
+dec emit_print_struct_rax(sym: SymTab, sdef: StructDef) -> bytes:
+    let empty_b: [bytes] = []
+    let order = sort_field_indices(sdef.field_names)
+    join_bytes([
+        b3(0x53, 0x41, 0x54),
+        b3(0x49, 0x89, 0xC4),
+        emit_write_lit_raw(cb2(sdef.name, b" { ")),
+        emit_print_struct_fields_loop(sym, sdef, order, 0, len(order), empty_b),
+        emit_write_lit_raw(b" }"),
+        b3(0x41, 0x5C, 0x5B),
+    ])
+
 dec compile_emit_stmt(env: CgEnv, pos: int) -> StmtOut:
     let val = emit_expr(env, pos, 0)
+    let new_env = CgEnv(env.sym, env.toks, env.locals, max_int(env.next_slot, val.max_slot), env.ret_ty, env.cur_uid)
+    select(
+        is_compound_ty(val.ty) or val.ty == TY_BYTES,
+        StmtOut(val.pos, new_env, 0, cb3(val.code, emit_print_val_rax(env.sym, val.ty), emit_write_lit_raw(b"\n"))),
+        compile_emit_scalar_stmt(val, new_env),
+    )
+
+dec compile_emit_scalar_stmt(val: ExprOut, new_env: CgEnv) -> StmtOut:
     let rt_slot = select(
         val.ty == TY_BYTES,
         RT_EMIT_BYTES,
@@ -3808,7 +4542,6 @@ dec compile_emit_stmt(env: CgEnv, pos: int) -> StmtOut:
             select(val.ty == TY_T1, RT_EMIT_T1, RT_EMIT_INT),
         ),
     )
-    let new_env = CgEnv(env.sym, env.toks, env.locals, max_int(env.next_slot, val.max_slot), env.ret_ty, env.cur_uid)
     StmtOut(val.pos, new_env, 0, call_rt1(val.code, rt_slot))
 
 dec compile_expr_stmt(env: CgEnv, pos: int) -> StmtOut:
@@ -3844,57 +4577,53 @@ struct ArmParamAcc:
     idx: int
     locals: [LocalVar]
     conds: [bytes]
-
-struct PatLitOut:
-    pos: int
-    val: int
-
-dec parse_pat_lit_val(toks: [Tok], pos: int) -> PatLitOut:
-    let k = toks[pos].kind
-    select(
-        k == TK_MINUS and (toks[pos + 1].kind == TK_INT or toks[pos + 1].kind == TK_TRIT),
-        PatLitOut(pos + 2, 0 - toks[pos + 1].val),
-        select(
-            k == TK_PLUS and (toks[pos + 1].kind == TK_INT or toks[pos + 1].kind == TK_TRIT),
-            PatLitOut(pos + 2, toks[pos + 1].val),
-            PatLitOut(pos + 1, toks[pos].val),
-        ),
-    )
+    tuples: [TupleDef]
 
 dec parse_arm_params(toks: [Tok], sc: TypeScope, acc: ArmParamAcc) -> ArmParamAcc:
     select(
         toks[acc.pos].kind == TK_RPAREN,
-        ArmParamAcc(acc.pos + 1, acc.idx, acc.locals, acc.conds),
-        parse_arm_param_one(toks, sc, acc),
+        ArmParamAcc(acc.pos + 1, acc.idx, acc.locals, acc.conds, acc.tuples),
+        parse_arm_param_one(toks, TypeScope(sc.structs, sc.imports, sc.aliases, sc.cur_uid, acc.tuples), acc),
     )
 
 dec parse_arm_param_one(toks: [Tok], sc: TypeScope, acc: ArmParamAcc) -> ArmParamAcc:
     let p = acc.pos
     let is_bind = toks[p].kind == TK_IDENT
     let pat_lit = select(is_bind, PatLitOut(p + 1, 0), parse_pat_lit_val(toks, p))
-    assert toks[pat_lit.pos].kind == TK_COLON
-    let tp = parse_type_toks(toks, pat_lit.pos + 1, sc)
+    let has_colon = toks[pat_lit.pos].kind == TK_COLON
+    assert (not is_bind) or has_colon
+    let tp = select(
+        has_colon,
+        parse_type_toks(toks, pat_lit.pos + 1, sc),
+        TypeParse(pat_lit.pos, lit_kind_to_ty(toks, p), sc.tuples),
+    )
     let next_locals = select(
         is_bind and toks[p].text != b"_",
         push(acc.locals, LocalVar(toks[p].text, acc.idx, tp.ty)),
         acc.locals,
     )
-    let pat_chk = cb3(
+    let is_bytes_pat = (not is_bind) and toks[p].kind == TK_BYTES
+    let scalar_chk = cb3(
         load_slot_rax(acc.idx),
         mov_rcx_imm64(pat_lit.val),
         cb3(b3(0x48, 0x39, 0xC8), b3(0x0F, 0x94, 0xC0), b3(0x0F, 0xB6, 0xC0)),
     )
+    let pat_chk = select(
+        is_bytes_pat,
+        call_rt2(load_slot_rax(acc.idx), emit_inline_bytes_lit(toks[p].text), RT_BYTES_EQ),
+        scalar_chk,
+    )
     let next_conds = select(is_bind, acc.conds, push(acc.conds, pat_chk))
-    let next_acc = ArmParamAcc(tp.pos, acc.idx + 1, next_locals, next_conds)
+    let next_acc = ArmParamAcc(tp.pos, acc.idx + 1, next_locals, next_conds, tp.tuples)
     select(
         toks[tp.pos].kind == TK_COMMA,
-        parse_arm_params(toks, sc, ArmParamAcc(tp.pos + 1, next_acc.idx, next_acc.locals, next_acc.conds)),
+        parse_arm_params(toks, sc, ArmParamAcc(tp.pos + 1, next_acc.idx, next_acc.locals, next_acc.conds, next_acc.tuples)),
         finish_arm_params(toks, next_acc),
     )
 
 dec finish_arm_params(toks: [Tok], acc: ArmParamAcc) -> ArmParamAcc:
     assert toks[acc.pos].kind == TK_RPAREN
-    ArmParamAcc(acc.pos + 1, acc.idx, acc.locals, acc.conds)
+    ArmParamAcc(acc.pos + 1, acc.idx, acc.locals, acc.conds, acc.tuples)
 
 dec wrap_arm_conds(conds: [bytes], idx: int, body: bytes) -> bytes:
     select(
@@ -3905,13 +4634,15 @@ dec wrap_arm_conds(conds: [bytes], idx: int, body: bytes) -> bytes:
 
 dec compile_arm_at(sym: SymTab, toks: [Tok], sig: FnSig, lparen_pos: int) -> ArmOut:
     assert toks[lparen_pos].kind == TK_LPAREN
-    let sc = TypeScope(sym.structs, sym.imports, sym.aliases, sig.unit_id)
+    let sc = TypeScope(sym.structs, sym.imports, sym.aliases, sig.unit_id, sym.tuples)
     let empty_locals: [LocalVar] = []
     let empty_conds: [bytes] = []
-    let pa = parse_arm_params(toks, sc, ArmParamAcc(lparen_pos + 1, 0, empty_locals, empty_conds))
+    let pa = parse_arm_params(toks, sc, ArmParamAcc(lparen_pos + 1, 0, empty_locals, empty_conds, sym.tuples))
     let arity = len(sig.param_tys)
     assert pa.idx == arity
-    let base_env = CgEnv(sym, toks, pa.locals, arity, sig.ret_ty, sig.unit_id)
+    let sym1 = SymTab(sym.structs, sym.consts, sym.fns, sym.imports, sym.aliases, pa.tuples)
+    let sc1 = TypeScope(sym.structs, sym.imports, sym.aliases, sig.unit_id, pa.tuples)
+    let base_env = CgEnv(sym1, toks, pa.locals, arity, sig.ret_ty, sig.unit_id)
     let has_where = toks[pa.pos].kind == TK_WHERE
     let w_out = select(
         has_where,
@@ -3919,15 +4650,17 @@ dec compile_arm_at(sym: SymTab, toks: [Tok], sig: FnSig, lparen_pos: int) -> Arm
         ExprOut(pa.pos, TY_BOOL, arity, b""),
     )
     let all_conds = select(has_where, push(pa.conds, w_out.code), pa.conds)
-    let p_ret = select(
+    let ret_p = select(
         toks[w_out.pos].kind == TK_ARROW,
-        parse_type_toks(toks, w_out.pos + 1, sc).pos,
-        w_out.pos,
+        parse_type_toks(toks, w_out.pos + 1, sc1),
+        TypeParse(w_out.pos, 0, pa.tuples),
     )
+    let p_ret = ret_p.pos
     assert toks[p_ret].kind == TK_COLON
     let p_ind = skip_newlines(toks, p_ret + 1)
     assert toks[p_ind].kind == TK_INDENT
-    let body_env = CgEnv(sym, toks, pa.locals, max_int(arity, w_out.max_slot), sig.ret_ty, sig.unit_id)
+    let sym2 = SymTab(sym.structs, sym.consts, sym.fns, sym.imports, sym.aliases, ret_p.tuples)
+    let body_env = CgEnv(sym2, toks, pa.locals, max_int(arity, w_out.max_slot), sig.ret_ty, sig.unit_id)
     let empty_stmts: [bytes] = []
     let blk_out = compile_stmts_loop(body_env, p_ind + 1, empty_stmts)
     let wrapped = wrap_arm_conds(all_conds, len(all_conds) - 1, blk_out.code)
@@ -4008,37 +4741,119 @@ dec compile_multi_arm_fn(sym: SymTab, toks: [Tok], sig: FnSig, arity: int) -> by
     let ma = compile_multi_arms_loop(sym, toks, sig, MultiArmAcc(p0 + 1, arity, empty_arms))
     cb2(build_fn_prologue(arity, ma.max_slot), join_bytes(ma.chunks))
 
-# --- Whole-Program Linker & ELF64 Emission Driver ---
+# --- Reachable-Function Dead-Code Elimination & ELF64 Linker Driver ---
+
+struct ReachScanAcc:
+    sym: SymTab
+    uid: int
+    toks: [Tok]
+    reach: [int]
+    queue: [int]
+
+struct ReachBfsAcc:
+    units: [UnitRec]
+    sym: SymTab
+    reach: [int]
+    queue: [int]
+    qhead: int
+
+dec make_zeros_step(acc: [int], _i: int) -> [int]:
+    push(acc, 0)
+
+dec scan_fn_ref_step(acc: ReachScanAcc, pos: int) -> ReachScanAcc:
+    let prev_k = acc.toks[pos - 1].kind
+    let next_k = acc.toks[pos + 1].kind
+    let is_id = acc.toks[pos].kind == TK_IDENT and prev_k != TK_DOT and prev_k != TK_LET and next_k != TK_COLON
+    select(
+        not is_id,
+        acc,
+        scan_fn_ref_ident(acc, pos),
+    )
+
+dec scan_fn_ref_ident(acc: ReachScanAcc, pos: int) -> ReachScanAcc:
+    let is_qual = acc.toks[pos - 1].kind == TK_DCOLON and acc.toks[pos - 2].kind == TK_IDENT
+    let callee = select(
+        is_qual,
+        resolve_qual_fn_ref(acc.sym, acc.uid, acc.toks[pos - 2].text, acc.toks[pos].text),
+        resolve_fn_scoped(acc.sym, acc.uid, acc.toks[pos].text),
+    )
+    select(
+        callee >= 0 and acc.reach[callee] == 0,
+        ReachScanAcc(acc.sym, acc.uid, acc.toks, set_at(acc.reach, callee, 1), push(acc.queue, callee)),
+        acc,
+    )
+
+dec resolve_qual_fn_ref(sym: SymTab, uid: int, alias: bytes, fname: bytes) -> int:
+    let target_uid = find_mod_alias_loop(sym.aliases, uid, alias, 0, len(sym.aliases))
+    select(target_uid >= 0, find_fn_in_unit(sym.fns, target_uid, fname), -1)
+
+dec reach_bfs_fold_step(acc: ReachBfsAcc, _step: int) -> ReachBfsAcc:
+    select(
+        acc.qhead >= len(acc.queue),
+        acc,
+        reach_bfs_visit(acc),
+    )
+
+dec reach_bfs_visit(acc: ReachBfsAcc) -> ReachBfsAcc:
+    let fidx = acc.queue[acc.qhead]
+    let sig = acc.sym.fns[fidx]
+    let toks = lex_slice(acc.units[sig.unit_id].src, sig.blk_start, sig.blk_end)
+    let scanned = fold(
+        range_seq(2, len(toks) - 1),
+        ReachScanAcc(acc.sym, sig.unit_id, toks, acc.reach, acc.queue),
+        scan_fn_ref_step,
+    )
+    ReachBfsAcc(acc.units, acc.sym, scanned.reach, scanned.queue, acc.qhead + 1)
+
+dec compute_reachable_fns(units: [UnitRec], sym: SymTab, main_idx: int) -> [int]:
+    let empty_z: [int] = []
+    let zeros = fold(range_seq(0, len(sym.fns)), empty_z, make_zeros_step)
+    let init_r = set_at(zeros, main_idx, 1)
+    let fin = fold(
+        range_seq(0, len(sym.fns)),
+        ReachBfsAcc(units, sym, init_r, [main_idx], 0),
+        reach_bfs_fold_step,
+    )
+    fin.reach
 
 struct FnTableLayoutAcc:
     units: [UnitRec]
     sym: SymTab
+    reach: [int]
+    fn_idx: int
     cur_vaddr: int
     ptrs: [bytes]
     blobs: [bytes]
 
 dec compile_and_place_fn(acc: FnTableLayoutAcc, sig: FnSig) -> FnTableLayoutAcc:
-    let code = compile_dec_fn(acc.units[sig.unit_id].src, acc.sym, sig)
+    let code = select(
+        acc.reach[acc.fn_idx] == 1,
+        compile_dec_fn(acc.units[sig.unit_id].src, acc.sym, sig),
+        call_rt(RT_ASSERT_FAIL),
+    )
     FnTableLayoutAcc(
         acc.units,
         acc.sym,
+        acc.reach,
+        acc.fn_idx + 1,
         acc.cur_vaddr + len(code),
         push(acc.ptrs, i64_le_bytes(acc.cur_vaddr)),
         push(acc.blobs, code),
     )
 
-dec compile_program(entry_path: bytes) -> bytes:
-    let loaded = load_all_units(entry_path)
+dec compile_program(entry_path: bytes, stdlib_dir: bytes) -> bytes:
+    let loaded = load_all_units(entry_path, stdlib_dir)
     let sym = build_symtab_units(loaded)
     let num_fns = len(sym.fns)
     assert num_fns >= 1
     let main_idx = find_fn_in_unit(sym.fns, 0, b"main")
     assert main_idx >= 0
+    let reach = compute_reachable_fns(loaded.units, sym, main_idx)
     let main_prints_int = select(sym.fns[main_idx].ret_ty == TY_INT, 1, 0)
     let rt_sec = build_rt_section(main_idx, main_prints_int)
     let code_start_vaddr = FN_TABLE_VADDR + (num_fns * 8)
     let empty_b: [bytes] = []
-    let fn_init = FnTableLayoutAcc(loaded.units, sym, code_start_vaddr, empty_b, empty_b)
+    let fn_init = FnTableLayoutAcc(loaded.units, sym, reach, 0, code_start_vaddr, empty_b, empty_b)
     let fn_fin = fold(sym.fns, fn_init, compile_and_place_fn)
     let fn_tbl_blob = join_bytes(fn_fin.ptrs)
     let fn_code_blob = join_bytes(fn_fin.blobs)
@@ -4050,6 +4865,7 @@ dec compile_program(entry_path: bytes) -> bytes:
 dec main() -> ():
     let args = cli_args()
     assert len(args) >= 3
-    let img = compile_program(args[1])
+    let stdlib_dir = select(len(args) >= 4, args[3], b"")
+    let img = compile_program(args[1], stdlib_dir)
     let written = write_executable_elf(args[2], img)
     assert written >= 64

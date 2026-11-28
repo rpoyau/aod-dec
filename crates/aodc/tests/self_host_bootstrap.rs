@@ -1,5 +1,6 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use aod_core::json::{parse_strict_json, JsonValue};
 use aod_core::sha256::Sha256;
@@ -362,4 +363,471 @@ dec main() -> int:
     assert_eq!(run_app.stdout, vm_app.stdout);
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Backend {
+    Vm,
+    IrExec,
+    JitO2,
+    AotO2,
+    Stage2,
+    Stage3,
+}
+
+impl Backend {
+    fn tag(self) -> &'static str {
+        match self {
+            Backend::Vm => "vm",
+            Backend::IrExec => "ir_exec",
+            Backend::JitO2 => "jit_o2",
+            Backend::AotO2 => "aot_o2",
+            Backend::Stage2 => "stage2",
+            Backend::Stage3 => "stage3",
+        }
+    }
+}
+
+struct SharedStages {
+    work_dir: PathBuf,
+    stage2_bin: PathBuf,
+    stage3_bin: PathBuf,
+    probe_src: PathBuf,
+}
+
+static SHARED_STAGES: OnceLock<SharedStages> = OnceLock::new();
+
+const PROBE_SUITE_SRC: &str = "\
+use stdlib::aod::net:
+    ShardIntTable, empty_shard_int_table, shard_int_add, shard_int_get_or, shard_int_len, shard_int_nonzero_count, shard_int_put
+use stdlib::aod::sectors::awareness_mindfulness_eval
+
+struct Wrap:
+    tag: bytes
+    xs: [[int]]
+    flag: bool
+    trit: t1
+
+dec make_pair(x: int) -> (int, [int]):
+    (x * 3, [x, x + 1, x + 2])
+
+dec classify_typed:
+    (b\"\": bytes) -> int:
+        111
+    (b\"abc\": bytes) -> int:
+        222
+    (_s: bytes) -> int:
+        333
+
+dec classify_untyped:
+    (b\"\") -> int:
+        444
+    (b\"xy\") -> int:
+        555
+    (_s: bytes) -> int:
+        666
+
+dec classify_pair:
+    (b\"\": bytes, 0: int) -> int:
+        10
+    (b\"\": bytes, n: int) -> int:
+        20 + n
+    (b\"hi\": bytes, n: int) -> int:
+        30 + n
+    (_s: bytes, n: int) -> int:
+        40 + n
+
+dec make_empty() -> bytes:
+    slice_bytes(b\"abc\", 1, 1)
+
+dec main() -> ():
+    let empty_list: [int] = []
+    let r1: [int] = [1, 2]
+    let r3: [int] = [3]
+    let nested: [[int]] = [r1, empty_list, r3]
+    let p = make_pair(7)
+    let (v, xs) = make_pair(10)
+    let (_, ys) = make_pair(4)
+    assert xs == [10, 11, 12]
+    assert xs != [10, 11, 13]
+    assert p == make_pair(7)
+    assert p != make_pair(8)
+    let w = Wrap(b\"ok\", nested, true, t1(-1))
+    assert w == Wrap(b\"ok\", [r1, empty_list, r3], true, t1(-1))
+    assert w != Wrap(b\"no\", [r1, empty_list, r3], true, t1(-1))
+    let dyn_empty = make_empty()
+    let t0 = empty_shard_int_table(0)
+    let (new1, t1_tbl) = shard_int_put(t0, 42, 7)
+    let (new2, v2, t2_tbl) = shard_int_add(t1_tbl, 42, -7)
+    let (new3, v3, t3_tbl) = shard_int_add(t2_tbl, 99, 13)
+    emit empty_list
+    emit nested
+    emit p
+    emit v
+    emit xs
+    emit ys
+    emit w
+    emit b\"raw\"
+    emit classify_typed(b\"\")
+    emit classify_typed(dyn_empty)
+    emit classify_typed(b\"abc\")
+    emit classify_typed(b\"other\")
+    emit classify_untyped(b\"\")
+    emit classify_untyped(dyn_empty)
+    emit classify_untyped(b\"xy\")
+    emit classify_untyped(b\"z\")
+    emit classify_pair(dyn_empty, 0)
+    emit classify_pair(dyn_empty, 5)
+    emit classify_pair(b\"hi\", 7)
+    emit classify_pair(b\"no\", 9)
+    emit [shard_int_len(t3_tbl), shard_int_nonzero_count(t3_tbl), shard_int_get_or(t3_tbl, 42, -1), shard_int_get_or(t3_tbl, 99, -1), v2, v3]
+    emit (new1, new2, new3)
+";
+
+const EXPECTED_PROBE_STDOUT: &str = "\
+[]
+[[1, 2], [], [3]]
+(21, [7, 8, 9])
+30
+[10, 11, 12]
+[4, 5, 6]
+Wrap { flag: true, tag: b\"ok\", trit: t1(-1), xs: [[1, 2], [], [3]] }
+b\"raw\"
+111
+111
+222
+333
+444
+444
+555
+666
+10
+25
+37
+49
+[2, 1, 0, 13, 7, 0]
+(true, false, true)
+";
+
+const EXPECTED_R01_BYTES: usize = 638;
+const EXPECTED_R01_SHA256: &str = "d75f37c0f4409dd3813714a01dc051ea99b9f3df5e12613062eb81d81b84a6f2";
+
+fn shared_stages() -> &'static SharedStages {
+    SHARED_STAGES.get_or_init(|| {
+        let root = repo_root();
+        let work_dir = std::env::temp_dir().join(format!("aodc_sh_backends_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&work_dir);
+        std::fs::create_dir_all(&work_dir).unwrap();
+        let stage2_bin = work_dir.join("aodc_stage2");
+        let stage3_bin = work_dir.join("aodc_stage3");
+        let self_src = root.join("self_host/aodc_self.dec");
+
+        let boot = Command::new(aodc_bin())
+            .current_dir(&root)
+            .args([
+                "bootstrap-verify",
+                "--source",
+                &self_src.to_string_lossy(),
+                "--emit-stage2",
+                &stage2_bin.to_string_lossy(),
+                "--json",
+            ])
+            .output()
+            .expect("spawn bootstrap-verify for shared stages");
+        assert!(
+            boot.status.success(),
+            "shared bootstrap-verify failed: {}",
+            String::from_utf8_lossy(&boot.stderr)
+        );
+        let s3 = Command::new(&stage2_bin)
+            .args([&self_src, &stage3_bin])
+            .output()
+            .expect("stage2 -> stage3");
+        assert!(s3.status.success(), "stage2 -> stage3 compile failed");
+        assert_eq!(
+            std::fs::read(&stage2_bin).unwrap(),
+            std::fs::read(&stage3_bin).unwrap(),
+            "stage2 and stage3 ELF64 binaries must be byte-identical"
+        );
+        let probe_src = work_dir.join("probes_all.dec");
+        std::fs::write(&probe_src, PROBE_SUITE_SRC).unwrap();
+        SharedStages {
+            work_dir,
+            stage2_bin,
+            stage3_bin,
+            probe_src,
+        }
+    })
+}
+
+fn run_on_backend(backend: Backend, suite_tag: &str, src: &Path) -> (Vec<u8>, Option<PathBuf>) {
+    let stages = shared_stages();
+    let stdlib_dir = repo_root().join("stdlib");
+    let fuel = "150000000";
+    let max_depth = "2048";
+    match backend {
+        Backend::Vm => {
+            let out = Command::new(aodc_bin())
+                .args([
+                    "run",
+                    "--stdlib",
+                    &stdlib_dir.to_string_lossy(),
+                    "--fuel",
+                    fuel,
+                    "--max-depth",
+                    max_depth,
+                    &src.to_string_lossy(),
+                ])
+                .output()
+                .expect("vm run");
+            assert!(
+                out.status.success(),
+                "[{suite_tag} / vm] failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            (out.stdout, None)
+        }
+        Backend::IrExec => {
+            let ir_path = stages.work_dir.join(format!("{suite_tag}_ir.json"));
+            let c = Command::new(aodc_bin())
+                .args([
+                    "compile",
+                    "--stdlib",
+                    &stdlib_dir.to_string_lossy(),
+                    &src.to_string_lossy(),
+                    "-o",
+                    &ir_path.to_string_lossy(),
+                ])
+                .output()
+                .expect("ir compile");
+            assert!(
+                c.status.success(),
+                "[{suite_tag} / ir_exec] compile failed: {}",
+                String::from_utf8_lossy(&c.stderr)
+            );
+            let out = Command::new(aodc_bin())
+                .args([
+                    "exec",
+                    "--fuel",
+                    fuel,
+                    "--max-depth",
+                    max_depth,
+                    &ir_path.to_string_lossy(),
+                ])
+                .output()
+                .expect("ir exec");
+            assert!(
+                out.status.success(),
+                "[{suite_tag} / ir_exec] exec failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            (out.stdout, None)
+        }
+        Backend::JitO2 => {
+            let out = Command::new(aodc_bin())
+                .args([
+                    "jit",
+                    "--stdlib",
+                    &stdlib_dir.to_string_lossy(),
+                    "-O",
+                    "2",
+                    "--fuel",
+                    fuel,
+                    "--max-depth",
+                    max_depth,
+                    &src.to_string_lossy(),
+                ])
+                .output()
+                .expect("jit -O2");
+            assert!(
+                out.status.success(),
+                "[{suite_tag} / jit_o2] failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            (out.stdout, None)
+        }
+        Backend::AotO2 => {
+            let elf = stages.work_dir.join(format!("{suite_tag}_aot.elf"));
+            let c = Command::new(aodc_bin())
+                .args([
+                    "build",
+                    "--stdlib",
+                    &stdlib_dir.to_string_lossy(),
+                    "-O",
+                    "2",
+                    &src.to_string_lossy(),
+                    "-o",
+                    &elf.to_string_lossy(),
+                ])
+                .output()
+                .expect("aot build");
+            assert!(
+                c.status.success(),
+                "[{suite_tag} / aot_o2] build failed: {}",
+                String::from_utf8_lossy(&c.stderr)
+            );
+            let out = Command::new(&elf)
+                .args(["--fuel", fuel, "--max-depth", max_depth])
+                .output()
+                .expect("aot run");
+            assert!(
+                out.status.success(),
+                "[{suite_tag} / aot_o2] run failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            (out.stdout, Some(elf))
+        }
+        Backend::Stage2 | Backend::Stage3 => {
+            let compiler = match backend {
+                Backend::Stage2 => &stages.stage2_bin,
+                Backend::Stage3 => &stages.stage3_bin,
+                _ => unreachable!(),
+            };
+            let elf = stages.work_dir.join(format!("{suite_tag}_{}.elf", backend.tag()));
+            let c = Command::new(compiler)
+                .args([src, &elf, &stdlib_dir])
+                .output()
+                .expect("stage2/3 compile");
+            assert!(
+                c.status.success(),
+                "[{suite_tag} / {}] compile failed: {}",
+                backend.tag(),
+                String::from_utf8_lossy(&c.stderr)
+            );
+            let out = Command::new(&elf).output().expect("stage2/3 elf run");
+            assert!(
+                out.status.success(),
+                "[{suite_tag} / {}] elf run failed: {}",
+                backend.tag(),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            (out.stdout, Some(elf))
+        }
+    }
+}
+
+fn check_probe_backend(backend: Backend) {
+    let stages = shared_stages();
+    let (stdout, _elf) = run_on_backend(backend, "probes", &stages.probe_src);
+    assert_eq!(
+        String::from_utf8_lossy(&stdout),
+        EXPECTED_PROBE_STDOUT,
+        "[probes / {}] stdout mismatch",
+        backend.tag()
+    );
+}
+
+fn resolve_r01_witness_work_src(tag: &str) -> Option<PathBuf> {
+    let net_root = std::env::var_os("AOD_NET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repo_root().parent().unwrap().join("aod-net"));
+    let witness_src = net_root.join("tests/fixtures/SADAR_Chain_Witness.dec");
+    let unified_src = net_root.join("kernel/unified.dec");
+    if !witness_src.is_file() || !unified_src.is_file() {
+        return None;
+    }
+    let stages = shared_stages();
+    let dir = stages.work_dir.join(format!("r01_{tag}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let dst_witness = dir.join("SADAR_Chain_Witness.dec");
+    std::fs::copy(&witness_src, &dst_witness).unwrap();
+    std::fs::copy(&unified_src, dir.join("unified.dec")).unwrap();
+    Some(dst_witness)
+}
+
+fn check_r01_witness_backend(backend: Backend) {
+    let Some(src) = resolve_r01_witness_work_src(backend.tag()) else {
+        eprintln!(
+            "[r01_638b / {}] skipped: sibling aod-net fixture not present (set AOD_NET_DIR to enable)",
+            backend.tag()
+        );
+        return;
+    };
+    let (stdout, elf) = run_on_backend(backend, "r01_638b", &src);
+    let sha = Sha256::digest_hex(&stdout);
+    assert_eq!(
+        stdout.len(),
+        EXPECTED_R01_BYTES,
+        "[r01_638b / {}] byte length mismatch (sha256={sha})",
+        backend.tag()
+    );
+    assert_eq!(
+        sha,
+        EXPECTED_R01_SHA256,
+        "[r01_638b / {}] SHA-256 mismatch",
+        backend.tag()
+    );
+    if let (Backend::Stage2, Some(elf_path)) = (backend, elf) {
+        let ldd = Command::new("ldd").arg(&elf_path).output().expect("ldd on stage2 R01 elf");
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ldd.stdout),
+            String::from_utf8_lossy(&ldd.stderr)
+        );
+        assert!(
+            combined.contains("not a dynamic executable") || combined.contains("statically linked"),
+            "[r01_638b / stage2] expected static libc-free ELF64, got: {combined}"
+        );
+    }
+}
+
+#[test]
+fn backend_vm_compound_empty_bytes_and_stdlib_probes() {
+    check_probe_backend(Backend::Vm);
+}
+
+#[test]
+fn backend_ir_exec_compound_empty_bytes_and_stdlib_probes() {
+    check_probe_backend(Backend::IrExec);
+}
+
+#[test]
+fn backend_jit_o2_compound_empty_bytes_and_stdlib_probes() {
+    check_probe_backend(Backend::JitO2);
+}
+
+#[test]
+fn backend_aot_o2_compound_empty_bytes_and_stdlib_probes() {
+    check_probe_backend(Backend::AotO2);
+}
+
+#[test]
+fn backend_stage2_compound_empty_bytes_and_stdlib_probes() {
+    check_probe_backend(Backend::Stage2);
+}
+
+#[test]
+fn backend_stage3_compound_empty_bytes_and_stdlib_probes() {
+    check_probe_backend(Backend::Stage3);
+}
+
+#[test]
+fn r01_witness_638b_backend_vm() {
+    check_r01_witness_backend(Backend::Vm);
+}
+
+#[test]
+fn r01_witness_638b_backend_ir_exec() {
+    check_r01_witness_backend(Backend::IrExec);
+}
+
+#[test]
+fn r01_witness_638b_backend_jit_o2() {
+    check_r01_witness_backend(Backend::JitO2);
+}
+
+#[test]
+fn r01_witness_638b_backend_aot_o2() {
+    check_r01_witness_backend(Backend::AotO2);
+}
+
+#[test]
+fn r01_witness_638b_backend_stage2() {
+    check_r01_witness_backend(Backend::Stage2);
+}
+
+#[test]
+fn r01_witness_638b_backend_stage3() {
+    check_r01_witness_backend(Backend::Stage3);
 }
