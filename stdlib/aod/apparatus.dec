@@ -1,52 +1,79 @@
-# AOD Unbiased Apparatus Ergonomics — Strictly Pure Native Builders & Read-Only Summaries
-#
-# STRICT PROVENANCE & ZERO-BIAS POLICY:
-# - 100% pure native Dec structs and functions: ZERO Q_ext imports, ZERO external unit
-#   conversions, ZERO hardcoded physical outcome tables, and ZERO experimental target numbers.
-# - All chamber runs inherit `DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED` from the shared
-#   sandbox engine (`crates/aod-rt/src/sim.rs`).
+##! Unbiased Chamber Apparatus Builders and Read-Only Observer Summaries (`stdlib::aod::apparatus`).
+##!
+##! Strictly pure native Dec builders and passive read-only projections with zero `Q_ext` imports,
+##! zero external unit conversions, and zero hardcoded physical outcome tables. All sandbox runs
+##! retain `ModelStatus::DeclaredSandboxNotS3Authenticated` and verify exact SHA-256 invariance
+##! across 0-, 1-, 2-, and 4-observer executions.
 
 use aod::sim::ModelStatus
 use stdlib::aod::boundary::proton_support
 
+## Symmetric opposing-beam carrier preparation specification for a 3D chamber.
 struct OpposingBeamSpec:
+    ## Native support form injected for both opposing carriers (typically `3:3:6`).
     support_form: support
-    left_pos: (int, int, int)
-    right_pos: (int, int, int)
-    shells: int
-    clock_period: int
+    ## Initial 3D lattice coordinates `(x, y, z)` of the left-hand carrier.
+    left_pos: (trit, trit, trit)
+    ## Initial 3D lattice coordinates `(x, y, z)` of the right-hand carrier.
+    right_pos: (trit, trit, trit)
+    ## Concentric shell count `>= 1`.
+    shells: trit
+    ## Reference clock period `>= 1`.
+    clock_period: trit
+    ## Initial ternary orientation of the left-hand carrier (`+1t`).
     orient_left: t1
+    ## Initial ternary orientation of the right-hand carrier (`-1t`).
     orient_right: t1
 
+## Passive read-only snapshot projection captured inside a `ReadOnly<ChamberView>` observer.
 struct PassiveProbeReading:
-    tick: int
-    carrier_count: int
-    boundary_crossings: int
-    shedding_count: int
-    wavelet_count: int
-    clock_count: int
+    ## Current simulation tick ordinal.
+    tick: trit
+    ## Total carrier count in the chamber.
+    carrier_count: trit
+    ## Cumulative boundary crossings recorded up to `tick`.
+    boundary_crossings: trit
+    ## Shedding events recorded on this tick.
+    shedding_count: trit
+    ## Wavelet events recorded on this tick.
+    wavelet_count: trit
+    ## Active reference clock count.
+    clock_count: trit
 
+## Blind post-run apparatus report summarizing deterministic counts and final SHA-256 state hash.
 struct BlindApparatusReport:
+    ## Typed sandbox provenance status enum (`ModelStatus`).
     status: ModelStatus
+    ## Raw UTF-8 bytes of the sandbox provenance status string.
     model_status: bytes
+    ## Declared chamber name bytes.
     chamber_name: bytes
-    ticks: int
-    carrier_count: int
-    shedding_event_count: int
-    wavelet_event_count: int
-    boundary_crossings: int
-    total_returns: int
-    total_hinges: int
-    total_shedding_events: int
+    ## Total simulated tick count.
+    ticks: trit
+    ## Final carrier count.
+    carrier_count: trit
+    ## Total shedding event count.
+    shedding_event_count: trit
+    ## Total wavelet event count.
+    wavelet_event_count: trit
+    ## Total boundary crossings.
+    boundary_crossings: trit
+    ## Blind motif spectrum return total.
+    total_returns: trit
+    ## Blind motif spectrum hinge total.
+    total_hinges: trit
+    ## Blind motif spectrum shedding total.
+    total_shedding_events: trit
+    ## Final deterministic SHA-256 state hash bytes.
     final_state_hash: bytes
 
-# Build an axis-aligned 3D chamber domain [0..size_x] x [0..size_y] x [0..size_z].
-dec chamber_box(size_x: int, size_y: int, size_z: int) -> box:
+## Build an axis-aligned 3D chamber domain `[0..size_x] x [0..size_y] x [0..size_z]`.
+dec chamber_box(size_x: trit, size_y: trit, size_z: trit) -> box:
     assert size_x > 0 and size_y > 0 and size_z > 0
     box([0..size_x, 0..size_y, 0..size_z])
 
-# Build a concentric cubic passive sensor shell centered at (cx, cy, cz).
-dec concentric_shell_box(cx: int, cy: int, cz: int, half_width: int) -> box:
+## Build a concentric cubic passive sensor shell centered at `(cx, cy, cz)` with radius `half_width`.
+dec concentric_shell_box(cx: trit, cy: trit, cz: trit, half_width: trit) -> box:
     assert half_width > 0 and cx >= half_width and cy >= half_width and cz >= half_width
     box([
         (cx - half_width)..(cx + half_width),
@@ -54,8 +81,8 @@ dec concentric_shell_box(cx: int, cy: int, cz: int, half_width: int) -> box:
         (cz - half_width)..(cz + half_width)
     ])
 
-# Construct a symmetric opposing 3:3:6 carrier preparation specification around (cx, cy, cz).
-dec symmetric_opposing_336(cx: int, cy: int, cz: int, half_sep: int, shells: int, clock_period: int) -> OpposingBeamSpec:
+## Construct a symmetric opposing `3:3:6` carrier preparation around `(cx, cy, cz)` with `+1t` / `-1t` orientations.
+dec symmetric_opposing_336(cx: trit, cy: trit, cz: trit, half_sep: trit, shells: trit, clock_period: trit) -> OpposingBeamSpec:
     assert half_sep > 0 and cx >= half_sep and shells >= 1 and clock_period >= 1
     OpposingBeamSpec(
         proton_support(),
@@ -67,7 +94,7 @@ dec symmetric_opposing_336(cx: int, cy: int, cz: int, half_sep: int, shells: int
         -1t
     )
 
-# Strictly passive read-only projection of a sandbox `ReadOnly<ChamberView>`.
+## Project a strictly passive `PassiveProbeReading` from a compile-time `ReadOnly<ChamberView>`.
 dec read_passive_snapshot(view: ReadOnly<ChamberView>) -> PassiveProbeReading:
     PassiveProbeReading(
         view.tick,
@@ -78,7 +105,7 @@ dec read_passive_snapshot(view: ReadOnly<ChamberView>) -> PassiveProbeReading:
         view.clock_count
     )
 
-# Extract a blind summary report from a completed `SimResult` without injecting physical claims.
+## Extract a blind `BlindApparatusReport` from a completed `SimResult` without injecting physical targets.
 dec summarize_blind_run(sim: SimResult) -> BlindApparatusReport:
     BlindApparatusReport(
         sim.model_status,
@@ -95,7 +122,7 @@ dec summarize_blind_run(sim: SimResult) -> BlindApparatusReport:
         sim.final_state_hash
     )
 
-# Verify exact zero observer back-reaction across 0-, 1-, 2-, and 4-observer chamber runs.
+## Verify exact zero observer back-reaction (identical status, SHA-256 hash, and counts) across 0-, 1-, 2-, and 4-observer runs.
 dec verify_multi_observer_invariance(r0: SimResult, r1: SimResult, r2: SimResult, r4: SimResult) -> bool:
     let status_ok = (
         r0.model_status == ModelStatus::DeclaredSandboxNotS3Authenticated

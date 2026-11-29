@@ -147,12 +147,11 @@ fn assert_6mode_runtime_trap(src: &str, tmp: &Path, stem: &str) {
 }
 
 #[test]
-fn ac01_null_distinctness_incomparability_and_legacy_width_eliminations() {
-    // Compile-time incomparability with all numeric, register, ternary, hypercube, anchor, and bytes types
+fn ac01_null_distinctness_incomparability_and_hardware_width_eliminations() {
+    // Compile-time incomparability with all pure balanced-ternary, hypercube, anchor, bool, and bytes types
     for (rhs, expected_code) in [
         ("0", DiagnosticCode::ImplicitCoercionForbidden),
-        ("b8(0)", DiagnosticCode::ImplicitCoercionForbidden),
-        ("b64_bits(0)", DiagnosticCode::ImplicitCoercionForbidden),
+        ("1/2tr", DiagnosticCode::ImplicitCoercionForbidden),
         ("0t", DiagnosticCode::ImplicitCoercionForbidden),
         ("q4(0)", DiagnosticCode::ImplicitCoercionForbidden),
         ("00_8", DiagnosticCode::ImplicitCoercionForbidden),
@@ -160,7 +159,7 @@ fn ac01_null_distinctness_incomparability_and_legacy_width_eliminations() {
         ("b\"\"", DiagnosticCode::ImplicitCoercionForbidden),
     ] {
         let src = format!(
-            "use aod::core:\n    b8, b64_bits, q4\ndec main:\n    () -> int:\n        let _ok = null == {rhs}\n        return 0\n"
+            "use aod::core:\n    q4\ndec main:\n    () -> trit:\n        let _ok = null == {rhs}\n        return 0\n"
         );
         let err = check_source(&src)
             .expect_err(&format!("null == {rhs} must fail at compile time"));
@@ -169,18 +168,30 @@ fn ac01_null_distinctness_incomparability_and_legacy_width_eliminations() {
 
     // Arithmetic / ordering on Null and rebinding `null` are forbidden
     for bad in [
-        "dec main:\n    () -> int:\n        let x = -null\n        return 0\n",
-        "dec main:\n    () -> int:\n        let x = null < null\n        return 0\n",
-        "dec main:\n    () -> int:\n        let null = 1\n        return null\n",
-        "dec f:\n    (null: int) -> int:\n        return 0\ndec main:\n    () -> int:\n        return f(1)\n",
+        "dec main:\n    () -> trit:\n        let x = -null\n        return 0\n",
+        "dec main:\n    () -> trit:\n        let x = null < null\n        return 0\n",
+        "dec main:\n    () -> trit:\n        let null = 1\n        return null\n",
+        "dec f:\n    (null: trit) -> trit:\n        return 0\ndec main:\n    () -> trit:\n        return f(1)\n",
     ] {
         assert!(check_source(bad).is_err());
     }
 
-    // Eliminated binary integer widths and sub-word ternary widths reject with TypeError
-    for removed_ty in ["u8", "int8", "int16", "int32", "int64", "t9", "t32", "str"] {
+    // Hidden binary hardware types fail with HardwarePrimitiveForbidden
+    for hw_ty in ["int", "ratio", "b8", "b64", "u8", "int8", "int16", "int32", "int64"] {
         let src = format!(
-            "dec bad:\n    (x: {removed_ty}) -> int:\n        return 0\ndec main:\n    () -> int:\n        return 0\n"
+            "dec bad:\n    (x: {hw_ty}) -> trit:\n        return 0\ndec main:\n    () -> trit:\n        return 0\n"
+        );
+        assert_eq!(
+            check_source(&src).unwrap_err().code,
+            DiagnosticCode::HardwarePrimitiveForbidden,
+            "hidden hardware type `{hw_ty}` must fail with HardwarePrimitiveForbidden"
+        );
+    }
+
+    // Eliminated sub-word ternary widths and UTF-8 `str` reject with TypeError
+    for removed_ty in ["t9", "t32", "str"] {
+        let src = format!(
+            "dec bad:\n    (x: {removed_ty}) -> trit:\n        return 0\ndec main:\n    () -> trit:\n        return 0\n"
         );
         assert_eq!(
             check_source(&src).unwrap_err().code,
@@ -191,22 +202,21 @@ fn ac01_null_distinctness_incomparability_and_legacy_width_eliminations() {
 }
 
 #[test]
-fn ac02_b8_raw_octet_bitwise_shifts_and_6mode_traps() {
-    let tmp = temp_dir("ac02_b8");
+fn ac02_q4_bitwise_algebra_and_b8_shift_rejections() {
+    let tmp = temp_dir("ac02_q4");
 
-    // Compile-time rejections: arithmetic on raw `b8`, implicit coercion with `int`, non-int shift RHS
+    // Compile-time rejections: arithmetic on `q4`, hidden `b8` and bitwise shifts
     for op_expr in [
-        "-b8(1)",
-        "b8(1) + b8(2)",
-        "b8(2) - b8(1)",
-        "b8(2) * b8(3)",
-        "b8(4) / b8(2)",
-        "b8(4) // b8(2)",
-        "b8(4) % b8(2)",
-        "b8(1) << b8(2)",
+        "-q4(1)",
+        "q4(1) + q4(2)",
+        "q4(2) - q4(1)",
+        "q4(2) * q4(3)",
+        "q4(4) / q4(2)",
+        "q4(4) // q4(2)",
+        "q4(4) % q4(2)",
     ] {
         let src = format!(
-            "use aod::core::b8\ndec main:\n    () -> int:\n        let _x = {op_expr}\n        return 0\n"
+            "use aod::core::q4\ndec main:\n    () -> trit:\n        let _x = {op_expr}\n        return 0\n"
         );
         assert_eq!(
             check_source(&src).unwrap_err().code,
@@ -214,52 +224,50 @@ fn ac02_b8_raw_octet_bitwise_shifts_and_6mode_traps() {
             "expected TypeError for {op_expr}"
         );
     }
-    assert_eq!(
-        check_source(
-            "use aod::core::b8\ndec main:\n    () -> int:\n        let _x = b8(1) + 1\n        return 0\n"
-        )
-        .unwrap_err()
-        .code,
-        DiagnosticCode::ImplicitCoercionForbidden
-    );
+    for hw_expr in ["b8(1)", "1 << 2", "8 >> 1", "3 & 1", "3 | 1", "3 ^ 1", "~1"] {
+        let src = format!(
+            "dec main:\n    () -> trit:\n        let _x = {hw_expr}\n        return 0\n"
+        );
+        assert_eq!(
+            check_source(&src).unwrap_err().code,
+            DiagnosticCode::HardwarePrimitiveForbidden,
+            "expected HardwarePrimitiveForbidden for {hw_expr}"
+        );
+    }
 
-    // Positive 6-mode parity (lowercase hex rendering `b8(0x..)`)
+    // Positive 6-mode parity on exact 4-cube `q4` bitwise ops & `popcnt`
     let pos = r#"
 use aod::core:
-    int, b8, bitnot, popcnt
+    trit, q4, bitnot, popcnt
 
 dec main:
-    () -> int:
-        let a = b8(0xAA)
-        let b = b8(0x55)
-        assert int(b8(255)) == 255
-        assert popcnt(a) == 4
-        assert bitnot(b8(0)) == b8(0xFF)
-        assert ~b8(0) == b8(0xFF)
-        emit b8(5)
+    () -> trit:
+        let a = q4(0b1010)
+        let b = q4(0b0101)
+        assert trit(q4(15)) == 15
+        assert popcnt(a) == 2
+        assert bitnot(q4(0)) == q4(15)
+        assert ~q4(0) == q4(15)
+        emit q4(5)
         emit a ^ b
-        emit (a & b8(0x0F)) | (b8(1) << 7)
-        emit b8(0xFF) >> 4
+        emit a & q4(0b1100)
+        emit a | b
         return 0
 "#;
     assert_6mode_source_parity(
         pos,
-        "b8(0x05)\nb8(0xff)\nb8(0x8a)\nb8(0x0f)\n0\n",
+        "q4(5)\nq4(15)\nq4(8)\nq4(15)\n0\n",
         &tmp,
-        "b8_pos",
+        "q4_pos",
     );
 
-    // 6-mode runtime traps: <<8, >>8, <<-1, >>-1, b8(256), b8(-1)
+    // 6-mode runtime traps: q4(16), q4(-1)
     for (tag, expr) in [
-        ("b8_shl8", "let _x = b8(1) << 8"),
-        ("b8_shr8", "let _x = b8(1) >> 8"),
-        ("b8_shl_neg", "let _x = b8(1) << (-1)"),
-        ("b8_shr_neg", "let _x = b8(1) >> (-1)"),
-        ("b8_from_256", "let _x = b8(256)"),
-        ("b8_from_neg", "let _x = b8(-1)"),
+        ("q4_from_16", "let _x = q4(16)"),
+        ("q4_from_neg", "let _x = q4(-1)"),
     ] {
         let src = format!(
-            "use aod::core::b8\ndec main:\n    () -> int:\n        {expr}\n        return 0\n"
+            "use aod::core::q4\ndec main:\n    () -> trit:\n        {expr}\n        return 0\n"
         );
         assert_6mode_runtime_trap(&src, &tmp, tag);
     }
@@ -268,8 +276,8 @@ dec main:
 }
 
 #[test]
-fn ac03_b64_hex_bin_lexing_compile_guards_and_6mode_traps() {
-    let tmp = temp_dir("ac03_b64");
+fn ac03_hex_bin_lexing_trit_boundary_negation_and_b64_rejection() {
+    let tmp = temp_dir("ac03_trit_lex");
 
     // Malformed hex/binary literals -> LexError
     for bad_lex in [
@@ -284,145 +292,101 @@ fn ac03_b64_hex_bin_lexing_compile_guards_and_6mode_traps() {
         "0b102",
         "0x1G",
     ] {
-        let src = format!("dec main:\n    () -> int:\n        let x = {bad_lex}\n        return x\n");
+        let src = format!("dec main:\n    () -> trit:\n        let x = {bad_lex}\n        return x\n");
         let err = check_source(&src).expect_err(&format!("{bad_lex} must fail lexing"));
         assert_eq!(err.code, DiagnosticCode::LexError, "for {bad_lex}: {err}");
     }
 
     // Float hex/binary -> FloatLiteralForbidden
     for bad_flt in ["0x1.5", "0b1.0"] {
-        let src = format!("dec main:\n    () -> int:\n        let _x = {bad_flt}\n        return 0\n");
+        let src = format!("dec main:\n    () -> trit:\n        let _x = {bad_flt}\n        return 0\n");
         let err = check_source(&src).unwrap_err();
         assert_eq!(err.code, DiagnosticCode::FloatLiteralForbidden);
     }
 
-    // Hex range `0x1..0x5` must lex cleanly as IntLit(1) .. IntLit(5)
+    // Hex range `0x1..0x5` must lex cleanly as Trit(1) .. Trit(5)
     assert!(check_source(
-        "use aod::core::evolve\ndec add_step:\n    (s: int, i: int) -> int:\n        return s + i\ndec main:\n    () -> int:\n        let s = evolve(0, 0x1..0x5, add_step)\n        assert s == 10\n        return 0\n"
+        "use aod::core::evolve\ndec add_step:\n    (s: trit, i: trit) -> trit:\n        return s + i\ndec main:\n    () -> trit:\n        let s = evolve(0, 0x1..0x5, add_step)\n        assert s == 10\n        return 0\n"
     )
     .is_ok());
 
-    // Arithmetic (`+`, `-`, `*`, `/`, `//`, `%`), unary `-`, and `b64 << b64` on `b64` are forbidden at compile time
-    for op_expr in [
-        "-b64(1)",
-        "b64(1) + b64(2)",
-        "b64(2) - b64(1)",
-        "b64(2) * b64(3)",
-        "b64(4) / b64(2)",
-        "b64(4) // b64(2)",
-        "b64(4) % b64(2)",
-        "b64_bits(1) << b64_bits(2)",
-    ] {
-        let src = format!(
-            "use aod::core:\n    b64, b64_bits\ndec main:\n    () -> int:\n        let _x = {op_expr}\n        return 0\n"
-        );
-        let err = check_source(&src).expect_err(&format!("{op_expr} must fail on b64"));
-        assert_eq!(err.code, DiagnosticCode::TypeError);
+    // Hidden `b64` / `b64_bits` / `u64_int` fail statically with HardwarePrimitiveForbidden
+    for expr in ["b64(1)", "b64_bits(1)", "u64_int(1)"] {
+        let src = format!("dec main:\n    () -> trit:\n        let _x = {expr}\n        return 0\n");
+        let err = check_source(&src).expect_err(&format!("{expr} must fail"));
+        assert_eq!(err.code, DiagnosticCode::HardwarePrimitiveForbidden);
     }
 
-    // Positive 6-mode parity including bit 63 set (`0xFFFF_FFFF_FFFF_FFFF`, `0xAAAA_AAAA_AAAA_AAAA`)
-    // AND 1-cycle 32-trit wire-swap phase flip `((w & 0x5555...) << 1) | ((w & 0xAAAA...) >> 1)` == `b64(neg(t))`
+    // Positive 6-mode parity at exact 32-trit boundary & hex literal > i64::MAX
     let pos = r#"
 use aod::core:
-    int, b64, b64_bits, u64_int, neg, popcnt, bitnot, all
-
-dec wire_swap_flip:
-    (x: int) -> int:
-        let w = b64(x)
-        let lo = (w & b64_bits(0x5555_5555_5555_5555)) << 1
-        let hi = (w & b64_bits(0xAAAA_AAAA_AAAA_AAAA)) >> 1
-        return int(lo | hi)
+    neg, all
 
 dec check_flip:
-    (v: int) -> bool:
-        return wire_swap_flip(v) == neg(v)
+    (v: trit) -> bool:
+        return -v == neg(v)
 
 dec main:
-    () -> int:
-        let top = b64_bits(0xFFFF_FFFF_FFFF_FFFF)
-        assert u64_int(top) == 18446744073709551615
-        assert popcnt(top) == 64
-        assert bitnot(top) == b64_bits(0)
-        let neg_trits = b64_bits(0xAAAA_AAAA_AAAA_AAAA)
-        let decoded = int(neg_trits)
-        assert decoded == -926510094425920
-        assert b64(decoded) == neg_trits
+    () -> trit:
+        let top = 0xFFFF_FFFF_FFFF_FFFF
+        assert top == 18446744073709551615
+        let neg_lim = -926510094425920
+        assert -neg_lim == 926510094425920
         assert all([0, 1, -1, 926510094425920, -926510094425920], check_flip)
         emit top
-        emit decoded
+        emit neg_lim
         return 0
 "#;
     assert_6mode_source_parity(
         pos,
-        "b64(0xffffffffffffffff)\n-926510094425920\n0\n",
+        "18446744073709551615\n-926510094425920\n0\n",
         &tmp,
-        "b64_pos",
+        "trit_boundary_pos",
     );
-
-    // 6-mode runtime traps: shift >= 64, shift < 0, b64_bits(-1), b64_bits(2^64), b64(>T32_LIMIT), invalid 0b11 lane in int(b64)
-    for (tag, expr) in [
-        ("b64_shl64", "let _x = b64_bits(1) << 64"),
-        ("b64_shr64", "let _x = b64_bits(1) >> 64"),
-        ("b64_shr_neg", "let _x = b64_bits(1) >> (-1)"),
-        ("b64_bits_neg", "let _x = b64_bits(-1)"),
-        ("b64_bits_ovf", "let _x = b64_bits(0x1_0000_0000_0000_0000)"),
-        ("b64_spill_ovf", "let _x = b64(926510094425920 + 1)"),
-        ("int_bad_lane0", "let _x = int(b64_bits(0b11))"),
-        ("int_bad_lane31", "let _x = int(b64_bits(0xC000_0000_0000_0000))"),
-    ] {
-        let src = format!(
-            "use aod::core:\n    int, b64, b64_bits\ndec main:\n    () -> int:\n        {expr}\n        return 0\n"
-        );
-        assert_6mode_runtime_trap(&src, &tmp, tag);
-    }
 
     let _ = fs::remove_dir_all(&tmp);
 }
 
 #[test]
-fn ac04_trit_boxed_9trit_pack_unpack_and_floor_div_6mode() {
-    let tmp = temp_dir("ac04_pack9");
+fn ac04_trit_boxed_9trit_range_floor_div_and_pack_rejection_6mode() {
+    let tmp = temp_dir("ac04_trit9");
 
     let pos = r#"
-use aod::core:
-    b64, b64_bits, pack, unpack, unpack_t9
-
 dec main:
-    () -> int:
+    () -> trit:
         let hi = 9841
         let lo = -9841
         assert hi + lo == 0
         assert -hi == lo and -lo == hi
         assert (-8 // 3) == -3 and (-8 % 3) == 1
-        assert (6 / 9) == 2/3r
-        let p_hi = pack(hi)
-        let p_lo = b64(lo)
-        assert unpack(p_hi) == hi
-        assert unpack_t9(p_hi) == hi
-        assert unpack_t9(p_lo) == lo
+        assert (6 / 9) == 2/3tr
         emit hi
         emit lo
-        emit p_hi
-        emit p_lo
+        emit 6 / 9
         return 0
 "#;
     assert_6mode_source_parity(
         pos,
-        "9841\n-9841\n87381\nb64(0x000000000002aaaa)\n0\n",
+        "9841\n-9841\n2/3\n0\n",
         &tmp,
-        "pack9_pos",
+        "trit9_pos",
     );
 
+    // Hidden `pack`, `unpack`, `unpack_t9` rejected statically
+    for expr in ["pack(9841)", "unpack(87381)", "unpack_t9(87381)"] {
+        let src = format!("dec main:\n    () -> trit:\n        let _x = {expr}\n        return 0\n");
+        assert_eq!(
+            check_source(&src).unwrap_err().code,
+            DiagnosticCode::HardwarePrimitiveForbidden
+        );
+    }
+
     for (tag, expr) in [
-        ("int_div0", "let _x = 5 // 0"),
-        ("int_rem0", "let _x = 5 % 0"),
-        ("t9_unpack_oob", "let _x = unpack_t9(262144)"),
-        ("t9_unpack_neg", "let _x = unpack_t9(-1)"),
-        ("t9_unpack_bad0", "let _x = unpack_t9(3)"),
-        ("t9_unpack_bad8", "let _x = unpack_t9(b64_bits(0x30000))"),
+        ("trit_div0", "let _x = 5 // 0"),
+        ("trit_rem0", "let _x = 5 % 0"),
     ] {
         let src = format!(
-            "use aod::core:\n    b64_bits, unpack_t9\ndec main:\n    () -> int:\n        {expr}\n        return 0\n"
+            "dec main:\n    () -> trit:\n        {expr}\n        return 0\n"
         );
         assert_6mode_runtime_trap(&src, &tmp, tag);
     }
@@ -437,7 +401,7 @@ fn ac05_q4_superpose_cancel_and_select_parity_and_firewalls() {
     // Compile-time firewalls on `select`
     assert_eq!(
         check_source(
-            "use aod::core:\n    b8, select\ndec main:\n    () -> int:\n        let _x = select(true, 1, b8(1))\n        return 0\n"
+            "use aod::core:\n    select\ndec main:\n    () -> trit:\n        let _x = select(true, 1, 1/2tr)\n        return 0\n"
         )
         .unwrap_err()
         .code,
@@ -445,7 +409,7 @@ fn ac05_q4_superpose_cancel_and_select_parity_and_firewalls() {
     );
     assert_eq!(
         check_source(
-            "use aod::core::select\nstruct Boxed:\n    v: int\ndec f:\n    (ro: ReadOnly<Boxed>, m: Boxed) -> int:\n        let _x = select(true, ro, m)\n        return 0\ndec main:\n    () -> int:\n        return 0\n"
+            "use aod::core::select\nstruct Boxed:\n    v: trit\ndec f:\n    (ro: ReadOnly<Boxed>, m: Boxed) -> trit:\n        let _x = select(true, ro, m)\n        return 0\ndec main:\n    () -> trit:\n        return 0\n"
         )
         .unwrap_err()
         .code,
@@ -453,7 +417,7 @@ fn ac05_q4_superpose_cancel_and_select_parity_and_firewalls() {
     );
     assert_eq!(
         check_source(
-            "use aod::core::select\ndec main:\n    () -> int:\n        let _x = select(1, 2, 3)\n        return 0\n"
+            "use aod::core::select\ndec main:\n    () -> trit:\n        let _x = select(1, 2, 3)\n        return 0\n"
         )
         .unwrap_err()
         .code,
@@ -461,20 +425,20 @@ fn ac05_q4_superpose_cancel_and_select_parity_and_firewalls() {
     );
     assert_eq!(
         check_source(
-            "use aod::core::select\nuse aod::qext::ext_decimal\nquarantine Q_ext LeakMod:\n    dec leak_cond:\n        (a: int, b: int) -> QExt<ratio>:\n            let q = ext_decimal(b\"1.0\")\n            let c = q == q\n            let _bad = select(c, a, b)\n            return q\ndec main:\n    () -> int:\n        return 0\n"
+            "use aod::core::select\nuse aod::qext::ext_decimal\nquarantine Q_ext LeakMod:\n    dec leak_cond:\n        (a: trit, b: trit) -> QExt<trit_ratio>:\n            let q = ext_decimal(b\"1.0\")\n            let c = q == q\n            let _bad = select(c, a, b)\n            return q\ndec main:\n    () -> trit:\n        return 0\n"
         )
         .unwrap_err()
         .code,
         DiagnosticCode::QExtLeakageForbidden
     );
 
-    // Full 9-pair `(t1, t1)` truth table + multi-lane `int` `superpose_cancel` + lazy untaken `select`
+    // Full 9-pair `(t1, t1)` truth table + multi-lane `trit` `superpose_cancel` + lazy untaken `select`
     let sup9 = r#"
 use aod::core:
     t1, q4, is_hamming1, popcnt_xor, superpose_cancel, select
 
 dec main:
-    () -> int:
+    () -> trit:
         let c0 = q4(0b0101)
         let c1 = q4(0b0111)
         assert is_hamming1(c0, c1) and popcnt_xor(q4(0), q4(15)) == 4
@@ -497,12 +461,12 @@ dec main:
 
     // Taken-branch traps on `select` across all 6 modes
     assert_6mode_runtime_trap(
-        "use aod::core::select\ndec main:\n    () -> int:\n        return select(true, 10 // 0, 0)\n",
+        "use aod::core::select\ndec main:\n    () -> trit:\n        return select(true, 10 // 0, 0)\n",
         &tmp,
         "select_taken_left_trap",
     );
     assert_6mode_runtime_trap(
-        "use aod::core::select\ndec main:\n    () -> int:\n        return select(false, 0, 10 // 0)\n",
+        "use aod::core::select\ndec main:\n    () -> trit:\n        return select(false, 0, 10 // 0)\n",
         &tmp,
         "select_taken_right_trap",
     );
@@ -522,14 +486,14 @@ fn ac06_bytes_escapes_immutability_nist_sha256_and_6mode_traps() {
         "b\"\\x0\"",
         "b\"\\q\"",
     ] {
-        let src = format!("dec main:\n    () -> int:\n        let _b = {bad}\n        return 0\n");
+        let src = format!("dec main:\n    () -> trit:\n        let _b = {bad}\n        return 0\n");
         let err = check_source(&src).unwrap_err();
         assert_eq!(err.code, DiagnosticCode::LexError, "for {bad}: {err}");
     }
 
     assert_eq!(
         check_source(
-            "dec main:\n    () -> int:\n        let _ok = \"abc\" == b\"abc\"\n        return 0\n"
+            "dec main:\n    () -> trit:\n        let _ok = \"abc\" == b\"abc\"\n        return 0\n"
         )
         .unwrap_err()
         .code,
@@ -537,26 +501,28 @@ fn ac06_bytes_escapes_immutability_nist_sha256_and_6mode_traps() {
     );
     assert_eq!(
         check_source(
-            "use aod::core::b8\ndec main:\n    () -> int:\n        let _ok = [b8(1)] == b\"a\"\n        return 0\n"
+            "dec main:\n    () -> trit:\n        let _ok = [1] == b\"a\"\n        return 0\n"
         )
         .unwrap_err()
         .code,
         DiagnosticCode::ImplicitCoercionForbidden
     );
     assert!(check_source(
-        "use aod::core::b8\ndec main:\n    () -> int:\n        let b = b\"abc\"\n        b[0] = b8(1)\n        return 0\n"
+        "dec main:\n    () -> trit:\n        let b = b\"abc\"\n        b[0] = 1\n        return 0\n"
     )
     .is_err());
 
-    // NIST SHA-256 empty "" and "abc" + single-quoted b'...' + empty bytes([])
+    // NIST SHA-256 empty "" and "abc" + single-quoted b'...' + aod::sys::octets([])
     let nist = r#"
 use aod::core:
-    bytes, len, sha256_bytes, hex_bytes
+    len, sha256_bytes, hex_bytes
+use aod::sys:
+    octets
 
 dec main:
-    () -> int:
+    () -> trit:
         let empty_a = b''
-        let empty_b = bytes([])
+        let empty_b = octets([])
         assert empty_a == empty_b and len(empty_a) == 0
         let h0 = hex_bytes(sha256_bytes(empty_a))
         let h1 = hex_bytes(sha256_bytes(b"abc"))
@@ -580,7 +546,7 @@ dec main:
         ("slice_oob", "let _x = slice_bytes(b\"abc\", 0, 4)"),
     ] {
         let src = format!(
-            "use aod::core::slice_bytes\ndec main:\n    () -> int:\n        {body}\n        return 0\n"
+            "use aod::core::slice_bytes\ndec main:\n    () -> trit:\n        {body}\n        return 0\n"
         );
         assert_6mode_runtime_trap(&src, &tmp, tag);
     }
@@ -592,48 +558,48 @@ dec main:
 fn ac07_shaped_arrays_array_set_readonly_and_oob_6mode() {
     let tmp = temp_dir("ac07_arrays");
 
-    // `[int; 0]` and `array[int, 0]` rejected
-    assert!(check_source("dec main:\n    () -> int:\n        let _a: [int; 0] = []\n        return 0\n").is_err());
-    assert!(check_source("dec main:\n    () -> int:\n        let _a: array[int, 0] = []\n        return 0\n").is_err());
+    // `[trit; 0]` and `array[trit, 0]` rejected
+    assert!(check_source("dec main:\n    () -> trit:\n        let _a: [trit; 0] = []\n        return 0\n").is_err());
+    assert!(check_source("dec main:\n    () -> trit:\n        let _a: array[trit, 0] = []\n        return 0\n").is_err());
 
     // `[T; N]` and `array[T, N]` equivalence + copy-on-write `array_set`
     let arr_pos = r#"
 use aod::core:
-    b8, array, array_set, len
+    q4, array, array_set, len
 
 dec sum_pair:
-    (p: array[int, 2]) -> int:
+    (p: array[trit, 2]) -> trit:
         return p[0] + p[1]
 
 dec main:
-    () -> int:
-        let a0: [int; 3] = array(10, 20, 30)
+    () -> trit:
+        let a0: [trit; 3] = array(10, 20, 30)
         let a1 = array_set(a0, 1, 99)
         assert a0[1] == 20 and a1[1] == 99 and len(a1) == 3
-        let p: [int; 2] = [7, 8]
+        let p: [trit; 2] = [7, 8]
         assert sum_pair(p) == 15
-        let bs: [b8; 2] = [b8(1), b8(2)]
+        let qs: [q4; 2] = [q4(1), q4(2)]
         emit a1
-        emit bs
+        emit qs
         return 0
 "#;
-    assert_6mode_source_parity(arr_pos, "[10, 99, 30]\n[b8(0x01), b8(0x02)]\n0\n", &tmp, "arr_pos");
+    assert_6mode_source_parity(arr_pos, "[10, 99, 30]\n[q4(1), q4(2)]\n0\n", &tmp, "arr_pos");
 
     // ReadOnly<[Cell; 1]> element projection preserves ReadOnly!
     let ro_nested_elem = r#"
 struct Cell:
-    v: int
+    v: trit
 
 dec mutate_cell:
-    (mut_c: Cell) -> int:
+    (mut_c: Cell) -> trit:
         return mut_c.v
 
 dec bad:
-    (ro: ReadOnly<[Cell; 1]>) -> int:
+    (ro: ReadOnly<[Cell; 1]>) -> trit:
         return mutate_cell(ro[0])
 
 dec main:
-    () -> int:
+    () -> trit:
         return 0
 "#;
     assert_eq!(
@@ -655,7 +621,7 @@ dec main:
         ),
     ] {
         let src = format!(
-            "use aod::core:\n    array, array_set\ndec main:\n    () -> int:\n        {body}\n        return 0\n"
+            "use aod::core:\n    array, array_set\ndec main:\n    () -> trit:\n        {body}\n        return 0\n"
         );
         assert_6mode_runtime_trap(&src, &tmp, tag);
     }
@@ -707,8 +673,8 @@ fn ac10_live_walk_anchor_invariance_and_all_11_manual_examples_pass() {
     assert_eq!(eight.final_anchor.render(), "10_8");
 
     // 2. Monotonic dwell accumulation & final_anchor invariance across compact vs padded/commented `.dec`
-    let compact = b"dec f:\n (x: int) -> int:\n  return x + 1\n";
-    let padded = b"# Leading header comment\n\ndec    f :\n    (  x :   int  )   ->   int :\n        # inner comment -> ignored in dwell\n        return   x   +   1\n\n";
+    let compact = b"dec f:\n (x: trit) -> trit:\n  return x + 1\n";
+    let padded = b"# Leading header comment\n\ndec    f :\n    (  x :   trit  )   ->   trit :\n        # inner comment -> ignored in dwell\n        return   x   +   1\n\n";
     let w_compact = lex_live_walk(compact);
     let w_padded = lex_live_walk(padded);
     assert_eq!(
@@ -771,32 +737,32 @@ fn ac11_audit_dec_6_hostile_hooks_and_cli_exit2_report_guards() {
         (
             "hook1_missing_hinge",
             "spine_audit",
-            "const ONLY_CONST: int = 1\n",
+            "const ONLY_CONST: trit = 1\n",
         ),
         (
             "hook2_degenerate_window",
             "boundary_audit",
-            "dec main:\n    () -> int:\n        let _w = (6, 6]\n        return 0\n",
+            "dec main:\n    () -> trit:\n        let _w = (6, 6]\n        return 0\n",
         ),
         (
             "hook3_negative_sadar_c3",
             "sadar_audit",
-            "use aod::ledger::sadar_promote\ndec main:\n    () -> int:\n        let _s = sadar_promote(0, -1, 1/2r)\n        return 0\n",
+            "use aod::ledger::sadar_promote\ndec main:\n    () -> trit:\n        let _s = sadar_promote(0, -1, 1/2tr)\n        return 0\n",
         ),
         (
             "hook4_odd_sheddic_enclosure",
             "sheddic_path_audit",
-            "use aod::core::b8\nuse aod::ledger::audit_sheddic_route\ndec main:\n    () -> int:\n        let _ok = audit_sheddic_route(3, b8(7))\n        return 0\n",
+            "use aod::ledger::audit_sheddic_route\ndec main:\n    () -> trit:\n        let _ok = audit_sheddic_route(3, 7)\n        return 0\n",
         ),
         (
             "hook5_cycle_unclosed_or_zero_rd",
             "cycle_audit",
-            "use aod::core:\n    q4, support_rd\nuse aod::witness:\n    trace, rate\ndec main:\n    () -> int:\n        let _r = support_rd(3:3:6, 0)\n        let _rt = rate(trace(b\"s\", b\"L\", q4(0)))\n        return 0\n",
+            "use aod::core:\n    q4, support_rd\nuse aod::witness:\n    trace, rate\ndec main:\n    () -> trit:\n        let _r = support_rd(3:3:6, 0)\n        let _rt = rate(trace(b\"s\", b\"L\", q4(0)))\n        return 0\n",
         ),
         (
             "hook6_frg_identity_broken",
             "frg_audit",
-            "use aod::ledger::verify_frg_cross_return\ndec main:\n    () -> int:\n        let _ok = verify_frg_cross_return(100, 112, 9)\n        return 0\n",
+            "use aod::ledger::verify_frg_cross_return\ndec main:\n    () -> trit:\n        let _ok = verify_frg_cross_return(100, 112, 9)\n        return 0\n",
         ),
     ];
 
@@ -844,7 +810,7 @@ fn ac11_audit_dec_6_hostile_hooks_and_cli_exit2_report_guards() {
 
     // Also verify empty/pass-only body fails `spine_audit` cleanly
     let pass_only = audit_dec_source(
-        "dec noop:\n    () -> null:\n        pass\ndec main:\n    () -> int:\n        return 0\n",
+        "dec noop:\n    () -> null:\n        pass\ndec main:\n    () -> trit:\n        return 0\n",
     );
     assert!(!pass_only.spine_audit.passed());
 

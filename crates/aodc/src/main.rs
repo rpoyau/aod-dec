@@ -12,11 +12,12 @@ use aodc::{
     build_aot_file_with_options, check_file_with_options, check_v1_file, collect_guarded_roots,
     compile_file_to_ir_with_options, compile_v1_file_to_ir, emit_llvm_file_with_options,
     eval_operation, exec_ir_file_with_budget_capturing, format_source, format_x100,
-    jit_file_with_profile_and_parallel_captured, learn_file_with_options,
-    migrate_source_formatted, read_bounded_regular_file, read_bounded_stdin, run_all_hw_probes,
-    run_dec_tests_with_compat, run_file_with_parallel_observers_capturing, run_manual_data,
-    run_v1_file_capturing, validate_runtime_output_path, verify_manual_dir, verify_s2_dir,
-    verify_s4_convergence_dir, write_report_atomic, CompatMode, LoadOptions, ManualDataOptions,
+    generate_typst_docs_for_paths, jit_file_with_profile_and_parallel_captured,
+    learn_file_with_options, migrate_source_formatted, read_bounded_regular_file,
+    read_bounded_stdin, run_all_hw_probes, run_dec_tests_with_compat,
+    run_file_with_parallel_observers_capturing, run_manual_data, run_v1_file_capturing,
+    validate_runtime_output_path, verify_manual_dir, verify_s2_dir, verify_s4_convergence_dir,
+    write_report_atomic, CompatMode, DocGenOptions, LoadOptions, ManualDataOptions,
     ManualVerifyOptions, OptLevel, PdfAuditOptions, MAX_MIGRATE_SOURCE_BYTES, MAX_S4_INPUT_BYTES,
 };
 
@@ -305,7 +306,7 @@ fn flush_emits_and_result(
 }
 
 fn usage() -> &'static str {
-    "Usage:\n  aodc check [--compat v1|v3] [--stdlib <dir>] <source.dec>\n  aodc run [--compat v1|v3] [--stdlib <dir>] [--fuel <N>] [--max-depth <N>] [--parallel-observers] <source.dec>\n  aodc compile [--compat v1|v3] [--stdlib <dir>] <source.dec> -o <out.ir.json>\n  aodc exec [--fuel <N>] [--max-depth <N>] <program.ir.json>\n  aodc emit-llvm [--stdlib <dir>] [-O 0|1|2|3] <source.dec> [-o <out.ll>]\n  aodc build [--stdlib <dir>] [-O 0|1|2|3] <source.dec> -o <out_exe>\n  aodc jit [--stdlib <dir>] [-O 0|1|2|3] [--fuel <N>] [--max-depth <N>] [--profile <p.json>] [--parallel-observers] <source.dec>\n  aodc bench [--stdlib <dir>] [--iters <N>] [--fuel <N>] [--max-depth <N>] <source.dec>\n  aodc probe-hw [--output <report.json>]\n  aodc learn [--stdlib <dir>] [--baseline O0|O2] [--pairs <N>] [--heldout <N>] [--fuel <N>] [--max-depth <N>] [--profile <p.json>] <source.dec>\n  aodc bootstrap-verify [--source <aodc_self.dec>] [--sample <prog.dec>] [--emit-stage2 <out_exe>] [--stdlib <dir>] [--json]\n  aodc manual-data [--check] [--output-dir <dir>] [--stdlib <dir>] [--json]\n  aodc manual-verify [--stdlib <dir>] [--registry <path>] [--json] <manual_dir>\n  aodc verify-s2 [--vectors <dir>] [--binding <path>] [--fixture <csv>] [--s4-report] [--report <path>] [--json]\n  aodc eval-op <op> (--input-json <json> | --input <file> | --input-stdin) [--report <path>]\n  aodc audit-pdf [--min-pages <N>] [--compare-pdf <pdf2>] [--json] <pdf>\n  aodc fmt [--check | --write | -o <out.dec>] <source.dec>\n  aodc migrate [--check | --write | -o <out.dec>] <source.dec>\n  aodc audit-dec [--stdlib <dir>] [--report <path>] [--json] <source.dec>\n  aodc test [--compat v1|v3] [--stdlib <dir>] <file_or_dir>"
+    "Usage:\n  aodc check [--compat v1|v3] [--stdlib <dir>] <source.dec>\n  aodc run [--compat v1|v3] [--stdlib <dir>] [--fuel <N>] [--max-depth <N>] [--parallel-observers] <source.dec>\n  aodc compile [--compat v1|v3] [--stdlib <dir>] <source.dec> -o <out.ir.json>\n  aodc exec [--fuel <N>] [--max-depth <N>] <program.ir.json>\n  aodc emit-llvm [--stdlib <dir>] [-O 0|1|2|3] <source.dec> [-o <out.ll>]\n  aodc build [--stdlib <dir>] [-O 0|1|2|3] <source.dec> -o <out_exe>\n  aodc jit [--stdlib <dir>] [-O 0|1|2|3] [--fuel <N>] [--max-depth <N>] [--profile <p.json>] [--parallel-observers] <source.dec>\n  aodc bench [--stdlib <dir>] [--iters <N>] [--fuel <N>] [--max-depth <N>] <source.dec>\n  aodc probe-hw [--output <report.json>]\n  aodc learn [--stdlib <dir>] [--baseline O0|O2] [--pairs <N>] [--heldout <N>] [--fuel <N>] [--max-depth <N>] [--profile <p.json>] <source.dec>\n  aodc bootstrap-verify [--source <aodc_self.dec>] [--sample <prog.dec>] [--emit-stage2 <out_exe>] [--stdlib <dir>] [--json]\n  aodc manual-data [--check] [--output-dir <dir>] [--stdlib <dir>] [--json]\n  aodc manual-verify [--stdlib <dir>] [--registry <path>] [--json] <manual_dir>\n  aodc verify-s2 [--vectors <dir>] [--binding <path>] [--fixture <csv>] [--s4-report] [--report <path>] [--json]\n  aodc eval-op <op> (--input-json <json> | --input <file> | --input-stdin) [--report <path>]\n  aodc audit-pdf [--min-pages <N>] [--compare-pdf <pdf2>] [--json] <pdf>\n  aodc fmt [--check | --write | -o <out.dec>] <source.dec>\n  aodc doc [--check | --write] [-o <out.typ>] [--title <title>] [--label <sec:label>] <path>...\n  aodc migrate [--check | --write | -o <out.dec>] <source.dec>\n  aodc audit-dec [--stdlib <dir>] [--report <path>] [--json] <source.dec>\n  aodc test [--compat v1|v3] [--stdlib <dir>] <file_or_dir>"
 }
 
 fn main() -> ExitCode {
@@ -1649,6 +1650,168 @@ fn main() -> ExitCode {
                         Ok(())
                     }
                 })
+            }
+        }
+        "doc" => {
+            let mut check_only = false;
+            let mut write_flag = false;
+            let mut out_path: Option<PathBuf> = None;
+            let mut doc_opts = DocGenOptions::default();
+            let mut positional: Vec<PathBuf> = Vec::new();
+            let mut idx = 0usize;
+            let mut parse_err: Option<String> = None;
+            while idx < sub_args.len() {
+                match sub_args[idx].as_str() {
+                    "--check" => {
+                        if check_only {
+                            parse_err = Some("duplicate flag --check".to_string());
+                            break;
+                        }
+                        check_only = true;
+                        idx += 1;
+                    }
+                    "--write" => {
+                        if write_flag {
+                            parse_err = Some("duplicate flag --write".to_string());
+                            break;
+                        }
+                        write_flag = true;
+                        idx += 1;
+                    }
+                    "-o" | "--output" => {
+                        if out_path.is_some() {
+                            parse_err = Some("duplicate flag -o/--output".to_string());
+                            break;
+                        }
+                        match sub_args.get(idx + 1) {
+                            Some(v) => {
+                                out_path = Some(PathBuf::from(v));
+                                idx += 2;
+                            }
+                            None => {
+                                parse_err = Some("missing path after -o/--output".to_string());
+                                break;
+                            }
+                        }
+                    }
+                    "--title" => match sub_args.get(idx + 1) {
+                        Some(v) => {
+                            doc_opts.title = v.clone();
+                            idx += 2;
+                        }
+                        None => {
+                            parse_err = Some("missing text after --title".to_string());
+                            break;
+                        }
+                    },
+                    "--label" => match sub_args.get(idx + 1) {
+                        Some(v) => {
+                            doc_opts.label = v.clone();
+                            idx += 2;
+                        }
+                        None => {
+                            parse_err = Some("missing label after --label".to_string());
+                            break;
+                        }
+                    },
+                    "--schema" => match sub_args.get(idx + 1) {
+                        Some(v) => {
+                            doc_opts.schema_import = v.clone();
+                            idx += 2;
+                        }
+                        None => {
+                            parse_err = Some("missing import path after --schema".to_string());
+                            break;
+                        }
+                    },
+                    other if other.starts_with('-') => {
+                        parse_err = Some(format!("unknown flag {other:?} for doc\n{}", usage()));
+                        break;
+                    }
+                    other => {
+                        positional.push(PathBuf::from(other));
+                        idx += 1;
+                    }
+                }
+            }
+            if parse_err.is_none() && check_only && write_flag {
+                parse_err = Some("--check and --write are mutually exclusive".to_string());
+            }
+            if parse_err.is_none() && (check_only || write_flag) && out_path.is_none() {
+                parse_err = Some(
+                    "doc --check and doc --write require -o/--output <out.typ>".to_string(),
+                );
+            }
+            if let Some(e) = parse_err {
+                Err(CliErr::usage(e))
+            } else if positional.is_empty() {
+                Err(CliErr::usage(format!(
+                    "expected one or more <file.dec | dir> inputs\n{}",
+                    usage()
+                )))
+            } else {
+                if let Some(ref op) = out_path {
+                    if let Ok(meta) = std::fs::symlink_metadata(op) {
+                        if meta.file_type().is_symlink() {
+                            eprintln!("aodc: doc -o/--output target must not be a symlink");
+                            return ExitCode::from(2);
+                        }
+                        if meta.is_dir() {
+                            eprintln!("aodc: doc -o/--output target is a directory");
+                            return ExitCode::from(2);
+                        }
+                    }
+                    if !check_only {
+                        if let Err(e) = ensure_not_frozen_guarded_target(op) {
+                            eprintln!("aodc: {e}");
+                            return ExitCode::from(2);
+                        }
+                    }
+                }
+                let cwd = env::current_dir().ok();
+                match generate_typst_docs_for_paths(&positional, cwd.as_deref(), &doc_opts) {
+                    Err(e) => Err(CliErr::fail(e.to_string())),
+                    Ok(rendered) => {
+                        if check_only {
+                            let op = out_path.as_ref().expect("validated -o");
+                            let raw_bytes = match read_bounded_regular_file(
+                                op,
+                                "doc output",
+                                MAX_MIGRATE_SOURCE_BYTES,
+                            ) {
+                                Ok(b) => b,
+                                Err(e) if e.contains("symlink rejected") => {
+                                    eprintln!("aodc: {e}");
+                                    return ExitCode::from(2);
+                                }
+                                Err(e) => {
+                                    eprintln!("aodc: {e}");
+                                    return ExitCode::from(1);
+                                }
+                            };
+                            let existing = String::from_utf8(raw_bytes).map_err(|_| {
+                                CliErr::fail("doc output: file is not valid UTF-8".to_string())
+                            });
+                            existing.and_then(|cur| {
+                                if cur == rendered {
+                                    println!("OK: Typst API docs up to date ({})", op.display());
+                                    Ok(())
+                                } else {
+                                    Err(CliErr::fail(format!(
+                                        "{} is out of date; regenerate with `aodc doc --write -o {}`",
+                                        op.display(),
+                                        op.display()
+                                    )))
+                                }
+                            })
+                        } else if let Some(ref op) = out_path {
+                            write_report_atomic(op, rendered.as_bytes()).map_err(CliErr::fail)
+                        } else {
+                            print!("{rendered}");
+                            Ok(())
+                        }
+                    }
+                }
             }
         }
         "audit-dec" | "audit" => {

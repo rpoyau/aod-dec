@@ -28,30 +28,29 @@ fn self_host_four_stage_fixed_point_cli_json_and_trit_sample_parity() {
     let stage2_bin = tmp_dir.join("aodc_stage2_emitted");
     let sample_src = "\
 struct Vec2:
-    x: int
-    y: int
+    x: trit
+    y: trit
 
 dec scale_role:
-    (v: int) where v > 10 -> int:
+    (v: trit) where v > 10 -> trit:
         v * 2
-    (0: int) -> int:
+    (0: trit) -> trit:
         99
-    (v: int) -> int:
+    (v: trit) -> trit:
         -v + 3
 
-dec add_sq(acc: int, k: int) -> int:
+dec add_sq(acc: trit, k: trit) -> trit:
     acc + (k * k)
 
-dec triple(k: int) -> int:
+dec triple(k: trit) -> trit:
     k * 3
 
-dec main() -> int:
+dec main() -> trit:
     let anchor = 00_8
     assert anchor != 0_8
     let pt = Vec2(15, -7)
-    let packed = b64(-123456789)
-    let unpacked = int(packed)
-    assert unpacked == -123456789
+    let large: trit = -123456789tr
+    assert -large == 123456789
     let xs = range_seq(1, 6)
     let sq_sum = fold(xs, 0, add_sq)
     let piped = each(xs, triple) |> +/
@@ -65,7 +64,7 @@ dec main() -> int:
 ";
     std::fs::write(&custom_sample, sample_src).unwrap();
 
-    // 1. Verify 4-stage fixed-point bootstrap, JSON schema, and custom Trit-Boxed sample 3-way parity
+    // 1. Verify 4-stage fixed-point bootstrap, JSON schema, and pure balanced-ternary sample 3-way parity
     let out = Command::new(aodc_bin())
         .current_dir(&root)
         .args([
@@ -130,7 +129,7 @@ dec main() -> int:
     // 3. Negative control: §5.17 Spine Audit rejects source with zero `dec` blocks without creating output ELF
     let bad_sample = tmp_dir.join("missing_spine.dec");
     let bad_elf = tmp_dir.join("should_not_exist.elf");
-    std::fs::write(&bad_sample, "const ONLY_CONST: int = 42\n").unwrap();
+    std::fs::write(&bad_sample, "const ONLY_CONST: trit = 42\n").unwrap();
     let bad_run = Command::new(&stage2_bin)
         .args([&bad_sample, &bad_elf])
         .output()
@@ -143,6 +142,20 @@ dec main() -> int:
         !bad_elf.exists(),
         "stage2 must not create output ELF when spine audit fails"
     );
+
+    // 4. Negative control: stage2 self-host compiler itself rejects binary hardware types (`int`, `b64`)
+    let hw_sample = tmp_dir.join("forbidden_hw_type.dec");
+    let hw_elf = tmp_dir.join("should_not_exist_hw.elf");
+    std::fs::write(&hw_sample, "dec main() -> int:\n    0\n").unwrap();
+    let hw_run = Command::new(&stage2_bin)
+        .args([&hw_sample, &hw_elf])
+        .output()
+        .expect("run stage2 on forbidden int type");
+    assert!(
+        !hw_run.status.success(),
+        "stage2 self-host compiler must reject hidden hardware type `int`"
+    );
+    assert!(!hw_elf.exists());
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

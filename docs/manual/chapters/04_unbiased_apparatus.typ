@@ -53,7 +53,7 @@ observe PassiveEye:
     tracer count_eye(view):
         let _k = view.carrier_count
 
-dec main() -> int:
+dec main() -> trit:
     let a = simulate SingleCarrier over 4 ticks
     let b = simulate SingleCarrier over 4 ticks with PassiveEye
     assert a.model_status == ModelStatus::DeclaredSandboxNotS3Authenticated

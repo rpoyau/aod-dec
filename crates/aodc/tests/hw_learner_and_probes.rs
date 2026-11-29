@@ -112,7 +112,7 @@ fn ac03_to_ac07_all_5_live_self_verifying_jit_probes_and_branch_ir_proof() {
 fn ac08_ac09_parameterized_codegen_plan_p0_3_safety_and_unroll_metadata() {
     // 1. P0-3 strict is_pure_select_safe guard: MUST NOT eagerly evaluate trapping div-by-0!
     let lazy_trap_src = r#"
-dec main() -> int:
+dec main() -> trit:
     let x = 0
     let r = select(x != 0, 10 // x, 42)
     let t = mux(x <=> 0, 10 // x, 7, 10 // x)
@@ -146,7 +146,7 @@ dec main() -> int:
 
     // 2. P0-3 unique distinct !llvm.loop metadata passes LLVMVerifyModule for Unroll4 & Disable!
     let loop_src = r#"
-dec main() -> int:
+dec main() -> trit:
     let s = (0..32) |> +/
     emit s
     0
@@ -171,7 +171,7 @@ dec main() -> int:
     }
 
     // 3. `inline_ratio_fastpath: false` emits direct `@aod_rt_ratio_add` and preserves exact semantics
-    let ratio_src = "dec main() -> int:\n    let r = 1/3r + 1/6r\n    emit r\n    0\n";
+    let ratio_src = "dec main() -> trit:\n    let r = 1/3tr + 1/6tr\n    emit r\n    0\n";
     let no_inline_plan = CodegenPlan {
         opt_level: OptLevel::O0,
         branchless_select: false,
@@ -221,8 +221,8 @@ fn ac10_zero_float_paired_bootstrap_determinism_and_exact_semantic_guard() {
     // Hostile Exact Semantic Guard rejection: candidate produces wrong output -> MUST Rollback!
     let hw = run_all_hw_probes().unwrap();
     let baseline = CodegenPlan::baseline_o0();
-    let ok_src = "dec main() -> int:\n    emit b\"OK\"\n    0\n";
-    let bad_src = "dec main() -> int:\n    emit b\"CORRUPTED\"\n    0\n";
+    let ok_src = "dec main() -> trit:\n    emit b\"OK\"\n    0\n";
+    let bad_src = "dec main() -> trit:\n    emit b\"CORRUPTED\"\n    0\n";
     let ok_checked = aodc::check_source(ok_src).unwrap();
     let bad_checked = aodc::check_source(bad_src).unwrap();
 

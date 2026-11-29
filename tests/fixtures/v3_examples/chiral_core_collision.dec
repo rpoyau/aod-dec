@@ -3,28 +3,28 @@
 # Scalar output: q_a, q_b, chi_a, chi_b, phases_a, phases_b, beats_a, beats_b; then A trace, B trace, result.
 
 struct EncounterTick:
-    idx: int
+    idx: trit
     facet_a: bytes
     facet_b: bytes
-    ticket_a: ratio
-    ticket_b: ratio
+    ticket_a: trit_ratio
+    ticket_b: trit_ratio
 
 struct EncounterState:
-    chi_a: int
-    chi_b: int
+    chi_a: trit
+    chi_b: trit
     a: trace
     b: trace
 
-dec population_count(facet: bytes) -> int:
+dec population_count(facet: bytes) -> trit:
     assert facet == b"0***" or facet == b"1***" or facet == b"*0**" or facet == b"*1**" or facet == b"**0*" or facet == b"**1*" or facet == b"***0" or facet == b"***1"
     select(facet == b"*0**", 4, 1)
 
-dec q_local(facet: bytes) -> ratio:
-    let score = ratio(population_count(facet) - 1, 3)
-    1/16r + (1/4r - 1/16r) * score
+dec q_local(facet: bytes) -> trit_ratio:
+    let score = trit_ratio(population_count(facet) - 1, 3)
+    1/16tr + (1/4tr - 1/16tr) * score
 
-dec q_contact(base: ratio, present: bool) -> ratio:
-    select(present, base + 0/1r * (1/1r - base), base)
+dec q_contact(base: trit_ratio, present: bool) -> trit_ratio:
+    select(present, base + 0/1tr * (1/1tr - base), base)
 
 dec recur_plus(t: trace) -> trace:
     close(step(hinge(step(t, q4(1), +1t)), q4(0), -1t))
@@ -32,7 +32,7 @@ dec recur_plus(t: trace) -> trace:
 dec recur_minus(t: trace) -> trace:
     close(step(hinge(step(t, q4(1), -1t)), q4(0), +1t))
 
-dec recur_chi(t: trace, chi: int) -> trace:
+dec recur_chi(t: trace, chi: trit) -> trace:
     select(chi == 1, recur_plus(t), recur_minus(t))
 
 dec step_encounter(st: EncounterState, tk: EncounterTick) -> EncounterState:
@@ -57,7 +57,7 @@ dec step_encounter(st: EncounterState, tk: EncounterTick) -> EncounterState:
     emit beats(b)
     EncounterState(chi_a, chi_b, a, b)
 
-dec main() -> int:
+dec main() -> trit:
     let a0 = recur_chi(recur_chi(trace(b"chiral-encounter:declared-support", b"carrier-A", q4(0)), 1), 1)
     let b0 = recur_chi(recur_chi(trace(b"chiral-encounter:declared-support", b"carrier-B", q4(0)), -1), -1)
     assert phases(a0) == 2
@@ -65,14 +65,14 @@ dec main() -> int:
     assert phases(b0) == 2
     assert beats(b0) == 1
     let schedule: [EncounterTick] = [
-        EncounterTick(1, b"*0**", b"1***", 21/64r, 28/64r),
-        EncounterTick(2, b"1***", b"***1", 37/64r, 46/64r),
-        EncounterTick(3, b"***1", b"***1", 2/64r, 10/64r),
-        EncounterTick(4, b"**1*", b"*1**", 41/64r, 26/64r),
-        EncounterTick(5, b"1***", b"*1**", 40/64r, 57/64r),
-        EncounterTick(6, b"***1", b"**0*", 4/64r, 12/64r),
-        EncounterTick(7, b"***1", b"**0*", 39/64r, 41/64r),
-        EncounterTick(8, b"***1", b"***0", 53/64r, 59/64r),
+        EncounterTick(1, b"*0**", b"1***", 21/64tr, 28/64tr),
+        EncounterTick(2, b"1***", b"***1", 37/64tr, 46/64tr),
+        EncounterTick(3, b"***1", b"***1", 2/64tr, 10/64tr),
+        EncounterTick(4, b"**1*", b"*1**", 41/64tr, 26/64tr),
+        EncounterTick(5, b"1***", b"*1**", 40/64tr, 57/64tr),
+        EncounterTick(6, b"***1", b"**0*", 4/64tr, 12/64tr),
+        EncounterTick(7, b"***1", b"**0*", 39/64tr, 41/64tr),
+        EncounterTick(8, b"***1", b"***0", 53/64tr, 59/64tr),
     ]
     let fin = fold(schedule, EncounterState(1, -1, a0, b0), step_encounter)
     emit fin.a

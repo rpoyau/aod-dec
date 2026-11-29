@@ -4,10 +4,10 @@
 
 #aod-paragraph("Setup.")
 Every artifact across #secref("sec:quickstart"), #secref("sec:types"), #secref("sec:firewalls"),
-#secref("sec:stdlib"), #secref("sec:apparatus"), and #secref("sec:llvm-learner") is verified by an automated,
-zero-dependency Rust toolchain spanning offline unit and integration tests, the six-pass `aodc manual-verify`
-checker, the `std`-only zero-raster PDF auditor (`aodc audit-pdf`), and continuous integration
-(`.github/workflows/ci.yml`).
+#secref("sec:stdlib"), #secref("sec:apparatus"), #secref("sec:llvm-learner"), and #secref("sec:api-reference")
+is verified by an automated, zero-dependency Rust toolchain spanning offline unit and integration tests,
+deterministic Typst API extraction (`aodc doc --check`), the six-pass `aodc manual-verify` checker, the
+`std`-only zero-raster PDF auditor (`aodc audit-pdf`), and continuous integration (`.github/workflows/ci.yml`).
 
 #figure(
   kind: table,
@@ -21,12 +21,13 @@ checker, the `std`-only zero-raster PDF auditor (`aodc audit-pdf`), and continuo
     [`cargo test --workspace --offline`], [Offline + CI], [4-crate debug and release builds (`-D warnings`), zero floats, zero external deps, zero Python files or CI invocations, 5-file `unsafe` quarantine, 5-mode parity (`VM`, `AOT -O0/-O2`, `JIT -O0/-O2`).],
     [`aodc test manual_examples`], [Offline + CI], [All 11 positive Manual fixtures (`.stdout` parity, including 90-tick `S4@e013401` cycle-shedding trace and 4-observer concentric shell apparatus) and all 7 negative controls (`.expect_error` verification) -> `18 passed; 0 failed`.],
     [`aodc manual-data --check`], [Offline + CI], [Zero-LLVM Exact Reference VM regeneration and byte-for-byte drift check for all 3 `docs/manual/data/*.json` files (`double_slit_delta3`, `disk_enclosure`, `sandbox_chamber_summary`) in both standalone and nested-`.git` vendor layouts, rejecting symlinks and disallowed `--output-dir` targets (exit `2`) before execution.],
+    [`aodc doc --check`], [Offline + CI], [Pure-Rust AST + `##!`/`##` doc-comment extraction verifying zero drift between all `stdlib/aod/*.dec` and `examples/first_principles/*.dec` structs, enums, constants, and functions and the M4-aligned Typst reference in `docs/manual/chapters/07_api_reference.typ`.],
     [`aodc test --compat v1` / `aodc migrate`], [Offline + CI], [Byte-for-byte replay of all 10 frozen `v1` (`2bc927c`) fixtures across `--compat v1` VM and `DecIR v1`, plus deterministic `aodc migrate` translation of legacy `v1` and PR `#8` (`68d6705`) `.dec` sources to formatted Pure-Wave `v3`.],
     [`aodc verify-s2 --s4-report`], [Offline + CI], [All 30 Stage 2 (`S2@3122c94`) cross-language golden vectors (`24` `rational_core` + `6` `symbolic_and_display`), vendored 90-tick `S4@e013401` CSV exact conservation (`102`-digit denominator), `aod-core` policy audit, and byte-identical debug-vs-release `aod.s4.rust.report.v1` JSON (`18`/`5`/`6`/`1` rollup).],
     [`aodc eval-op <op>`], [Offline + CI], [Exact single-operation JSON evaluator covering all 24 positive S2/S4 operations plus multi-tick `cycle_shedding_trace`, enforcing `16 MiB` bounded reads, pre-execution symlink-safe `--report` validation (exit `2`), and atomic output writes.],
     [`aodc manual-verify docs/manual`], [Offline + CI], [6 passes: Typst lexer/containment, `SOURCE_BINDING.json` hashes (including S2 `.jsonl` and S4 `.csv` digests), Main registry & BibTeX refs, zero rasters, exact 4 `aod-lint` rules, 3-mode inline/file Dec execution (`18` `@dec-file` checks), and live JSON data parity.],
     [`aodc audit-pdf [--json]`], [Offline + CI], [Pure-Rust `std`-only RFC 1950/1951 inflater (`#![forbid(unsafe_code)]`, zero LLVM dependency), masks binary stream payloads before root scanning, fails closed on disallowed or corrupt filters, rejects `/Subtype /Image` XObjects, inline `BI..ID..EI` images, and unresolved reference markers, and enforces `--min-pages` and byte-identical `--compare-pdf` SHA-256.],
-    [`aodc bootstrap-verify`], [Offline + CI], [Fixed-point self-hosting bootstrap (`Stage 0 -> stage1 -> stage2 -> stage3`) compiling `self_host/aodc_self.dec` to standalone static libc-free Linux x86-64 ELF64 binaries and verifying `SHA256(stage2) == SHA256(stage3)` plus VM/JIT stdout parity.],
+    [`aodc bootstrap-verify`], [Offline + CI], [Fixed-point pure balanced-ternary self-hosting bootstrap (`Stage 0 -> stage1 -> stage2 -> stage3`) compiling `self_host/aodc_self.dec` (zero `int`/`ratio`/`b8`/`b64`/`float`; target serializers strictly under `aod::sys`) to standalone static libc-free Linux x86-64 ELF64 binaries and verifying `SHA256(stage2) == SHA256(stage3)` plus VM/JIT stdout parity.],
     [`aod-lint check --strict`], [CI], [External `rpoyau/aod-lint` AST verification across every `.typ` chapter and figure under `docs/manual/`.],
     bottomrule,
   ),

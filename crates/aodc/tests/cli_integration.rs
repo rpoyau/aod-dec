@@ -100,13 +100,13 @@ fn ac21_hermetic_multifile_dec_ir_v3_executes_after_deleting_source_directory() 
 
     std::fs::write(
         src_dir.join("rates.dec"),
-        "const BONUS = 2/3r\n\ndec scaled(x: ratio) -> ratio:\n    x + BONUS\n",
+        "const BONUS = 2/3tr\n\ndec scaled(x: trit_ratio) -> trit_ratio:\n    x + BONUS\n",
     )
     .unwrap();
     let entry_file = src_dir.join("entry.dec");
     std::fs::write(
         &entry_file,
-        "use rates:\n    scaled\n\ndec main() -> ratio:\n    let v = scaled(1/3r)\n    emit v\n    v\n",
+        "use rates:\n    scaled\n\ndec main() -> trit_ratio:\n    let v = scaled(1/3tr)\n    emit v\n    v\n",
     )
     .unwrap();
 
@@ -157,14 +157,14 @@ fn cli_test_subcommand_handles_test_fns_directories_unit_return_and_failures() {
     assert!(v3_test.status.success());
     assert!(String::from_utf8_lossy(&v3_test.stdout).contains("10 passed; 0 failed; 10 total"));
 
-    // 2. Directory of v2 smoke fixtures (all 5 fixtures)
+    // 2. Directory of v2 smoke fixtures (all 6 fixtures)
     let v2_test = Command::new(aodc_bin())
         .arg("test")
         .arg(root.join("tests/fixtures/v2_smoke"))
         .output()
         .unwrap();
     assert!(v2_test.status.success());
-    assert!(String::from_utf8_lossy(&v2_test.stdout).contains("5 passed; 0 failed; 5 total"));
+    assert!(String::from_utf8_lossy(&v2_test.stdout).contains("6 passed; 0 failed; 6 total"));
 
     // 2b. Directory of first-principles examples (all 7 modules)
     let fp_test = Command::new(aodc_bin())
@@ -182,7 +182,7 @@ fn cli_test_subcommand_handles_test_fns_directories_unit_return_and_failures() {
         &test_file,
         r#"
 dec test_ratio():
-    assert 1/2r + 1/2r == 1/1r
+    assert 1/2tr + 1/2tr == 1/1tr
 
 dec test_anchor():
     assert 00_8 != 0_8
@@ -230,10 +230,10 @@ fn ac22_cli_fuel_max_depth_and_prior_emit_preservation_on_error() {
     std::fs::write(
         &fuel_src,
         r#"
-dec step_one(x: int) -> int:
+dec step_one(x: trit) -> trit:
     x + 1
 
-dec main() -> int:
+dec main() -> trit:
     emit b"before-fuel-exhaust"
     walk(0, 1000, step_one)
 "#,
@@ -280,11 +280,11 @@ dec main() -> int:
     std::fs::write(
         &depth_src,
         r#"
-dec dive(n: int) -> int:
+dec dive(n: trit) -> trit:
     emit n
     dive(n + 1)
 
-dec main() -> int:
+dec main() -> trit:
     dive(1)
 "#,
     )
@@ -308,7 +308,7 @@ dec main() -> int:
     let assert_src = dir.join("assert_after_emit.dec");
     std::fs::write(
         &assert_src,
-        "dec main() -> int:\n    emit 77\n    assert false\n    0\n",
+        "dec main() -> trit:\n    emit 77\n    assert false\n    0\n",
     )
     .unwrap();
     let assert_run = Command::new(aodc_bin())

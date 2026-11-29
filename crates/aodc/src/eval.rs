@@ -5,11 +5,11 @@ use std::sync::Arc;
 use aod_core::bigint::BigInt;
 use aod_core::ledger::{probability, SadarPromotion};
 use aod_core::qext::{parse_decimal_exact, QExtRatio};
-use aod_core::ratio::Ratio;
+use aod_core::ratio::{Ratio, TritRatio};
 use aod_core::sha256::Sha256;
 use aod_core::support::SupportForm;
 use aod_core::ternary::{Addr8, B64, B8, Q4, T1};
-use aod_core::trit_int::{pack_compact_ratio_u64, unpack_compact_ratio_u64};
+use aod_core::trit_int::{pack_compact_ratio_u64, unpack_compact_ratio_u64, TritInt};
 use aod_core::wavelet::{
     declare_synthetic_lineage_registry, deduplicated_return_count, native_cadence_ratio,
     AdmittedClosureRecord, M3ClosureTrace, RecipientContext, RecipientLattice, RecipientOutcome,
@@ -50,6 +50,7 @@ pub const DEFAULT_MAX_DEPTH: usize = 128;
 pub enum MapKey {
     Null,
     Int(BigInt),
+    Trit(TritInt),
     Bool(bool),
     T1(T1),
     B8(B8),
@@ -57,6 +58,7 @@ pub enum MapKey {
     Bytes(Vec<u8>),
     Q4(Q4),
     Ratio(Ratio),
+    TritRatio(TritRatio),
     Addr8(Addr8),
     Support(SupportForm),
     Array(Vec<MapKey>),
@@ -75,6 +77,7 @@ impl MapKey {
         match v {
             Value::Null => Ok(MapKey::Null),
             Value::Int(n) => Ok(MapKey::Int(n.clone())),
+            Value::Trit(n) => Ok(MapKey::Trit(n.clone())),
             Value::Bool(b) => Ok(MapKey::Bool(*b)),
             Value::T1(t) => Ok(MapKey::T1(*t)),
             Value::B8(b) => Ok(MapKey::B8(*b)),
@@ -82,6 +85,7 @@ impl MapKey {
             Value::Bytes(bs) => Ok(MapKey::Bytes(bs.clone())),
             Value::Q4(q) => Ok(MapKey::Q4(*q)),
             Value::Ratio(r) => Ok(MapKey::Ratio(r.clone())),
+            Value::TritRatio(r) => Ok(MapKey::TritRatio(r.clone())),
             Value::Addr8(a) => Ok(MapKey::Addr8(a.clone())),
             Value::Support(s) => Ok(MapKey::Support(s.clone())),
             Value::Array(elems) => {
@@ -123,6 +127,7 @@ impl MapKey {
         match self {
             MapKey::Null => Value::Null,
             MapKey::Int(n) => Value::Int(n.clone()),
+            MapKey::Trit(n) => Value::Trit(n.clone()),
             MapKey::Bool(b) => Value::Bool(*b),
             MapKey::T1(t) => Value::T1(*t),
             MapKey::B8(b) => Value::B8(*b),
@@ -130,6 +135,7 @@ impl MapKey {
             MapKey::Bytes(bs) => Value::Bytes(bs.clone()),
             MapKey::Q4(q) => Value::Q4(*q),
             MapKey::Ratio(r) => Value::Ratio(r.clone()),
+            MapKey::TritRatio(r) => Value::TritRatio(r.clone()),
             MapKey::Addr8(a) => Value::Addr8(a.clone()),
             MapKey::Support(s) => Value::Support(s.clone()),
             MapKey::Array(elems) => Value::Array(elems.iter().map(MapKey::to_value).collect()),
@@ -172,6 +178,7 @@ pub enum Value {
     Unit,
     Null,
     Int(BigInt),
+    Trit(TritInt),
     Bool(bool),
     T1(T1),
     B8(B8),
@@ -179,6 +186,7 @@ pub enum Value {
     Bytes(Vec<u8>),
     Q4(Q4),
     Ratio(Ratio),
+    TritRatio(TritRatio),
     Addr8(Addr8),
     Support(SupportForm),
     Window(i64, i64),
@@ -208,6 +216,7 @@ impl Value {
             Value::Unit => Type::Unit,
             Value::Null => Type::Null,
             Value::Int(_) => Type::Int,
+            Value::Trit(_) => Type::Trit,
             Value::Bool(_) => Type::Bool,
             Value::T1(_) => Type::T1,
             Value::B8(_) => Type::B8,
@@ -215,6 +224,7 @@ impl Value {
             Value::Bytes(_) => Type::Bytes,
             Value::Q4(_) => Type::Q4,
             Value::Ratio(_) => Type::Ratio,
+            Value::TritRatio(_) => Type::TritRatio,
             Value::Addr8(_) => Type::Addr8,
             Value::Support(_) => Type::Support,
             Value::Window(_, _) => Type::Window,
@@ -248,7 +258,7 @@ impl Value {
                 None => Type::Map(Box::new(Type::Unknown), Box::new(Type::Unknown)),
             },
             Value::Tuple(elems) => Type::Tuple(elems.iter().map(Value::type_of).collect()),
-            Value::QExtRatio(_) => Type::QExt(Box::new(Type::Ratio)),
+            Value::QExtRatio(_) => Type::QExt(Box::new(Type::TritRatio)),
             Value::QExtBool(_) => Type::QExt(Box::new(Type::Bool)),
             Value::QExtBytes(_) => Type::QExt(Box::new(Type::Bytes)),
         }
@@ -260,6 +270,7 @@ impl Value {
             Value::Unit => "()".to_string(),
             Value::Null => "null".to_string(),
             Value::Int(n) => n.to_decimal_string(),
+            Value::Trit(n) => n.to_decimal_string(),
             Value::Bool(b) => if *b { "true" } else { "false" }.to_string(),
             Value::T1(v) => v.render(),
             Value::B8(v) => v.render(),
@@ -267,6 +278,9 @@ impl Value {
             Value::Bytes(bs) => render_bytes_literal(bs),
             Value::Q4(v) => v.render(),
             Value::Ratio(r) => r.render(),
+            Value::TritRatio(r) => {
+                format!("{}/{}", r.num().to_decimal_string(), r.den().to_decimal_string())
+            }
             Value::Addr8(a) => a.render(),
             Value::Support(s) => s.render(),
             Value::Window(u, v) => format!("({u}, {v}]"),
@@ -442,10 +456,12 @@ impl<'a> Evaluator<'a> {
             p.enums.insert(
                 (BUILTIN_MOD.to_string(), ename.to_string()),
                 EnumDecl {
+                    doc: Vec::new(),
                     name: ename.to_string(),
                     variants: variants
                         .iter()
                         .map(|(vn, _)| EnumVariantDecl {
+                            doc: Vec::new(),
                             name: (*vn).to_string(),
                             payloads: Vec::new(),
                             line: 0,
@@ -829,15 +845,17 @@ impl<'a> Evaluator<'a> {
                         return Some(Type::T1);
                     }
                 }
-                Some(Type::Int)
+                Some(Type::Trit)
             }
             Pattern::BoolLit(_) => Some(Type::Bool),
+            Pattern::TritScalarLit(_) => Some(Type::Trit),
             Pattern::BytesLit(_) => Some(Type::Bytes),
             Pattern::B8Lit(_) => Some(Type::B8),
             Pattern::B64Lit(_) => Some(Type::B64),
             Pattern::Q4Lit(_) => Some(Type::Q4),
             Pattern::TritLit(_) => Some(Type::T1),
             Pattern::RatioLit(_) => Some(Type::Ratio),
+            Pattern::TritRatioLit(_) => Some(Type::TritRatio),
             Pattern::Addr8Lit(_) => Some(Type::Addr8),
             Pattern::SupportLit(_) => Some(Type::Support),
             Pattern::EnumVariant { path, .. } => {
@@ -879,10 +897,11 @@ impl<'a> Evaluator<'a> {
             }
             Pattern::NullLit => matches!(val, Value::Null),
             Pattern::IntLit(n) => match val {
-                Value::Int(v) => v == n,
+                Value::Trit(v) | Value::Int(v) => v == n,
                 Value::T1(v) => T1::from_bigint(n).ok().as_ref() == Some(v),
                 _ => false,
             },
+            Pattern::TritScalarLit(n) => matches!(val, Value::Trit(v) if v == n),
             Pattern::BoolLit(b) => matches!(val, Value::Bool(v) if v == b),
             Pattern::BytesLit(bs) => matches!(val, Value::Bytes(v) if v == bs),
             Pattern::B8Lit(b) => matches!(val, Value::B8(v) if v == b),
@@ -890,6 +909,7 @@ impl<'a> Evaluator<'a> {
             Pattern::Q4Lit(q) => matches!(val, Value::Q4(v) if v == q),
             Pattern::TritLit(t) => matches!(val, Value::T1(v) if v == t),
             Pattern::RatioLit(r) => matches!(val, Value::Ratio(v) if v == r),
+            Pattern::TritRatioLit(r) => matches!(val, Value::TritRatio(v) if v == r),
             Pattern::Addr8Lit(a) => matches!(val, Value::Addr8(v) if v == a),
             Pattern::SupportLit(s) => matches!(val, Value::Support(v) if v == s),
             Pattern::EnumVariant {
@@ -1008,7 +1028,7 @@ impl<'a> Evaluator<'a> {
                 for (i, p) in arm.params.iter().enumerate() {
                     if slot_hints[i].is_none() {
                         if let DecArmParam::Pattern(Pattern::IntLit(_)) = p {
-                            slot_hints[i] = Some(Type::Int);
+                            slot_hints[i] = Some(Type::Trit);
                         }
                     }
                 }
@@ -1112,7 +1132,7 @@ impl<'a> Evaluator<'a> {
                             out.push(self.call_user_fn(
                                 mod_key,
                                 name,
-                                vec![Value::Int(BigInt::from_i64(k))],
+                                vec![Value::Trit(TritInt::from_i64(k))],
                                 call_line,
                             )?);
                         }
@@ -1233,10 +1253,12 @@ impl<'a> Evaluator<'a> {
         self.tick()?;
         match &expr.kind {
             ExprKind::NullLit => Ok(Value::Null),
-            ExprKind::IntLit(n) => Ok(Value::Int(n.clone())),
+            ExprKind::IntLit(n) => Ok(Value::Trit(n.clone())),
+            ExprKind::TritScalarLit(n) => Ok(Value::Trit(n.clone())),
             ExprKind::BoolLit(b) => Ok(Value::Bool(*b)),
             ExprKind::BytesLit(bs) => Ok(Value::Bytes(bs.clone())),
             ExprKind::RatioLit(r) => Ok(Value::Ratio(r.clone())),
+            ExprKind::TritRatioLit(r) => Ok(Value::TritRatio(r.clone())),
             ExprKind::Addr8Lit(a) => Ok(Value::Addr8(a.clone())),
             ExprKind::SupportLit(s) => Ok(Value::Support(s.clone())),
             ExprKind::TritLit(tl) => Ok(Value::T1(tl.to_t1())),
@@ -1485,7 +1507,7 @@ impl<'a> Evaluator<'a> {
                                 format!("bytes index {idx} out of bounds"),
                             ));
                         }
-                        Ok(Value::B8(B8(bs[idx as usize])))
+                        Ok(Value::Trit(TritInt::from_u64(bs[idx as usize] as u64)))
                     }
                     Value::Map(m) => {
                         let k = MapKey::from_value(&iv, expr.line)?;
@@ -1608,11 +1630,16 @@ impl<'a> Evaluator<'a> {
             match sample.map(Value::type_of).or(ty_opt) {
                 Some(Type::B8) => Value::B8(B8(0)),
                 Some(Type::T1) => Value::T1(T1::ZERO),
+                Some(Type::Trit) => Value::Trit(TritInt::ZERO),
                 Some(Type::Ratio) => Value::Ratio(Ratio::zero()),
-                Some(t) if t == Type::QExt(Box::new(Type::Ratio)) => {
+                Some(Type::TritRatio) => Value::TritRatio(TritRatio::zero()),
+                Some(t)
+                    if t == Type::QExt(Box::new(Type::TritRatio))
+                        || t == Type::QExt(Box::new(Type::Ratio)) =>
+                {
                     Value::QExtRatio(QExtRatio::from_native_frozen(Ratio::zero()))
                 }
-                _ => Value::Int(BigInt::zero()),
+                _ => Value::Trit(TritInt::zero()),
             }
         };
         let err = |e: aod_core::error::CoreError| {
@@ -1625,6 +1652,7 @@ impl<'a> Evaluator<'a> {
                 for item in items {
                     acc = match (acc, item) {
                         (Value::Int(a), Value::Int(b)) => Value::Int(&a + &b),
+                        (Value::Trit(a), Value::Trit(b)) => Value::Trit(&a + &b),
                         (Value::B8(a), Value::B8(b)) => {
                             let s = a.value().checked_add(b.value()).ok_or_else(|| {
                                 Diagnostic::at_line(
@@ -1639,6 +1667,7 @@ impl<'a> Evaluator<'a> {
                             Value::T1(T1::new(a.value() + b.value()).map_err(err)?)
                         }
                         (Value::Ratio(a), Value::Ratio(b)) => Value::Ratio(&a + &b),
+                        (Value::TritRatio(a), Value::TritRatio(b)) => Value::TritRatio(&a + &b),
                         (Value::QExtRatio(a), Value::QExtRatio(b)) => {
                             Value::QExtRatio(a.checked_add(&b))
                         }
@@ -1674,6 +1703,9 @@ impl<'a> Evaluator<'a> {
                         (Value::Int(s), Value::Int(a), Value::Int(b)) => {
                             Value::Int(&s + &(&a * &b))
                         }
+                        (Value::Trit(s), Value::Trit(a), Value::Trit(b)) => {
+                            Value::Trit(&s + &(&a * &b))
+                        }
                         (Value::B8(s), Value::B8(a), Value::B8(b)) => {
                             let p = a.value().checked_mul(b.value()).ok_or_else(|| {
                                 Diagnostic::at_line(
@@ -1697,6 +1729,9 @@ impl<'a> Evaluator<'a> {
                         }
                         (Value::Ratio(s), Value::Ratio(a), Value::Ratio(b)) => {
                             Value::Ratio(&s + &(&a * &b))
+                        }
+                        (Value::TritRatio(s), Value::TritRatio(a), Value::TritRatio(b)) => {
+                            Value::TritRatio(&s + &(&a * &b))
                         }
                         (Value::QExtRatio(s), Value::QExtRatio(a), Value::QExtRatio(b)) => {
                             Value::QExtRatio(s.checked_add(&a.checked_mul(&b)))
@@ -1760,7 +1795,7 @@ impl<'a> Evaluator<'a> {
                         for step_i in 0..n {
                             self.tick()?;
                             let call_args = if takes_two {
-                                vec![cur, Value::Int(BigInt::from_i64(step_i))]
+                                vec![cur, Value::Trit(TritInt::from_i64(step_i))]
                             } else {
                                 vec![cur]
                             };
@@ -1771,7 +1806,7 @@ impl<'a> Evaluator<'a> {
                         for step_i in 0..n {
                             self.tick()?;
                             let call_args = if takes_two {
-                                vec![cur.clone(), Value::Int(BigInt::from_i64(step_i))]
+                                vec![cur.clone(), Value::Trit(TritInt::from_i64(step_i))]
                             } else {
                                 vec![cur.clone()]
                             };
@@ -1844,7 +1879,7 @@ impl<'a> Evaluator<'a> {
                                 self.tick()?;
                                 state = self.invoke_ho_with_env(
                                     &target,
-                                    vec![state, Value::Int(BigInt::from_i64(k))],
+                                    vec![state, Value::Trit(TritInt::from_i64(k))],
                                     env_val.as_ref(),
                                     line,
                                 )?;
@@ -1859,7 +1894,7 @@ impl<'a> Evaluator<'a> {
                                 let k = prev + 1;
                                 state = self.invoke_ho_with_env(
                                     &target,
-                                    vec![state, Value::Int(BigInt::from_i64(k))],
+                                    vec![state, Value::Trit(TritInt::from_i64(k))],
                                     env_val.as_ref(),
                                     line,
                                 )?;
@@ -1905,7 +1940,7 @@ impl<'a> Evaluator<'a> {
                                 self.tick()?;
                                 state = self.invoke_ho_with_env(
                                     &target,
-                                    vec![state, Value::Int(BigInt::from_i64(k))],
+                                    vec![state, Value::Trit(TritInt::from_i64(k))],
                                     env_val.as_ref(),
                                     line,
                                 )?;
@@ -1927,7 +1962,7 @@ impl<'a> Evaluator<'a> {
                                 let k = prev + 1;
                                 state = self.invoke_ho_with_env(
                                     &target,
-                                    vec![state, Value::Int(BigInt::from_i64(k))],
+                                    vec![state, Value::Trit(TritInt::from_i64(k))],
                                     env_val.as_ref(),
                                     line,
                                 )?;
@@ -2052,7 +2087,7 @@ impl<'a> Evaluator<'a> {
                                 self.tick()?;
                                 out.push(self.invoke_ho_with_env(
                                     &target,
-                                    vec![Value::Int(BigInt::from_i64(k))],
+                                    vec![Value::Trit(TritInt::from_i64(k))],
                                     env_val.as_ref(),
                                     line,
                                 )?);
@@ -2073,7 +2108,7 @@ impl<'a> Evaluator<'a> {
                                 let k = prev + 1;
                                 out.push(self.invoke_ho_with_env(
                                     &target,
-                                    vec![Value::Int(BigInt::from_i64(k))],
+                                    vec![Value::Trit(TritInt::from_i64(k))],
                                     env_val.as_ref(),
                                     line,
                                 )?);
@@ -2119,7 +2154,7 @@ impl<'a> Evaluator<'a> {
                             cnt += 1;
                         }
                     }
-                    return Ok(Value::Int(BigInt::from_u64(cnt)));
+                    return Ok(Value::Trit(TritInt::from_u64(cnt)));
                 }
                 (op @ ("any" | "all"), 2 | 3) => {
                     let is_any = op == "any";
@@ -2460,7 +2495,7 @@ impl<'a> Evaluator<'a> {
                                     for k in *a..*b {
                                         out.push(self.invoke_eval_target(
                                             target,
-                                            vec![Value::Int(BigInt::from_i64(k))],
+                                            vec![Value::Trit(TritInt::from_i64(k))],
                                             line,
                                         )?);
                                     }
@@ -2661,7 +2696,90 @@ impl<'a> Evaluator<'a> {
                             )
                         })?;
                 }
-                Ok(Value::Int(BigInt::from_u64(img.len() as u64)))
+                Ok(Value::Trit(TritInt::from_u64(img.len() as u64)))
+            }
+            ("aod::sys::octets", [Value::Array(items) | Value::List(items)]) => {
+                let mut out = Vec::with_capacity(items.len());
+                for it in items {
+                    match it {
+                        Value::Trit(n) | Value::Int(n) => {
+                            let u = n.to_u64().filter(|&v| v <= u8::MAX as u64).ok_or_else(|| {
+                                Diagnostic::at_line(
+                                    DiagnosticCode::RuntimeError,
+                                    line,
+                                    format!("aod::sys::octets element out of 0..=255 range: {n}"),
+                                )
+                            })? as u8;
+                            out.push(u);
+                        }
+                        other => {
+                            return Err(Diagnostic::at_line(
+                                DiagnosticCode::RuntimeError,
+                                line,
+                                format!(
+                                    "aod::sys::octets expects [trit] elements in 0..=255, got {}",
+                                    other.type_of()
+                                ),
+                            ));
+                        }
+                    }
+                }
+                Ok(Value::Bytes(out))
+            }
+            ("aod::sys::push_octet", [Value::Bytes(bs), Value::Trit(n) | Value::Int(n)]) => {
+                let u = n.to_u64().filter(|&v| v <= u8::MAX as u64).ok_or_else(|| {
+                    Diagnostic::at_line(
+                        DiagnosticCode::RuntimeError,
+                        line,
+                        format!("aod::sys::push_octet value out of 0..=255 range: {n}"),
+                    )
+                })? as u8;
+                let mut out = bs.clone();
+                out.push(u);
+                Ok(Value::Bytes(out))
+            }
+            ("aod::sys::u16_le_bytes", [Value::Trit(n) | Value::Int(n)]) => {
+                let u = n.to_u64().filter(|&v| v <= u16::MAX as u64).ok_or_else(|| {
+                    Diagnostic::at_line(
+                        DiagnosticCode::RuntimeError,
+                        line,
+                        format!("u16_le_bytes out of 0..=65535 range: {n}"),
+                    )
+                })? as u16;
+                Ok(Value::Bytes(u.to_le_bytes().to_vec()))
+            }
+            ("aod::sys::u32_le_bytes", [Value::Trit(n) | Value::Int(n)]) => {
+                let u = n.to_u64().filter(|&v| v <= u32::MAX as u64).ok_or_else(|| {
+                    Diagnostic::at_line(
+                        DiagnosticCode::RuntimeError,
+                        line,
+                        format!("u32_le_bytes out of 0..=4294967295 range: {n}"),
+                    )
+                })? as u32;
+                Ok(Value::Bytes(u.to_le_bytes().to_vec()))
+            }
+            ("aod::sys::i32_le_bytes", [Value::Trit(n) | Value::Int(n)]) => {
+                let v = n
+                    .to_i64()
+                    .and_then(|x| i32::try_from(x).ok())
+                    .ok_or_else(|| {
+                        Diagnostic::at_line(
+                            DiagnosticCode::RuntimeError,
+                            line,
+                            format!("i32_le_bytes out of i32 range: {n}"),
+                        )
+                    })?;
+                Ok(Value::Bytes(v.to_le_bytes().to_vec()))
+            }
+            ("aod::sys::i64_le_bytes", [Value::Trit(n) | Value::Int(n)]) => {
+                let v = n.to_i64().ok_or_else(|| {
+                    Diagnostic::at_line(
+                        DiagnosticCode::RuntimeError,
+                        line,
+                        format!("i64_le_bytes out of i64 range: {n}"),
+                    )
+                })?;
+                Ok(Value::Bytes(v.to_le_bytes().to_vec()))
             }
             _ => Err(Diagnostic::at_line(
                 DiagnosticCode::RuntimeError,
@@ -2763,14 +2881,14 @@ impl<'a> Evaluator<'a> {
             };
             let orient = match self.eval_expr(&inj.orient, mod_key, &prep_scopes)? {
                 Value::T1(t) => t,
-                Value::Int(n) => T1::from_bigint(&n).map_err(|e| {
+                Value::Trit(n) | Value::Int(n) => T1::from_bigint(&n).map_err(|e| {
                     Diagnostic::at_line(DiagnosticCode::RuntimeError, inj.line, e.to_string())
                 })?,
                 _ => {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::RuntimeError,
                         inj.line,
-                        "inject orient must be t1 or int in {-1, 1}",
+                        "inject orient must be t1 or trit in {-1, 1}",
                     ));
                 }
             };
@@ -3150,14 +3268,17 @@ fn materialize_range_list(a: i64, b: i64, line: usize) -> DecResult<Value> {
         ));
     }
     Ok(Value::List(
-        (a..b).map(|k| Value::Int(BigInt::from_i64(k))).collect(),
+        (a..b).map(|k| Value::Trit(TritInt::from_i64(k))).collect(),
     ))
 }
 
 fn eval_afc_seq_values(v: Value, ctx_name: &str, line: usize) -> DecResult<Vec<Value>> {
     match v {
         Value::Array(xs) | Value::List(xs) => Ok(xs),
-        Value::Bytes(bs) => Ok(bs.into_iter().map(|b| Value::B8(B8(b))).collect()),
+        Value::Bytes(bs) => Ok(bs
+            .into_iter()
+            .map(|b| Value::Trit(TritInt::from_u64(b as u64)))
+            .collect()),
         other => Err(Diagnostic::at_line(
             DiagnosticCode::RuntimeError,
             line,
@@ -3189,17 +3310,17 @@ fn extract_seq_items(v: Value, ctx_name: &str, line: usize) -> DecResult<(Vec<Va
 
 fn extract_i64(val: Value, line: usize) -> DecResult<i64> {
     match val {
-        Value::Int(n) => n.to_i64().ok_or_else(|| {
+        Value::Trit(n) | Value::Int(n) => n.to_i64().ok_or_else(|| {
             Diagnostic::at_line(
                 DiagnosticCode::RuntimeError,
                 line,
-                format!("integer {n} outside i64 domain"),
+                format!("trit {n} outside i64 domain"),
             )
         }),
         other => Err(Diagnostic::at_line(
             DiagnosticCode::RuntimeError,
             line,
-            format!("expected int, got {}", other.type_of()),
+            format!("expected trit, got {}", other.type_of()),
         )),
     }
 }
@@ -3212,8 +3333,8 @@ fn eval_unary(op: UnaryOp, val: Value, line: usize) -> DecResult<Value> {
                 s.final_snapshot.space.boundary_descriptor().into_bytes(),
             )),
             Value::Window(u, v) | Value::Range(u, v) => Ok(Value::Tuple(vec![
-                Value::Int(BigInt::from_i64(u)),
-                Value::Int(BigInt::from_i64(v)),
+                Value::Trit(TritInt::from_i64(u)),
+                Value::Trit(TritInt::from_i64(v)),
             ])),
             Value::Array(xs) => {
                 if xs.len() < 2 {
@@ -3271,11 +3392,18 @@ fn eval_unary(op: UnaryOp, val: Value, line: usize) -> DecResult<Value> {
             (UnaryOp::Not, Value::QExtBool(b)) => Ok(Value::QExtBool(!b)),
             (
                 UnaryOp::Pos,
-                v @ (Value::Int(_) | Value::T1(_) | Value::Ratio(_) | Value::QExtRatio(_)),
+                v @ (Value::Int(_)
+                | Value::Trit(_)
+                | Value::T1(_)
+                | Value::Ratio(_)
+                | Value::TritRatio(_)
+                | Value::QExtRatio(_)),
             ) => Ok(v),
             (UnaryOp::Neg, Value::Int(n)) => Ok(Value::Int(-n)),
+            (UnaryOp::Neg, Value::Trit(n)) => Ok(Value::Trit(-n)),
             (UnaryOp::Neg, Value::T1(t)) => Ok(Value::T1(t.checked_neg())),
             (UnaryOp::Neg, Value::Ratio(r)) => Ok(Value::Ratio(-r)),
+            (UnaryOp::Neg, Value::TritRatio(r)) => Ok(Value::TritRatio(-r)),
             (UnaryOp::Neg, Value::QExtRatio(q)) => Ok(Value::QExtRatio(q.neg())),
             (UnaryOp::BitNot, Value::B8(b)) => Ok(Value::B8(b.bitnot())),
             (UnaryOp::BitNot, Value::B64(b)) => Ok(Value::B64(b.bitnot())),
@@ -3323,8 +3451,8 @@ fn eval_adverb(op: AdverbOp, val: Value, line: usize) -> DecResult<Value> {
 
     if items.is_empty() {
         return match op {
-            AdverbOp::FoldAdd => Ok(Value::Int(BigInt::zero())),
-            AdverbOp::FoldMul => Ok(Value::Int(BigInt::one())),
+            AdverbOp::FoldAdd => Ok(Value::Trit(TritInt::zero())),
+            AdverbOp::FoldMul => Ok(Value::Trit(TritInt::one())),
             AdverbOp::FoldAnd => Ok(Value::Bool(true)),
             AdverbOp::FoldOr => Ok(Value::Bool(false)),
             AdverbOp::FoldSuperpose => Ok(Value::T1(T1::ZERO)),
@@ -3356,11 +3484,12 @@ fn eval_adverb(op: AdverbOp, val: Value, line: usize) -> DecResult<Value> {
             AdverbOp::FoldSuperpose => match (acc, it) {
                 (Value::T1(a), Value::T1(b)) => Value::T1(a.superpose_cancel(b)),
                 (Value::Int(a), Value::Int(b)) => Value::Int(a.superpose_cancel(&b)),
+                (Value::Trit(a), Value::Trit(b)) => Value::Trit(a.superpose_cancel(&b)),
                 _ => {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::RuntimeError,
                         line,
-                        "superpose/ requires t1 or int elements",
+                        "superpose/ requires t1, trit, or int elements",
                     ));
                 }
             },
@@ -3530,10 +3659,26 @@ fn eval_binary(op: BinaryOp, left: Value, right: Value, line: usize) -> DecResul
                     _ => unreachable!(),
                 }));
             }
+            (Value::Trit(n), Value::T1(t)) | (Value::T1(t), Value::Trit(n)) => {
+                return Ok(Value::Trit(match t.value() {
+                    -1 => -n.clone(),
+                    0 => TritInt::zero(),
+                    1 => n.clone(),
+                    _ => unreachable!(),
+                }));
+            }
             (Value::Ratio(r), Value::T1(t)) | (Value::T1(t), Value::Ratio(r)) => {
                 return Ok(Value::Ratio(match t.value() {
                     -1 => -r.clone(),
                     0 => Ratio::zero(),
+                    1 => r.clone(),
+                    _ => unreachable!(),
+                }));
+            }
+            (Value::TritRatio(r), Value::T1(t)) | (Value::T1(t), Value::TritRatio(r)) => {
+                return Ok(Value::TritRatio(match t.value() {
+                    -1 => -r.clone(),
+                    0 => TritRatio::zero(),
                     1 => r.clone(),
                     _ => unreachable!(),
                 }));
@@ -3652,6 +3797,34 @@ fn eval_binary(op: BinaryOp, left: Value, right: Value, line: usize) -> DecResul
                 "unsupported int operator",
             )),
         },
+        (Value::Trit(a), Value::Trit(b)) => match op {
+            BinaryOp::Add => Ok(Value::Trit(&a + &b)),
+            BinaryOp::Sub => Ok(Value::Trit(&a - &b)),
+            BinaryOp::Mul => Ok(Value::Trit(&a * &b)),
+            BinaryOp::Div => TritRatio::new(a, b)
+                .map(Value::TritRatio)
+                .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e.to_string())),
+            BinaryOp::FloorDiv => a
+                .div_floor(&b)
+                .map(Value::Trit)
+                .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e.to_string())),
+            BinaryOp::Mod => a
+                .rem_floor(&b)
+                .map(Value::Trit)
+                .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e.to_string())),
+            BinaryOp::Min => Ok(Value::Trit(if a <= b { a } else { b })),
+            BinaryOp::Max => Ok(Value::Trit(if a >= b { a } else { b })),
+            BinaryOp::Lt => Ok(Value::Bool(a < b)),
+            BinaryOp::LtEq => Ok(Value::Bool(a <= b)),
+            BinaryOp::Gt => Ok(Value::Bool(a > b)),
+            BinaryOp::GtEq => Ok(Value::Bool(a >= b)),
+            BinaryOp::Cmp3 => Ok(Value::T1(ord_to_t1(a.cmp(&b)))),
+            _ => Err(Diagnostic::at_line(
+                DiagnosticCode::RuntimeError,
+                line,
+                "unsupported trit operator",
+            )),
+        },
         (Value::T1(a), Value::T1(b)) => match op {
             BinaryOp::Add => a
                 .checked_add(b)
@@ -3665,8 +3838,8 @@ fn eval_binary(op: BinaryOp, left: Value, right: Value, line: usize) -> DecResul
                 .checked_mul(b)
                 .map(Value::T1)
                 .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e.to_string())),
-            BinaryOp::Div => Ratio::from_i64(a.value() as i64, b.value() as i64)
-                .map(Value::Ratio)
+            BinaryOp::Div => TritRatio::from_i64(a.value() as i64, b.value() as i64)
+                .map(Value::TritRatio)
                 .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e.to_string())),
             BinaryOp::Min => Ok(Value::T1(if a <= b { a } else { b })),
             BinaryOp::Max => Ok(Value::T1(if a >= b { a } else { b })),
@@ -3700,6 +3873,27 @@ fn eval_binary(op: BinaryOp, left: Value, right: Value, line: usize) -> DecResul
                 DiagnosticCode::RuntimeError,
                 line,
                 "unsupported ratio operator",
+            )),
+        },
+        (Value::TritRatio(a), Value::TritRatio(b)) => match op {
+            BinaryOp::Add => Ok(Value::TritRatio(&a + &b)),
+            BinaryOp::Sub => Ok(Value::TritRatio(&a - &b)),
+            BinaryOp::Mul => Ok(Value::TritRatio(&a * &b)),
+            BinaryOp::Div => a
+                .checked_div(&b)
+                .map(Value::TritRatio)
+                .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e.to_string())),
+            BinaryOp::Min => Ok(Value::TritRatio(if a <= b { a } else { b })),
+            BinaryOp::Max => Ok(Value::TritRatio(if a >= b { a } else { b })),
+            BinaryOp::Lt => Ok(Value::Bool(a < b)),
+            BinaryOp::LtEq => Ok(Value::Bool(a <= b)),
+            BinaryOp::Gt => Ok(Value::Bool(a > b)),
+            BinaryOp::GtEq => Ok(Value::Bool(a >= b)),
+            BinaryOp::Cmp3 => Ok(Value::T1(ord_to_t1(a.cmp(&b)))),
+            _ => Err(Diagnostic::at_line(
+                DiagnosticCode::RuntimeError,
+                line,
+                "unsupported trit_ratio operator",
             )),
         },
         (Value::B8(a), Value::B8(b)) => match op {
@@ -3893,39 +4087,39 @@ fn eval_field(base: Value, field: &str, line: usize) -> DecResult<Value> {
             (Value::Box3(b), "boundary_bytes") => {
                 Ok(Value::Bytes(b.boundary_descriptor().into_bytes()))
             }
-            (Value::SimResult(s), "ticks") => Ok(Value::Int(BigInt::from_u64(s.ticks))),
+            (Value::SimResult(s), "ticks") => Ok(Value::Trit(TritInt::from_u64(s.ticks))),
             (Value::SimResult(s), "carrier_count") => {
-                Ok(Value::Int(BigInt::from_u64(s.carrier_count as u64)))
+                Ok(Value::Trit(TritInt::from_u64(s.carrier_count as u64)))
             }
             (Value::SimResult(s), "active_carrier_count") => {
-                Ok(Value::Int(BigInt::from_u64(s.active_carrier_count as u64)))
+                Ok(Value::Trit(TritInt::from_u64(s.active_carrier_count as u64)))
             }
             (Value::SimResult(s), "shedding_event_count") => {
-                Ok(Value::Int(BigInt::from_u64(s.shedding_event_count as u64)))
+                Ok(Value::Trit(TritInt::from_u64(s.shedding_event_count as u64)))
             }
             (Value::SimResult(s), "wavelet_event_count") => {
-                Ok(Value::Int(BigInt::from_u64(s.wavelet_event_count as u64)))
+                Ok(Value::Trit(TritInt::from_u64(s.wavelet_event_count as u64)))
             }
             (Value::SimResult(s), "boundary_crossings") => {
-                Ok(Value::Int(BigInt::from_u64(s.boundary_crossings)))
+                Ok(Value::Trit(TritInt::from_u64(s.boundary_crossings)))
             }
             (Value::SimResult(s), "resonance_count") => {
-                Ok(Value::Int(BigInt::from_u64(s.resonance_count as u64)))
+                Ok(Value::Trit(TritInt::from_u64(s.resonance_count as u64)))
             }
             (Value::SimResult(s), "expired_contact_count") => {
-                Ok(Value::Int(BigInt::from_u64(s.expired_contact_count as u64)))
+                Ok(Value::Trit(TritInt::from_u64(s.expired_contact_count as u64)))
             }
             (Value::SimResult(s), "fusion_count") => {
-                Ok(Value::Int(BigInt::from_u64(s.fusion_count as u64)))
+                Ok(Value::Trit(TritInt::from_u64(s.fusion_count as u64)))
             }
-            (Value::SimResult(s), "moving_flux_total") => Ok(Value::Int(s.moving_flux_total)),
+            (Value::SimResult(s), "moving_flux_total") => Ok(Value::Trit(s.moving_flux_total)),
             (Value::SimResult(s), "total_returns") => {
-                Ok(Value::Int(BigInt::from_u64(s.blind_motif_spectrum.total_returns)))
+                Ok(Value::Trit(TritInt::from_u64(s.blind_motif_spectrum.total_returns)))
             }
             (Value::SimResult(s), "total_hinges") => {
-                Ok(Value::Int(BigInt::from_u64(s.blind_motif_spectrum.total_hinges)))
+                Ok(Value::Trit(TritInt::from_u64(s.blind_motif_spectrum.total_hinges)))
             }
-            (Value::SimResult(s), "total_shedding_events") => Ok(Value::Int(BigInt::from_u64(
+            (Value::SimResult(s), "total_shedding_events") => Ok(Value::Trit(TritInt::from_u64(
                 s.blind_motif_spectrum.total_shedding_events,
             ))),
             (Value::SimResult(s), "final_snapshot") => {
@@ -3951,38 +4145,38 @@ fn eval_field(base: Value, field: &str, line: usize) -> DecResult<Value> {
             (Value::ChamberView(snap), "shedding_witnesses_json") => {
                 Ok(Value::Bytes(snap.shedding_witnesses_json.into_bytes()))
             }
-            (Value::ChamberView(snap), "tick") => Ok(Value::Int(BigInt::from_u64(snap.tick))),
+            (Value::ChamberView(snap), "tick") => Ok(Value::Trit(TritInt::from_u64(snap.tick))),
             (Value::ChamberView(snap), "carrier_count") => {
-                Ok(Value::Int(BigInt::from_u64(snap.carriers.len() as u64)))
+                Ok(Value::Trit(TritInt::from_u64(snap.carriers.len() as u64)))
             }
             (Value::ChamberView(snap), "active_carrier_count") => {
-                Ok(Value::Int(BigInt::from_u64(snap.active_carrier_count as u64)))
+                Ok(Value::Trit(TritInt::from_u64(snap.active_carrier_count as u64)))
             }
             (Value::ChamberView(snap), "boundary_crossings") => {
-                Ok(Value::Int(BigInt::from_u64(snap.boundary_crossings)))
+                Ok(Value::Trit(TritInt::from_u64(snap.boundary_crossings)))
             }
-            (Value::ChamberView(snap), "shedding_count") => Ok(Value::Int(BigInt::from_u64(
+            (Value::ChamberView(snap), "shedding_count") => Ok(Value::Trit(TritInt::from_u64(
                 snap.shedding_events_this_tick.len() as u64,
             ))),
-            (Value::ChamberView(snap), "wavelet_count") => Ok(Value::Int(BigInt::from_u64(
+            (Value::ChamberView(snap), "wavelet_count") => Ok(Value::Trit(TritInt::from_u64(
                 snap.wavelet_events_this_tick.len() as u64,
             ))),
             (Value::ChamberView(snap), "clock_count") => {
-                Ok(Value::Int(BigInt::from_u64(snap.clocks.len() as u64)))
+                Ok(Value::Trit(TritInt::from_u64(snap.clocks.len() as u64)))
             }
             (Value::ChamberView(snap), "resonance_count") => {
-                Ok(Value::Int(BigInt::from_u64(snap.resonance_count as u64)))
+                Ok(Value::Trit(TritInt::from_u64(snap.resonance_count as u64)))
             }
             (Value::ChamberView(snap), "expired_contact_count") => {
-                Ok(Value::Int(BigInt::from_u64(snap.expired_contact_count as u64)))
+                Ok(Value::Trit(TritInt::from_u64(snap.expired_contact_count as u64)))
             }
             (Value::ChamberView(snap), "fusion_count") => {
-                Ok(Value::Int(BigInt::from_u64(snap.fusion_count as u64)))
+                Ok(Value::Trit(TritInt::from_u64(snap.fusion_count as u64)))
             }
             (Value::ChamberView(snap), "carriers") => Ok(Value::List(
                 snap.carriers
                     .iter()
-                    .map(|c| Value::Int(BigInt::from_u64(c.id)))
+                    .map(|c| Value::Trit(TritInt::from_u64(c.id)))
                     .collect(),
             )),
 
@@ -4000,10 +4194,10 @@ fn eval_field(base: Value, field: &str, line: usize) -> DecResult<Value> {
                 eval_recipient_stage_name(o.stage).as_bytes().to_vec(),
             )),
             (Value::RecipientOutcome(o), "closure_phase_delta") => {
-                Ok(Value::Int(BigInt::from_u64(o.closure_phase_delta as u64)))
+                Ok(Value::Trit(TritInt::from_u64(o.closure_phase_delta as u64)))
             }
             (Value::RecipientOutcome(o), "reclosure_bip_delta") => {
-                Ok(Value::Int(BigInt::from_u64(o.reclosure_bip_delta as u64)))
+                Ok(Value::Trit(TritInt::from_u64(o.reclosure_bip_delta as u64)))
             }
             (Value::RecipientOutcome(o), "blocks_later_seating") => {
                 Ok(Value::Bool(o.blocks_later_seating))
@@ -4022,13 +4216,15 @@ fn eval_field(base: Value, field: &str, line: usize) -> DecResult<Value> {
                 Ok(Value::Bool(s.is_closure_certificate()))
             }
             (Value::Addr8(a), "is_first_anchor") => Ok(Value::Bool(a.is_first_anchor())),
-            (Value::Window(u, _), "start") => Ok(Value::Int(BigInt::from_i64(u))),
-            (Value::Window(_, v), "end") => Ok(Value::Int(BigInt::from_i64(v))),
+            (Value::Window(u, _), "start") => Ok(Value::Trit(TritInt::from_i64(u))),
+            (Value::Window(_, v), "end") => Ok(Value::Trit(TritInt::from_i64(v))),
             (Value::Window(u, v), "len") => {
-                Ok(Value::Int(BigInt::from_i128((v as i128) - (u as i128))))
+                Ok(Value::Trit(TritInt::from_i128((v as i128) - (u as i128))))
             }
             (Value::Ratio(r), "num") => Ok(Value::Int(r.num().clone())),
             (Value::Ratio(r), "den") => Ok(Value::Int(r.den().clone())),
+            (Value::TritRatio(r), "num") => Ok(Value::Trit(r.num().clone())),
+            (Value::TritRatio(r), "den") => Ok(Value::Trit(r.den().clone())),
 
             _ => Err(Diagnostic::at_line(
                 DiagnosticCode::RuntimeError,
@@ -4144,8 +4340,10 @@ fn eval_gate(cond: Value, val: Value, line: usize) -> DecResult<Value> {
 fn zero_like(v: &Value, line: usize) -> DecResult<Value> {
     match v {
         Value::Int(_) => Ok(Value::Int(BigInt::zero())),
+        Value::Trit(_) => Ok(Value::Trit(TritInt::zero())),
         Value::T1(_) => Ok(Value::T1(T1::ZERO)),
         Value::Ratio(_) => Ok(Value::Ratio(Ratio::zero())),
+        Value::TritRatio(_) => Ok(Value::TritRatio(TritRatio::zero())),
         Value::Array(xs) => {
             let mut out = Vec::with_capacity(xs.len());
             for x in xs {
@@ -4188,10 +4386,12 @@ fn bytes_to_utf8_eval(bs: &[u8], ctx_name: &str, line: usize) -> DecResult<Strin
 fn cmp_clamp_ord(a: &Value, b: &Value, line: usize) -> DecResult<std::cmp::Ordering> {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => Ok(x.cmp(y)),
+        (Value::Trit(x), Value::Trit(y)) => Ok(x.cmp(y)),
         (Value::B8(x), Value::B8(y)) => Ok(x.cmp(y)),
         (Value::B64(x), Value::B64(y)) => Ok(x.cmp(y)),
         (Value::T1(x), Value::T1(y)) => Ok(x.cmp(y)),
         (Value::Ratio(x), Value::Ratio(y)) => Ok(x.cmp(y)),
+        (Value::TritRatio(x), Value::TritRatio(y)) => Ok(x.cmp(y)),
         _ => Err(Diagnostic::at_line(
             DiagnosticCode::RuntimeError,
             line,
@@ -4216,13 +4416,19 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
     }
 
     match (name, args.as_slice()) {
-        // --- Core constructors & exact conversions ---
-        ("t1", [Value::Int(n)]) => T1::from_bigint(n).map(Value::T1).map_err(err),
+        // --- Core constructors & exact hardware <-> balanced-ternary boundary bridges ---
+        ("t1", [Value::Int(n)]) | ("t1", [Value::Trit(n)]) => {
+            T1::from_bigint(n).map(Value::T1).map_err(err)
+        }
         ("t1", [Value::T1(t)]) => Ok(Value::T1(*t)),
-        ("q4", [Value::Int(n)]) => Q4::from_bigint(n).map(Value::Q4).map_err(err),
+        ("q4", [Value::Int(n)]) | ("q4", [Value::Trit(n)]) => {
+            Q4::from_bigint(n).map(Value::Q4).map_err(err)
+        }
         ("q4", [Value::B8(b)]) => Q4::new(b.value()).map(Value::Q4).map_err(err),
         ("q4", [Value::Q4(q)]) => Ok(Value::Q4(*q)),
-        ("b8", [Value::Int(n)]) => B8::from_int(n).map(Value::B8).map_err(err),
+        ("b8", [Value::Int(n)]) | ("b8", [Value::Trit(n)]) => {
+            B8::from_int(n).map(Value::B8).map_err(err)
+        }
         ("b8", [Value::B8(b)]) => Ok(Value::B8(*b)),
         ("b8", [Value::Bool(b)]) => Ok(Value::B8(B8(u8::from(*b)))),
         ("b8", [Value::Q4(q)]) => Ok(Value::B8(B8(q.value()))),
@@ -4235,18 +4441,28 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
                     format!("b8 overflow: {}", w.value()),
                 )
             }),
-        ("b64", [Value::Int(n)]) => B64::from_trit_int(n).map(Value::B64).map_err(err),
+        ("b64", [Value::Int(n)]) | ("b64", [Value::Trit(n)]) => {
+            B64::from_trit_int(n).map(Value::B64).map_err(err)
+        }
         ("b64", [Value::B64(b)]) => Ok(Value::B64(*b)),
         ("b64", [Value::B8(b)]) => Ok(Value::B64(B64::new(b.value() as u64))),
         ("b64", [Value::Q4(q)]) => Ok(Value::B64(B64::new(q.value() as u64))),
         ("b64_bits", [Value::Int(n)]) => B64::from_unsigned_int(n).map(Value::B64).map_err(err),
         ("u64_int", [Value::B64(b)]) => Ok(Value::Int(BigInt::from_u64(b.value()))),
         ("int", [Value::Int(n)]) => Ok(Value::Int(n.clone())),
+        ("int", [Value::Trit(n)]) => Ok(Value::Int(n.clone())),
         ("int", [Value::T1(v)]) => Ok(Value::Int(BigInt::from_i64(v.value() as i64))),
         ("int", [Value::Q4(v)]) => Ok(Value::Int(BigInt::from_u64(v.value() as u64))),
         ("int", [Value::B8(v)]) => Ok(Value::Int(BigInt::from_u64(v.value() as u64))),
         ("int", [Value::B64(v)]) => v.to_trit_int().map(Value::Int).map_err(err),
         ("int", [Value::Ratio(r)]) => r.to_int_exact().map(Value::Int).map_err(err),
+        ("trit", [Value::Trit(n)]) => Ok(Value::Trit(n.clone())),
+        ("trit", [Value::Int(n)]) => Ok(Value::Trit(n.clone())),
+        ("trit", [Value::T1(v)]) => Ok(Value::Trit(TritInt::from_i64(v.value() as i64))),
+        ("trit", [Value::Q4(v)]) => Ok(Value::Trit(TritInt::from_u64(v.value() as u64))),
+        ("trit", [Value::B8(v)]) => Ok(Value::Trit(TritInt::from_u64(v.value() as u64))),
+        ("trit", [Value::B64(v)]) => v.to_trit_int().map(Value::Trit).map_err(err),
+        ("trit", [Value::TritRatio(r)]) => r.to_trit_exact().map(Value::Trit).map_err(err),
         ("ratio", [Value::Int(a), Value::Int(b)]) => {
             Ratio::new(a.clone(), b.clone()).map(Value::Ratio).map_err(err)
         }
@@ -4255,8 +4471,21 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             t.value() as i64,
         )))),
         ("ratio", [Value::Ratio(r)]) => Ok(Value::Ratio(r.clone())),
+        ("ratio", [Value::TritRatio(r)]) => Ok(Value::Ratio(r.to_ratio())),
+        ("trit_ratio", [Value::Trit(a), Value::Trit(b)]) => TritRatio::new(a.clone(), b.clone())
+            .map(Value::TritRatio)
+            .map_err(err),
+        ("trit_ratio", [Value::Trit(a)]) => Ok(Value::TritRatio(TritRatio::from_trit(a.clone()))),
+        ("trit_ratio", [Value::T1(t)]) => Ok(Value::TritRatio(TritRatio::from_t1(*t))),
+        ("trit_ratio", [Value::TritRatio(r)]) => Ok(Value::TritRatio(r.clone())),
+        ("trit_ratio", [Value::Ratio(r)]) => {
+            Ok(Value::TritRatio(TritRatio::from_ratio(r.clone())))
+        }
         ("pack", [Value::Int(n)]) => B64::from_trit_int(n)
             .map(|b| Value::Int(BigInt::from_u64(b.value())))
+            .map_err(err),
+        ("pack", [Value::Trit(n)]) => B64::from_trit_int(n)
+            .map(|b| Value::Trit(TritInt::from_u64(b.value())))
             .map_err(err),
         ("unpack", [Value::Int(n)]) => {
             let bits = n.to_u64().ok_or_else(|| {
@@ -4268,6 +4497,16 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             })?;
             B64::new(bits).to_trit_int().map(Value::Int).map_err(err)
         }
+        ("unpack", [Value::Trit(n)]) => {
+            let bits = n.to_u64().ok_or_else(|| {
+                Diagnostic::at_line(
+                    DiagnosticCode::RuntimeError,
+                    line,
+                    format!("unpack(trit): bit pattern {n} outside u64 domain"),
+                )
+            })?;
+            B64::new(bits).to_trit_int().map(Value::Trit).map_err(err)
+        }
         ("unpack_t9", [Value::Int(n)]) => {
             let bits = n.to_u64().ok_or_else(|| {
                 Diagnostic::at_line(
@@ -4278,6 +4517,18 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             })?;
             exact_unpack_t9_bits(bits)
                 .map(Value::Int)
+                .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e))
+        }
+        ("unpack_t9", [Value::Trit(n)]) => {
+            let bits = n.to_u64().ok_or_else(|| {
+                Diagnostic::at_line(
+                    DiagnosticCode::RuntimeError,
+                    line,
+                    format!("unpack_t9(trit): bit pattern {n} outside u64 domain"),
+                )
+            })?;
+            exact_unpack_t9_bits(bits)
+                .map(Value::Trit)
                 .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e))
         }
         ("unpack_t9", [Value::B64(b)]) => exact_unpack_t9_bits(b.value())
@@ -4357,9 +4608,12 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             out.extend_from_slice(b);
             Ok(Value::Bytes(out))
         }
-        ("slice_bytes", [Value::Bytes(bs), Value::Int(s), Value::Int(e)]) => {
-            let si = extract_i64(Value::Int(s.clone()), line)?;
-            let ei = extract_i64(Value::Int(e.clone()), line)?;
+        (
+            "slice_bytes",
+            [Value::Bytes(bs), Value::Trit(s) | Value::Int(s), Value::Trit(e) | Value::Int(e)],
+        ) => {
+            let si = extract_i64(Value::Trit(s.clone()), line)?;
+            let ei = extract_i64(Value::Trit(e.clone()), line)?;
             if si < 0 || ei < si || (ei as usize) > bs.len() {
                 return Err(Diagnostic::at_line(
                     DiagnosticCode::RuntimeError,
@@ -4405,6 +4659,16 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             })?;
             Ok(Value::B64(B64::new(packed)))
         }
+        ("pack_ratio" | "pack_trit_ratio", [Value::TritRatio(r)]) => {
+            let packed = r.pack_compact_u64().ok_or_else(|| {
+                Diagnostic::at_line(
+                    DiagnosticCode::RuntimeError,
+                    line,
+                    "trit_ratio exceeds compact 1-word [num][11][den] 31-trit capacity",
+                )
+            })?;
+            Ok(Value::B64(B64::new(packed)))
+        }
         ("unpack_ratio", [Value::B64(b)]) => {
             let (n, d) = unpack_compact_ratio_u64(b.value()).ok_or_else(|| {
                 Diagnostic::at_line(
@@ -4415,18 +4679,25 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             })?;
             Ratio::from_i64(n, d).map(Value::Ratio).map_err(err)
         }
+        ("unpack_trit_ratio", [Value::B64(b)]) => TritRatio::unpack_compact_u64(b.value())
+            .map(Value::TritRatio)
+            .map_err(err),
 
         // --- Algebra, ternary, & bit queries ---
         ("num", [Value::Ratio(r)]) => Ok(Value::Int(r.num().clone())),
         ("den", [Value::Ratio(r)]) => Ok(Value::Int(r.den().clone())),
+        ("num", [Value::TritRatio(r)]) => Ok(Value::Trit(r.num().clone())),
+        ("den", [Value::TritRatio(r)]) => Ok(Value::Trit(r.den().clone())),
         ("neg", [v]) => eval_unary(UnaryOp::Neg, v.clone(), line),
         ("abs", [Value::Int(n)]) => Ok(Value::Int(n.abs())),
+        ("abs", [Value::Trit(n)]) => Ok(Value::Trit(n.abs())),
         ("abs", [Value::T1(t)]) => Ok(Value::T1(if t.value() < 0 {
             T1::POS
         } else {
             *t
         })),
         ("abs", [Value::Ratio(r)]) => Ok(Value::Ratio(r.abs())),
+        ("abs", [Value::TritRatio(r)]) => Ok(Value::TritRatio(r.abs())),
         ("abs", [Value::QExtRatio(q)]) => Ok(Value::QExtRatio(
             if *q < QExtRatio::from_native_frozen(Ratio::zero()) {
                 q.neg()
@@ -4434,10 +4705,13 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
                 q.clone()
             },
         )),
-        ("sgn" | "signum", [Value::Int(n)]) => T1::new(n.signum()).map(Value::T1).map_err(err),
+        ("sgn" | "signum", [Value::Int(n)]) | ("sgn" | "signum", [Value::Trit(n)]) => {
+            T1::new(n.signum()).map(Value::T1).map_err(err)
+        }
         ("sgn" | "signum", [Value::Ratio(r)]) => {
             T1::new(r.num().signum()).map(Value::T1).map_err(err)
         }
+        ("sgn" | "signum", [Value::TritRatio(r)]) => Ok(Value::T1(r.signum())),
         ("sgn" | "signum", [Value::T1(t)]) => Ok(Value::T1(*t)),
         ("min", [a, b]) => eval_binary(BinaryOp::Min, a.clone(), b.clone(), line),
         ("max", [a, b]) => eval_binary(BinaryOp::Max, a.clone(), b.clone(), line),
@@ -4464,6 +4738,10 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
         ("pow", [Value::Int(base), Value::Int(exp)]) => checked_trit_pow(base, exp)
             .map(Value::Int)
             .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e)),
+        ("pow", [Value::Trit(base), Value::Int(exp)])
+        | ("pow", [Value::Trit(base), Value::Trit(exp)]) => checked_trit_pow(base, exp)
+            .map(Value::Trit)
+            .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e)),
         ("pow", [Value::Ratio(base), Value::Int(exp)]) => {
             if !exp.is_negative() {
                 let num = checked_trit_pow(base.num(), exp)
@@ -4480,7 +4758,25 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
                 Ratio::new(num, den).map(Value::Ratio).map_err(err)
             }
         }
+        ("pow", [Value::TritRatio(base), Value::Int(exp)])
+        | ("pow", [Value::TritRatio(base), Value::Trit(exp)]) => {
+            if !exp.is_negative() {
+                let num = checked_trit_pow(base.num(), exp)
+                    .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e))?;
+                let den = checked_trit_pow(base.den(), exp)
+                    .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e))?;
+                TritRatio::new(num, den).map(Value::TritRatio).map_err(err)
+            } else {
+                let neg_exp = -exp.clone();
+                let num = checked_trit_pow(base.den(), &neg_exp)
+                    .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e))?;
+                let den = checked_trit_pow(base.num(), &neg_exp)
+                    .map_err(|e| Diagnostic::at_line(DiagnosticCode::RuntimeError, line, e))?;
+                TritRatio::new(num, den).map(Value::TritRatio).map_err(err)
+            }
+        }
         ("gcd", [Value::Int(a), Value::Int(b)]) => Ok(Value::Int(a.gcd(b))),
+        ("gcd", [Value::Trit(a), Value::Trit(b)]) => Ok(Value::Trit(a.gcd(b))),
         ("lcm", [Value::Int(a), Value::Int(b)]) => {
             if a.is_zero() || b.is_zero() {
                 Ok(Value::Int(BigInt::zero()))
@@ -4490,12 +4786,29 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
                 Ok(Value::Int(&q * &b.abs()))
             }
         }
+        ("lcm", [Value::Trit(a), Value::Trit(b)]) => {
+            if a.is_zero() || b.is_zero() {
+                Ok(Value::Trit(TritInt::zero()))
+            } else {
+                let g = a.gcd(b);
+                let q = a.abs().div_floor(&g).map_err(err)?;
+                Ok(Value::Trit(&q * &b.abs()))
+            }
+        }
         ("trit_shl", [Value::Int(x), Value::Int(k)]) => {
             let ku = k.to_u64().and_then(|u| u32::try_from(u).ok()).ok_or_else(|| {
                 Diagnostic::at_line(DiagnosticCode::RuntimeError, line, "trit_shl requires k >= 0")
             })?;
             let p3 = BigInt::from_i64(3).pow(ku);
             Ok(Value::Int(x * &p3))
+        }
+        ("trit_shl", [Value::Trit(x), Value::Int(k)])
+        | ("trit_shl", [Value::Trit(x), Value::Trit(k)]) => {
+            let ku = k.to_u64().and_then(|u| u32::try_from(u).ok()).ok_or_else(|| {
+                Diagnostic::at_line(DiagnosticCode::RuntimeError, line, "trit_shl requires k >= 0")
+            })?;
+            let p3 = TritInt::from_i64(3).pow(ku);
+            Ok(Value::Trit(x * &p3))
         }
         ("trit_shr", [Value::Int(x), Value::Int(k)]) => {
             let ku = k.to_u64().and_then(|u| u32::try_from(u).ok()).ok_or_else(|| {
@@ -4504,11 +4817,22 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             let p3 = BigInt::from_i64(3).pow(ku);
             x.div_floor(&p3).map(Value::Int).map_err(err)
         }
+        ("trit_shr", [Value::Trit(x), Value::Int(k)])
+        | ("trit_shr", [Value::Trit(x), Value::Trit(k)]) => {
+            let ku = k.to_u64().and_then(|u| u32::try_from(u).ok()).ok_or_else(|| {
+                Diagnostic::at_line(DiagnosticCode::RuntimeError, line, "trit_shr requires k >= 0")
+            })?;
+            let p3 = TritInt::from_i64(3).pow(ku);
+            x.div_floor(&p3).map(Value::Trit).map_err(err)
+        }
         ("superpose_cancel", [Value::T1(a), Value::T1(b)]) => {
             Ok(Value::T1(a.superpose_cancel(*b)))
         }
         ("superpose_cancel", [Value::Int(a), Value::Int(b)]) => {
             Ok(Value::Int(a.superpose_cancel(b)))
+        }
+        ("superpose_cancel", [Value::Trit(a), Value::Trit(b)]) => {
+            Ok(Value::Trit(a.superpose_cancel(b)))
         }
         ("bitnot", [v]) => eval_unary(UnaryOp::BitNot, v.clone(), line),
         ("popcnt", [Value::B64(b)]) => Ok(Value::Int(BigInt::from_u64(b.popcnt() as u64))),
@@ -4516,21 +4840,24 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             Ok(Value::Int(BigInt::from_u64(b.value().count_ones() as u64)))
         }
         ("popcnt", [Value::Q4(q)]) => {
-            Ok(Value::Int(BigInt::from_u64(q.value().count_ones() as u64)))
+            Ok(Value::Trit(TritInt::from_u64(q.value().count_ones() as u64)))
         }
-        ("popcnt_xor", [Value::Q4(a), Value::Q4(b)]) => Ok(Value::Int(BigInt::from_u64(
+        ("popcnt_xor", [Value::Q4(a), Value::Q4(b)]) => Ok(Value::Trit(TritInt::from_u64(
             (a.value() ^ b.value()).count_ones() as u64,
         ))),
         ("is_hamming1", [Value::Q4(a), Value::Q4(b)]) => {
             Ok(Value::Bool((a.value() ^ b.value()).count_ones() == 1))
         }
-        ("verify_sheddic_route" | "audit_sheddic_route", [Value::Int(xs), Value::B8(enc)]) => {
+        ("verify_sheddic_route" | "audit_sheddic_route", [Value::Int(xs), Value::B8(enc)])
+        | ("verify_sheddic_route" | "audit_sheddic_route", [Value::Trit(xs), Value::B8(enc)]) => {
             Ok(Value::Bool(exact_verify_sheddic_route(xs, enc.value())))
         }
-        ("verify_sheddic_route" | "audit_sheddic_route", [Value::Int(xs), Value::Int(enc)]) => {
+        ("verify_sheddic_route" | "audit_sheddic_route", [Value::Int(xs), Value::Int(enc)])
+        | ("verify_sheddic_route" | "audit_sheddic_route", [Value::Trit(xs), Value::Trit(enc)]) => {
             Ok(Value::Bool(exact_verify_sheddic_route_int(xs, enc)))
         }
-        ("verify_frg_cross_return", [Value::Int(t0), Value::Int(tx), Value::Int(cx)]) => {
+        ("verify_frg_cross_return", [Value::Int(t0), Value::Int(tx), Value::Int(cx)])
+        | ("verify_frg_cross_return", [Value::Trit(t0), Value::Trit(tx), Value::Trit(cx)]) => {
             Ok(Value::Bool(exact_verify_frg_cross_return(t0, tx, cx)))
         }
 
@@ -4565,11 +4892,11 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
                     best_idx = idx;
                 }
             }
-            Ok(Value::Int(BigInt::from_u64(best_idx as u64)))
+            Ok(Value::Trit(TritInt::from_u64(best_idx as u64)))
         }
-        ("range_seq", [Value::Int(a), Value::Int(b)]) => {
-            let ai = extract_i64(Value::Int(a.clone()), line)?;
-            let bi = extract_i64(Value::Int(b.clone()), line)?;
+        ("range_seq", [Value::Trit(a) | Value::Int(a), Value::Trit(b) | Value::Int(b)]) => {
+            let ai = extract_i64(Value::Trit(a.clone()), line)?;
+            let bi = extract_i64(Value::Trit(b.clone()), line)?;
             materialize_range_list(ai, bi, line)
         }
         ("push" | "list_push", [Value::Array(xs) | Value::List(xs), elem]) => {
@@ -4588,10 +4915,14 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
         }
         (
             "slice" | "slice_seq",
-            [Value::Array(xs) | Value::List(xs), Value::Int(s), Value::Int(e)],
+            [
+                Value::Array(xs) | Value::List(xs),
+                Value::Trit(s) | Value::Int(s),
+                Value::Trit(e) | Value::Int(e),
+            ],
         ) => {
-            let si = extract_i64(Value::Int(s.clone()), line)?;
-            let ei = extract_i64(Value::Int(e.clone()), line)?;
+            let si = extract_i64(Value::Trit(s.clone()), line)?;
+            let ei = extract_i64(Value::Trit(e.clone()), line)?;
             if si < 0 || ei < si || (ei as usize) > xs.len() {
                 return Err(Diagnostic::at_line(
                     DiagnosticCode::RuntimeError,
@@ -4601,8 +4932,8 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             }
             Ok(Value::List(xs[si as usize..ei as usize].to_vec()))
         }
-        ("array_set", [Value::Array(xs), Value::Int(idx), val]) => {
-            let ii = extract_i64(Value::Int(idx.clone()), line)?;
+        ("array_set", [Value::Array(xs), Value::Trit(idx) | Value::Int(idx), val]) => {
+            let ii = extract_i64(Value::Trit(idx.clone()), line)?;
             if ii < 0 || (ii as usize) >= xs.len() {
                 return Err(Diagnostic::at_line(
                     DiagnosticCode::RuntimeError,
@@ -4614,8 +4945,11 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             out[ii as usize] = val.clone();
             Ok(Value::Array(out))
         }
-        ("list_set", [Value::Array(xs) | Value::List(xs), Value::Int(idx), val]) => {
-            let ii = extract_i64(Value::Int(idx.clone()), line)?;
+        (
+            "list_set",
+            [Value::Array(xs) | Value::List(xs), Value::Trit(idx) | Value::Int(idx), val],
+        ) => {
+            let ii = extract_i64(Value::Trit(idx.clone()), line)?;
             if ii < 0 || (ii as usize) >= xs.len() {
                 return Err(Diagnostic::at_line(
                     DiagnosticCode::RuntimeError,
@@ -4627,8 +4961,8 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             out[ii as usize] = val.clone();
             Ok(Value::List(out))
         }
-        ("set_at", [seq, Value::Int(idx), val]) => {
-            let ii = extract_i64(Value::Int(idx.clone()), line)?;
+        ("set_at", [seq, Value::Trit(idx) | Value::Int(idx), val]) => {
+            let ii = extract_i64(Value::Trit(idx.clone()), line)?;
             match seq {
                 Value::Array(xs) => {
                     if ii < 0 || (ii as usize) >= xs.len() {
@@ -4722,13 +5056,16 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
         ("close", [Value::Trace(t)]) => t.close().map(|t| Value::Trace(Box::new(t))).map_err(err),
         ("phases", [Value::Trace(t)]) => t
             .phases()
-            .map(|p| Value::Int(BigInt::from_u64(p as u64)))
+            .map(|p| Value::Trit(TritInt::from_u64(p as u64)))
             .map_err(err),
         ("beats", [Value::Trace(t)]) => t
             .beats()
-            .map(|b| Value::Int(BigInt::from_u64(b as u64)))
+            .map(|b| Value::Trit(TritInt::from_u64(b as u64)))
             .map_err(err),
-        ("rate", [Value::Trace(t)]) => t.rate().map(Value::Ratio).map_err(err),
+        ("rate", [Value::Trace(t)]) => t
+            .rate()
+            .map(|r| Value::TritRatio(TritRatio::from_ratio(r)))
+            .map_err(err),
         ("fold", [Value::Trace(a), Value::Trace(b), Value::Bytes(sc_b), Value::Bytes(lin_b)]) => {
             let sc = bytes_to_utf8_eval(sc_b, "fold(..., bytes, bytes)", line)?;
             let lin = bytes_to_utf8_eval(lin_b, "fold(..., bytes, bytes)", line)?;
@@ -4748,7 +5085,10 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
                 .map(|c| Value::Coupling(Box::new(c)))
                 .map_err(err)
         }
-        ("contact", [Value::Coupling(c), Value::Int(a), Value::Int(b)]) => {
+        (
+            "contact",
+            [Value::Coupling(c), Value::Trit(a) | Value::Int(a), Value::Trit(b) | Value::Int(b)],
+        ) => {
             let au = a.to_u64().ok_or_else(|| {
                 Diagnostic::at_line(DiagnosticCode::RuntimeError, line, "invalid contact ordinal")
             })? as usize;
@@ -4759,12 +5099,23 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
                 .map(|c| Value::Coupling(Box::new(c)))
                 .map_err(err)
         }
-        ("cadence", [Value::Coupling(c)]) => c.cadence().map(Value::Ratio).map_err(err),
-        ("lag", [Value::Coupling(c)]) => c.lag().map(Value::Int).map_err(err),
-        ("drift", [Value::Coupling(c)]) => c.drift().map(Value::Int).map_err(err),
-        ("probability", [Value::Int(neg), Value::Int(h), Value::Int(pos), Value::T1(role)]) => {
-            probability(neg, h, pos, *role).map(Value::Ratio).map_err(err)
-        }
+        ("cadence", [Value::Coupling(c)]) => c
+            .cadence()
+            .map(|r| Value::TritRatio(TritRatio::from_ratio(r)))
+            .map_err(err),
+        ("lag", [Value::Coupling(c)]) => c.lag().map(Value::Trit).map_err(err),
+        ("drift", [Value::Coupling(c)]) => c.drift().map(Value::Trit).map_err(err),
+        (
+            "probability",
+            [
+                Value::Trit(neg) | Value::Int(neg),
+                Value::Trit(h) | Value::Int(h),
+                Value::Trit(pos) | Value::Int(pos),
+                Value::T1(role),
+            ],
+        ) => probability(neg, h, pos, *role)
+            .map(|r| Value::TritRatio(TritRatio::from_ratio(r)))
+            .map_err(err),
 
         // --- Exact AOD / support / ledger / M3 wavelet helpers ---
         ("addr8", [Value::Bytes(bs)]) => {
@@ -4775,26 +5126,47 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             let s = bytes_to_utf8_eval(bs, "support(bytes)", line)?;
             SupportForm::parse(&s).map(Value::Support).map_err(err)
         }
-        ("support", [Value::Int(p), Value::Int(q), Value::Int(len), Value::Bool(yro)]) => {
-            SupportForm::new(p.clone(), q.clone(), len.clone(), *yro)
-                .map(Value::Support)
-                .map_err(err)
-        }
-        ("support_pi", [Value::Support(sf)]) => sf.pi().map(Value::Int).map_err(err),
-        ("support_rd", [Value::Support(sf), Value::Int(h)]) => {
-            sf.rd(h).map(Value::Int).map_err(err)
+        (
+            "support",
+            [
+                Value::Trit(p) | Value::Int(p),
+                Value::Trit(q) | Value::Int(q),
+                Value::Trit(len) | Value::Int(len),
+                Value::Bool(yro),
+            ],
+        ) => SupportForm::new(p.clone(), q.clone(), len.clone(), *yro)
+            .map(Value::Support)
+            .map_err(err),
+        ("support_pi", [Value::Support(sf)]) => sf.pi().map(Value::Trit).map_err(err),
+        ("support_rd", [Value::Support(sf), Value::Trit(h) | Value::Int(h)]) => {
+            sf.rd(h).map(Value::Trit).map_err(err)
         }
         (
             "support_pressure",
-            [Value::Support(sf), Value::Int(c3), Value::Int(h), Value::Int(w)],
-        ) => sf.pressure(c3, h, w).map(Value::Int).map_err(err),
+            [
+                Value::Support(sf),
+                Value::Trit(c3) | Value::Int(c3),
+                Value::Trit(h) | Value::Int(h),
+                Value::Trit(w) | Value::Int(w),
+            ],
+        ) => sf.pressure(c3, h, w).map(Value::Trit).map_err(err),
         (
             "support_overhang",
-            [Value::Support(sf), Value::Int(c3), Value::Int(h), Value::Int(w)],
-        ) => sf.overhang(c3, h, w).map(Value::Int).map_err(err),
+            [
+                Value::Support(sf),
+                Value::Trit(c3) | Value::Int(c3),
+                Value::Trit(h) | Value::Int(h),
+                Value::Trit(w) | Value::Int(w),
+            ],
+        ) => sf.overhang(c3, h, w).map(Value::Trit).map_err(err),
         ("shedding_excess", [Value::Int(p_d), Value::Int(c_close)]) => {
             SupportForm::shedding_audit(p_d, c_close)
                 .map(|a| Value::Int(a.x_shedding))
+                .map_err(err)
+        }
+        ("shedding_excess", [Value::Trit(p_d), Value::Trit(c_close)]) => {
+            SupportForm::shedding_audit(p_d, c_close)
+                .map(|a| Value::Trit(a.x_shedding))
                 .map_err(err)
         }
         ("sadar_promote", [Value::Int(c3), Value::Int(rho), Value::Ratio(att)]) => {
@@ -4802,12 +5174,17 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
                 .map(|r| Value::Ratio(r.sadar))
                 .map_err(err)
         }
-        ("boundary_of", [v]) => eval_unary(UnaryOp::Boundary, v.clone(), line),
-        ("len", [Value::Bytes(bs)]) => Ok(Value::Int(BigInt::from_u64(bs.len() as u64))),
-        ("len", [Value::Array(xs) | Value::List(xs)]) => {
-            Ok(Value::Int(BigInt::from_u64(xs.len() as u64)))
+        ("sadar_promote", [Value::Trit(c3), Value::Trit(rho), Value::TritRatio(att)]) => {
+            SadarPromotion::promote(c3, rho, att.to_ratio())
+                .map(|r| Value::TritRatio(TritRatio::from_ratio(r.sadar)))
+                .map_err(err)
         }
-        ("len", [Value::Map(m)]) => Ok(Value::Int(BigInt::from_u64(m.len() as u64))),
+        ("boundary_of", [v]) => eval_unary(UnaryOp::Boundary, v.clone(), line),
+        ("len", [Value::Bytes(bs)]) => Ok(Value::Trit(TritInt::from_u64(bs.len() as u64))),
+        ("len", [Value::Array(xs) | Value::List(xs)]) => {
+            Ok(Value::Trit(TritInt::from_u64(xs.len() as u64)))
+        }
+        ("len", [Value::Map(m)]) => Ok(Value::Trit(TritInt::from_u64(m.len() as u64))),
         ("contains", [Value::Map(m), key_val]) => {
             let k = MapKey::from_value(key_val, line)?;
             Ok(Value::Bool(m.contains_key(&k)))
@@ -4877,17 +5254,17 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             let count =
                 deduplicated_return_count(&wavelets, Some(pdesc), None, &scope, None, Some(&reg))
                     .map_err(err)?;
-            Ok(Value::Int(BigInt::from_u64(count as u64)))
+            Ok(Value::Trit(TritInt::from_u64(count as u64)))
         }
         (
             "native_cadence_ratio",
             [
                 Value::Bytes(ida_b),
-                Value::Int(q_a),
+                Value::Trit(q_a) | Value::Int(q_a),
                 Value::Bytes(idr_b),
-                Value::Int(q_r),
+                Value::Trit(q_r) | Value::Int(q_r),
                 Value::Bool(coupled),
-                Value::Int(contacts),
+                Value::Trit(contacts) | Value::Int(contacts),
             ],
         ) => {
             let id_a = bytes_to_utf8_eval(ida_b, "native_cadence_ratio(bytes, ...)", line)?;
@@ -4896,7 +5273,7 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
                 Diagnostic::at_line(DiagnosticCode::RuntimeError, line, "invalid bound_contacts")
             })? as usize;
             native_cadence_ratio(&id_a, q_a, &id_r, q_r, *coupled, bc)
-                .map(Value::Ratio)
+                .map(|r| Value::TritRatio(TritRatio::from_ratio(r)))
                 .map_err(err)
         }
         (
@@ -4906,7 +5283,7 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
                 Value::Bytes(pid_b),
                 Value::Bytes(rid_b),
                 Value::Window(u, v),
-                Value::Int(contacts),
+                Value::Trit(contacts) | Value::Int(contacts),
             ],
         ) => {
             let wid = bytes_to_utf8_eval(wid_b, "single_contact_association(bytes, ...)", line)?;
@@ -4919,9 +5296,16 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
                 .map(|a| Value::CadenceAssociation(Box::new(a)))
                 .map_err(err)
         }
-        ("recipient_eval_demo", [Value::Int(emit_cut), Value::Int(start_idx), Value::Window(u, v)]) => {
-            let ek = extract_i64(Value::Int(emit_cut.clone()), line)?;
-            let sk = extract_i64(Value::Int(start_idx.clone()), line)?;
+        (
+            "recipient_eval_demo",
+            [
+                Value::Trit(emit_cut) | Value::Int(emit_cut),
+                Value::Trit(start_idx) | Value::Int(start_idx),
+                Value::Window(u, v),
+            ],
+        ) => {
+            let ek = extract_i64(Value::Trit(emit_cut.clone()), line)?;
+            let sk = extract_i64(Value::Trit(start_idx.clone()), line)?;
             let shed = ShedWitness::new(
                 "W_parent",
                 "dT_R",
@@ -4992,6 +5376,10 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
         ("aod::qext::qext_from_ratio", [Value::Ratio(r)]) => {
             Ok(Value::QExtRatio(QExtRatio::from_native_frozen(r.clone())))
         }
+        (
+            "aod::qext::qext_from_ratio" | "aod::qext::qext_from_trit_ratio",
+            [Value::TritRatio(r)],
+        ) => Ok(Value::QExtRatio(QExtRatio::from_native_frozen(r.to_ratio()))),
         ("aod::qext::qext_add", [Value::QExtRatio(a), Value::QExtRatio(b)]) => {
             Ok(Value::QExtRatio(a.checked_add(b)))
         }
@@ -5010,7 +5398,10 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             | "aod::qext::qext_render_bytes",
             [Value::QExtRatio(q)],
         ) => Ok(Value::QExtBytes(q.render_exact().into_bytes())),
-        ("aod::qext::qext_round_half_even", [Value::QExtRatio(q), Value::Int(d)]) => {
+        (
+            "aod::qext::qext_round_half_even",
+            [Value::QExtRatio(q), Value::Trit(d) | Value::Int(d)],
+        ) => {
             let max_d = aod_core::s2_kernel::MAX_ROUNDING_DECIMALS;
             let dec_i = d.to_i64().ok_or_else(|| {
                 Diagnostic::at_line(
@@ -5034,7 +5425,7 @@ fn eval_builtin(name: &str, args: Vec<Value>, line: usize) -> DecResult<Value> {
             "aod::qext::qext_format_fixed"
             | "aod::qext::qext_format_bytes_fixed"
             | "aod::qext::qext_format_fixed_bytes",
-            [Value::QExtRatio(q), Value::Int(d)],
+            [Value::QExtRatio(q), Value::Trit(d) | Value::Int(d)],
         ) => {
             let max_d = aod_core::s2_kernel::MAX_ROUNDING_DECIMALS;
             let dec_i = d.to_i64().ok_or_else(|| {

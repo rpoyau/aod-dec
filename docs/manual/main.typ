@@ -7,8 +7,8 @@
 #show: aod-document.with(
   title: "AOD-DEC v2: Native Reference Engine, Standard Library, and Verification Manual",
   author: AODDocumentAuthor,
-  subject: "Exact Dec v2 compiler, std-only Rust core, LLVM 18 AOT/ORC LLJIT backend, native AOD standard library, and hardware-informed policy learner",
-  keywords: ("AOD", "Dec", "AFC", "exact arithmetic", "LLVM 18", "ORC LLJIT", "Typst"),
+  subject: "Exact pure balanced-ternary Dec compiler, std-only Rust core, LLVM 18 AOT/ORC LLJIT backend, native AOD standard library, and hardware-informed policy learner",
+  keywords: ("AOD", "Dec", "AFC", "exact arithmetic", "balanced ternary", "LLVM 18", "ORC LLJIT", "Typst"),
   bib-path: "/docs/manual/refs.bib",
   is-manual: true,
   main-registry-path: "/bindings/aod/main_registry.json",
@@ -18,7 +18,7 @@
 #align(center)[
   #text(size: 17pt, weight: "bold")[AOD-DEC v2 Reference Engine and Verification Manual] \
   #v(0.35em)
-  #text(size: 11.5pt)[Exact Dec v2 Language, Compile-Time Firewalls, Native Standard Library, LLVM 18 Backend, and Hardware Policy Learner] \
+  #text(size: 11.5pt)[Pure Balanced-Ternary Dec Language, Compile-Time Firewalls, Native Standard Library, LLVM 18 Backend, and Hardware Policy Learner] \
   #v(0.4em)
   #text(size: 10.5pt)[#AODDocumentAuthor --- Release Line `v2/native-reference-engine` (Bound to AOD `v41.02`)]
 ]
@@ -28,11 +28,15 @@
 #aod-noteblock("Scope")[
   This manual documents the downstream executable reference compiler `rpoyau/aod-dec` v2
   (#aod-cite("aod-main-v41, aod-manual-v41, afc-foundation, general-mechanics-style")).
-  Every mathematical construct is exact (`BigInt`, canonical `Ratio`, checked balanced ternary `t1`/`t32`,
-  finite `Q_4`, leading-zero-preserving `addr8`, and exact cyclotomic arithmetic), with zero IEEE-754
-  floating-point types across all four `std`-only Rust crates. All chamber apparatus models remain explicitly
-  tagged `DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED`, and all JIT hardware-learning policies remain
-  explicitly tagged `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`.
+  The Dec language proper exposes *zero* binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed-width
+  integers, or IEEE-754 floats): its sole numeric primitives are exact balanced-ternary `t1`, `trit`, and
+  `trit_ratio` (backed by arbitrary-precision `BigTrit` and division-free balanced-ternary Stein GCD),
+  alongside finite `Q_4`, leading-zero-preserving `addr8`, immutable `bytes`, and exact cyclotomic arithmetic.
+  All target machine lowering (2-bit SWAR fast paths, multi-bit `trit_ssa_promotion` in hot loops, 6 live ORC
+  LLJIT hardware probes, and rollback-safe JIT policy learning) remains strictly compiler-internal, while
+  ELF64 bootstrap byte serializers reside solely behind `aod::sys` (`Effect::SysIo`). All chamber apparatus
+  models remain explicitly tagged `DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED`, and all JIT
+  hardware-learning policies remain explicitly tagged `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`.
 ]
 
 #aod-provenance[
@@ -53,6 +57,7 @@
 #include "chapters/04_unbiased_apparatus.typ"
 #include "chapters/05_llvm_and_hw_learner.typ"
 #include "chapters/06_validation_and_limits.typ"
+#include "chapters/07_api_reference.typ"
 
 #pagebreak()
 #aod-render-bibliography(title: "References")

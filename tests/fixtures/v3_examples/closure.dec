@@ -5,7 +5,7 @@ dec recur(t: trace) -> trace:
     let t3 = step(t2, q4(0), -1t)
     close(t3)
 
-dec main() -> int:
+dec main() -> trit:
     let a0 = trace(b"B", b"a", q4(0))
     let a1 = recur(a0)
     assert phases(a1) == 1

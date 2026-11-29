@@ -216,9 +216,9 @@ fn ac02_zero_transitional_v2_and_45_file_6hook_audit_dec_sweep() {
         }
     }
 
-    // 3. Sweep all 45 positive clean-break `.dec` files:
-    //    7 `examples/first_principles/*.dec` + 7 `stdlib/aod/*.dec` + 11 `manual_examples/*.dec`
-    //    + 5 `tests/fixtures/v2_smoke/*.dec` + 4 `tests/fixtures/v2_bench/*.dec`
+    // 3. Sweep all 47 positive clean-break `.dec` files:
+    //    7 `examples/first_principles/*.dec` + 8 `stdlib/aod/*.dec` + 11 `manual_examples/*.dec`
+    //    + 6 `tests/fixtures/v2_smoke/*.dec` + 4 `tests/fixtures/v2_bench/*.dec`
     //    + 10 `tests/fixtures/v3_examples/*.dec` + 1 `self_host/aodc_self.dec`!
     let read_dec_dir = |rel: &str| -> Vec<PathBuf> {
         let mut v: Vec<PathBuf> = fs::read_dir(root.join(rel))
@@ -237,13 +237,13 @@ fn ac02_zero_transitional_v2_and_45_file_6hook_audit_dec_sweep() {
     let v3_files = read_dec_dir("tests/fixtures/v3_examples");
     let self_host_file = vec![root.join("self_host/aodc_self.dec")];
     assert_eq!(fp_files.len(), 7);
-    assert_eq!(stdlib_files.len(), 7);
+    assert_eq!(stdlib_files.len(), 8);
     assert_eq!(manual_files.len(), 11);
-    assert_eq!(smoke_files.len(), 5);
+    assert_eq!(smoke_files.len(), 6);
     assert_eq!(bench_files.len(), 4);
     assert_eq!(v3_files.len(), 10);
 
-    let all_45: Vec<&PathBuf> = fp_files
+    let all_47: Vec<&PathBuf> = fp_files
         .iter()
         .chain(&stdlib_files)
         .chain(&manual_files)
@@ -252,9 +252,9 @@ fn ac02_zero_transitional_v2_and_45_file_6hook_audit_dec_sweep() {
         .chain(&v3_files)
         .chain(&self_host_file)
         .collect();
-    assert_eq!(all_45.len(), 45);
+    assert_eq!(all_47.len(), 47);
 
-    for p in all_45 {
+    for p in all_47 {
         let raw = fs::read_to_string(p).unwrap();
         if stdlib_files.contains(p) {
             let loaded = aodc::modules::load_from_source_with_options(
@@ -331,13 +331,13 @@ prepare OneCarrier in EnumBox:
     inject 3:3:6 at (4, 8, 8) dir +X orient 1t shells 1
 
 dec match_model_status:
-    (aod::sim::ModelStatus::DeclaredSandboxNotS3Authenticated) -> int:
+    (aod::sim::ModelStatus::DeclaredSandboxNotS3Authenticated) -> trit:
         return 11
 
 dec match_stage:
-    (RecipientStage::Reclosed) -> int:
+    (RecipientStage::Reclosed) -> trit:
         return 22
-    (_: aod::wavelet::RecipientStage) -> int:
+    (_: aod::wavelet::RecipientStage) -> trit:
         return -1
 
 observe CheckRoStatus:
@@ -350,7 +350,7 @@ observe CheckRoStatus:
             return null
 
 dec main:
-    () -> int:
+    () -> trit:
         let b = box([0..16, 0..16, 0..16])
         let r = simulate OneCarrier for 3 ticks with CheckRoStatus
 
@@ -405,7 +405,7 @@ prepare P in C:
     inject 3:3:6 at (2, 4, 4) dir +X orient 1t shells 1
 
 dec main:
-    () -> int:
+    () -> trit:
         let loc: ModelStatus = ModelStatus::LocalCustom
         let r = simulate P for 1 ticks
         assert r.model_status == aod::sim::ModelStatus::DeclaredSandboxNotS3Authenticated
@@ -422,11 +422,11 @@ dec main:
 
     // Wrong builtin namespace (`aod::wavelet::ModelStatus` / `aod::sim::RecipientStage`) rejected!
     assert!(check_source(
-        "dec main:\n    () -> int:\n        let _bad = aod::wavelet::ModelStatus::DeclaredSandboxNotS3Authenticated\n        return 0\n"
+        "dec main:\n    () -> trit:\n        let _bad = aod::wavelet::ModelStatus::DeclaredSandboxNotS3Authenticated\n        return 0\n"
     )
     .is_err());
     assert!(check_source(
-        "dec main:\n    () -> int:\n        let _bad = aod::sim::RecipientStage::Reclosed\n        return 0\n"
+        "dec main:\n    () -> trit:\n        let _bad = aod::sim::RecipientStage::Reclosed\n        return 0\n"
     )
     .is_err());
 
@@ -438,39 +438,42 @@ fn ac04_ac05_ac06_banned_constructs_v1_rejection_and_decir_v3_discipline() {
     let root = repo_root();
     let tmp = temp_dir("ac04_cutoff");
 
-    // 1. All banned legacy constructs rejected unconditionally by both `check_source` and plain `aodc check`!
+    // 1. All banned legacy & hardware constructs rejected unconditionally by both `check_source` and plain `aodc check`!
     let legacy_cases: &[(&str, &str)] = &[
-        ("01_brace_struct_decl", "struct S { x: int }\ndec main:\n    () -> int:\n        return 0\n"),
-        ("02_brace_enum_decl", "enum E { A, B }\ndec main:\n    () -> int:\n        return 0\n"),
-        ("03_brace_struct_lit", "struct S:\n    x: int\ndec main:\n    () -> int:\n        let s = S { x: 1 }\n        return s.x\n"),
-        ("04_brace_map_lit", "dec main:\n    () -> int:\n        let m = {1: 2}\n        return 0\n"),
-        ("05_brace_use", "use aod::core::{t1}\ndec main:\n    () -> int:\n        return 0\n"),
-        ("06_uppercase_dec", "Dec main:\n    () -> int:\n        return 0\n"),
-        ("07_prefix_arm_param", "dec f:\n    (int x) -> int:\n        return x\ndec main:\n    () -> int:\n        return f(1)\n"),
-        ("08_legacy_if_guard", "dec f:\n    (x: int) if x > 0 -> int:\n        return x\n    (x: int) -> int:\n        return 0\ndec main:\n    () -> int:\n        return f(1)\n"),
-        ("09_legacy_arm_out_binding", "dec main:\n    () -> int out:\n        return 0\n"),
-        ("10_if_stmt", "dec main:\n    () -> int:\n        if true:\n            return 1\n        return 0\n"),
-        ("11_ternary_expr", "dec main:\n    () -> int:\n        return 1 if true else 0\n"),
-        ("12_for_loop", "dec main:\n    () -> int:\n        for i in 0..3:\n            emit i\n        return 0\n"),
-        ("13_while_loop", "dec main:\n    () -> int:\n        while false:\n            emit 1\n        return 0\n"),
-        ("14_break_stmt", "dec main:\n    () -> int:\n        break\n        return 0\n"),
-        ("15_continue_stmt", "dec main:\n    () -> int:\n        continue\n        return 0\n"),
-        ("16_mut_local", "dec main:\n    () -> int:\n        mut x = 1\n        return x\n"),
-        ("17_local_rebinding", "dec main:\n    () -> int:\n        let x = 1\n        x = 2\n        return x\n"),
-        ("18_implicit_assign", "dec main:\n    () -> int:\n        x = 1\n        return x\n"),
-        ("19_field_mutation", "struct S:\n    x: int\ndec main:\n    () -> int:\n        let s = S(1)\n        s.x = 2\n        return s.x\n"),
-        ("20_index_mutation", "dec main:\n    () -> int:\n        let xs = [1, 2]\n        xs[0] = 9\n        return xs[0]\n"),
-        ("21_typed_local_v1", "dec main:\n    () -> int:\n        int x = 1\n        return x\n"),
-        ("22_match_colon_stmt", "enum E:\n    A\ndec main:\n    () -> int:\n        match E::A:\n            E::A:\n                return 1\n"),
-        ("23_named_call_arg", "struct S:\n    x: int\ndec main:\n    () -> int:\n        let s = S(x: 1)\n        return s.x\n"),
-        ("24_double_quote_str", "dec main:\n    () -> int:\n        let s = \"hello\"\n        return 0\n"),
-        ("25_single_quote_str", "dec main:\n    () -> int:\n        let s = 'hello'\n        return 0\n"),
-        ("26_str_type_annot", "dec main:\n    () -> int:\n        let xs: [str] = []\n        return 0\n"),
-        ("27_str_witness_call", "use aod::core::q4\nuse aod::witness::trace\ndec main:\n    () -> int:\n        let _t = trace(\"a\", \"b\", q4(0))\n        return 0\n"),
-        ("28_u8_type_annot", "dec main:\n    () -> int:\n        let _x: u8 = 0\n        return 0\n"),
-        ("29_t9_type_annot", "dec main:\n    () -> int:\n        let _x: t9 = 0\n        return 0\n"),
-        ("30_t32_type_annot", "dec main:\n    () -> int:\n        let _x: t32 = 0\n        return 0\n"),
-        ("31_int64_type_annot", "dec main:\n    () -> int:\n        let _x: int64 = 0\n        return 0\n"),
+        ("01_brace_struct_decl", "struct S { x: trit }\ndec main:\n    () -> trit:\n        return 0\n"),
+        ("02_brace_enum_decl", "enum E { A, B }\ndec main:\n    () -> trit:\n        return 0\n"),
+        ("03_brace_struct_lit", "struct S:\n    x: trit\ndec main:\n    () -> trit:\n        let s = S { x: 1 }\n        return s.x\n"),
+        ("04_brace_map_lit", "dec main:\n    () -> trit:\n        let m = {1: 2}\n        return 0\n"),
+        ("05_brace_use", "use aod::core::{t1}\ndec main:\n    () -> trit:\n        return 0\n"),
+        ("06_uppercase_dec", "Dec main:\n    () -> trit:\n        return 0\n"),
+        ("07_prefix_arm_param", "dec f:\n    (trit x) -> trit:\n        return x\ndec main:\n    () -> trit:\n        return f(1)\n"),
+        ("08_legacy_if_guard", "dec f:\n    (x: trit) if x > 0 -> trit:\n        return x\n    (x: trit) -> trit:\n        return 0\ndec main:\n    () -> trit:\n        return f(1)\n"),
+        ("09_legacy_arm_out_binding", "dec main:\n    () -> trit out:\n        return 0\n"),
+        ("10_if_stmt", "dec main:\n    () -> trit:\n        if true:\n            return 1\n        return 0\n"),
+        ("11_ternary_expr", "dec main:\n    () -> trit:\n        return 1 if true else 0\n"),
+        ("12_for_loop", "dec main:\n    () -> trit:\n        for i in 0..3:\n            emit i\n        return 0\n"),
+        ("13_while_loop", "dec main:\n    () -> trit:\n        while false:\n            emit 1\n        return 0\n"),
+        ("14_break_stmt", "dec main:\n    () -> trit:\n        break\n        return 0\n"),
+        ("15_continue_stmt", "dec main:\n    () -> trit:\n        continue\n        return 0\n"),
+        ("16_mut_local", "dec main:\n    () -> trit:\n        mut x = 1\n        return x\n"),
+        ("17_local_rebinding", "dec main:\n    () -> trit:\n        let x = 1\n        x = 2\n        return x\n"),
+        ("18_implicit_assign", "dec main:\n    () -> trit:\n        x = 1\n        return x\n"),
+        ("19_field_mutation", "struct S:\n    x: trit\ndec main:\n    () -> trit:\n        let s = S(1)\n        s.x = 2\n        return s.x\n"),
+        ("20_index_mutation", "dec main:\n    () -> trit:\n        let xs = [1, 2]\n        xs[0] = 9\n        return xs[0]\n"),
+        ("21_typed_local_v1", "dec main:\n    () -> trit:\n        trit x = 1\n        return x\n"),
+        ("22_match_colon_stmt", "enum E:\n    A\ndec main:\n    () -> trit:\n        match E::A:\n            E::A:\n                return 1\n"),
+        ("23_named_call_arg", "struct S:\n    x: trit\ndec main:\n    () -> trit:\n        let s = S(x: 1)\n        return s.x\n"),
+        ("24_double_quote_str", "dec main:\n    () -> trit:\n        let s = \"hello\"\n        return 0\n"),
+        ("25_single_quote_str", "dec main:\n    () -> trit:\n        let s = 'hello'\n        return 0\n"),
+        ("26_str_type_annot", "dec main:\n    () -> trit:\n        let xs: [str] = []\n        return 0\n"),
+        ("27_str_witness_call", "use aod::core::q4\nuse aod::witness::trace\ndec main:\n    () -> trit:\n        let _t = trace(\"a\", \"b\", q4(0))\n        return 0\n"),
+        ("28_u8_type_annot", "dec main:\n    () -> trit:\n        let _x: u8 = 0\n        return 0\n"),
+        ("29_t9_type_annot", "dec main:\n    () -> trit:\n        let _x: t9 = 0\n        return 0\n"),
+        ("30_t32_type_annot", "dec main:\n    () -> trit:\n        let _x: t32 = 0\n        return 0\n"),
+        ("31_int64_type_annot", "dec main:\n    () -> trit:\n        let _x: int64 = 0\n        return 0\n"),
+        ("32_int_hw_type_annot", "dec main:\n    () -> trit:\n        let _x: int = 0\n        return 0\n"),
+        ("33_b8_hw_type_annot", "dec main:\n    () -> trit:\n        let _x: b8 = 0\n        return 0\n"),
+        ("34_b64_hw_type_annot", "dec main:\n    () -> trit:\n        let _x: b64 = 0\n        return 0\n"),
     ];
     assert!(legacy_cases.len() >= 27);
     for (tag, code) in legacy_cases {
@@ -500,7 +503,7 @@ fn ac04_ac05_ac06_banned_constructs_v1_rejection_and_decir_v3_discipline() {
     }
 
     // 3. DecIR v3 requires `"schema": "aod.dec.ir.v3"` and `"syntax_discipline": "pure_wave_v2"`
-    let pure_prog = "dec main:\n    () -> int:\n        return 0\n";
+    let pure_prog = "dec main:\n    () -> trit:\n        return 0\n";
     let p = tmp.join("ok.dec");
     fs::write(&p, pure_prog).unwrap();
     let ir_str = compile_file_to_ir(&p).unwrap();
@@ -539,44 +542,44 @@ fn ac07_unboxed_tuple_evolve_aliasing_wildcards_depth_safe_select_and_lazy_traps
 
     let sound_src = r#"
 use aod::core:
-    b8, evolve
+    q4, evolve
 
 dec alias_fib_step:
-    ((a, b): (int, int), _: int) -> (int, int):
+    ((a, b): (trit, trit), _: trit) -> (trit, trit):
         return (b, a + b)
 
 dec multi_wild_step:
-    ((acc, _, _): (int, int, b8), i: int) -> (int, int, b8):
-        return (acc + i + 1, 0, b8(7))
+    ((acc, _, _): (trit, trit, q4), i: trit) -> (trit, trit, q4):
+        return (acc + i + 1, 0, q4(7))
 
 dec swapped_names_pick:
-    (a: int, b: int) where a > b -> int:
+    (a: trit, b: trit) where a > b -> trit:
         return a
-    (b: int, a: int) -> int:
+    (b: trit, a: trit) -> trit:
         return a
 
 dec pat_plus_trap_guard:
-    (b8(1), x: int) where (10 // x) > 0 -> int:
+    (q4(1), x: trit) where (10 // x) > 0 -> trit:
         return 99
-    (_: b8, _: int) -> int:
+    (_: q4, _: trit) -> trit:
         return 42
 
 dec stress_step:
-    (acc: int, i: int) -> int:
+    (acc: trit, i: trit) -> trit:
         return acc + swapped_names_pick(i % 5, 2)
 
 dec main:
-    () -> int:
+    () -> trit:
         let (f10, f11) = evolve((0, 1), 0..10, alias_fib_step)
         assert f10 == 55 and f11 == 89
 
-        let (w_acc, w_t, w_u) = evolve((0, 9, b8(1)), 0..5, multi_wild_step)
-        assert w_acc == 15 and w_t == 0 and w_u == b8(7)
+        let (w_acc, w_t, w_u) = evolve((0, 9, q4(1)), 0..5, multi_wild_step)
+        assert w_acc == 15 and w_t == 0 and w_u == q4(7)
 
         assert swapped_names_pick(9, 2) == 9
         assert swapped_names_pick(2, 9) == 9
-        assert pat_plus_trap_guard(b8(0), 0) == 42
-        assert pat_plus_trap_guard(b8(1), 2) == 99
+        assert pat_plus_trap_guard(q4(0), 0) == 42
+        assert pat_plus_trap_guard(q4(1), 2) == 99
 
         # 500 calls (> 200) under tight max_depth = 6 proves emit_depth_dec() runs on EVERY 2-arm select return!
         let total = evolve(0, 0..500, stress_step)
@@ -668,27 +671,31 @@ fn ac09_ac10_ac11_manual_data_manual_verify_and_precodegen_firewalls() {
     // 3. Pre-codegen compile-time firewall `DiagnosticCode`s (`AC-11`)
     let firewall_cases = [
         (
-            "use aod::core::list_push\nobserve Bad:\n    tracer t:\n        (view: ReadOnly<ChamberView>) -> null:\n            let _b = list_push(view.carriers, 1)\n            return null\ndec main:\n    () -> int:\n        return 0\n",
+            "use aod::core::list_push\nobserve Bad:\n    tracer t:\n        (view: ReadOnly<ChamberView>) -> null:\n            let _b = list_push(view.carriers, 1)\n            return null\ndec main:\n    () -> trit:\n        return 0\n",
             DiagnosticCode::ObserverMutationForbidden,
         ),
         (
-            "use aod::qext::ext_decimal\ndec main:\n    () -> int:\n        let _q = ext_decimal(b\"1.25\")\n        return 0\n",
+            "use aod::qext::ext_decimal\ndec main:\n    () -> trit:\n        let _q = ext_decimal(b\"1.25\")\n        return 0\n",
             DiagnosticCode::QExtLeakageForbidden,
         ),
         (
-            "dec main:\n    () -> int:\n        let _bad = 1:2:9\n        return 0\n",
+            "dec main:\n    () -> trit:\n        let _bad = 1:2:9\n        return 0\n",
             DiagnosticCode::OddSupportRequiresYro,
         ),
         (
-            "dec main:\n    () -> int:\n        let _bad = 3:3:6_yro\n        return 0\n",
+            "dec main:\n    () -> trit:\n        let _bad = 3:3:6_yro\n        return 0\n",
             DiagnosticCode::EvenSupportForbidsYro,
         ),
         (
-            "use aod::core::b8\ndec main:\n    () -> int:\n        let _bad = 1 + b8(1)\n        return 0\n",
+            "dec main:\n    () -> trit:\n        let _bad = 1 + 1/2tr\n        return 0\n",
             DiagnosticCode::ImplicitCoercionForbidden,
         ),
         (
-            "dec main:\n    () -> int:\n        let _bad = 2.5\n        return 0\n",
+            "dec main:\n    () -> trit:\n        let _bad: int = 1\n        return 0\n",
+            DiagnosticCode::HardwarePrimitiveForbidden,
+        ),
+        (
+            "dec main:\n    () -> trit:\n        let _bad = 2.5\n        return 0\n",
             DiagnosticCode::FloatLiteralForbidden,
         ),
     ];

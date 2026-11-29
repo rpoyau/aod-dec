@@ -568,10 +568,15 @@ fn collect_typ_files_no_symlinks(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 fn assert_pure_wave_dec_text(label: &str, text: &str) {
-    let banned_tokens = [
+    assert_pure_wave_dec_text_with_hw_guard(label, text, true);
+}
+
+fn assert_pure_wave_dec_text_with_hw_guard(label: &str, text: &str, ban_hw_types: bool) {
+    let base_banned_tokens = [
         "Dec", "if", "elif", "else", "while", "break", "continue", "mut", "match", "str", "u8",
         "int8", "int16", "int32", "int64", "t9", "t32", "float",
     ];
+    let hw_banned_tokens = ["int", "ratio", "b8", "b64"];
     for (idx, line) in text.lines().enumerate() {
         let line_no = idx + 1;
         let bytes = line.as_bytes();
@@ -629,9 +634,15 @@ fn assert_pure_wave_dec_text(label: &str, text: &str) {
             .collect();
         for (ti, tok) in toks.iter().enumerate() {
             assert!(
-                !banned_tokens.contains(tok),
+                !base_banned_tokens.contains(tok),
                 "forbidden legacy token `{tok}` in {label}:{line_no}: {line}"
             );
+            if ban_hw_types {
+                assert!(
+                    !hw_banned_tokens.contains(tok),
+                    "forbidden hardware primitive token `{tok}` in pure balanced-ternary {label}:{line_no}: {line}"
+                );
+            }
             if *tok == "for" {
                 let is_sim_for_ticks =
                     ti >= 2 && toks[ti - 2] == "simulate" && toks.contains(&"ticks");
@@ -658,8 +669,8 @@ fn pure_wave_dec_v2_repository_guard() {
     dec_files.sort();
     assert_eq!(
         dec_files.len(),
-        52,
-        "expected exactly 52 clean-break .dec files in repository, found {}",
+        54,
+        "expected exactly 54 clean-break .dec files in repository, found {}",
         dec_files.len()
     );
 
@@ -711,7 +722,7 @@ fn pure_wave_dec_v2_repository_guard() {
             );
         }
     }
-    assert_eq!(positive_count, 45, "expected 45 positive clean-break .dec files");
+    assert_eq!(positive_count, 47, "expected 47 positive clean-break .dec files");
     assert_eq!(negative_count, 7, "expected 7 negative-control clean-break .dec files");
 
     // 2. Scan all inline ```dec and ```dec-fail blocks in docs/manual/**/*.typ
@@ -727,6 +738,7 @@ fn pure_wave_dec_v2_repository_guard() {
             .replace('\\', "/");
         let content = std::fs::read_to_string(tp).unwrap();
         let mut in_dec_block = false;
+        let mut is_hw_fail_block = false;
         let mut block_start_line = 0usize;
         let mut buf = String::new();
         for (lidx, line) in content.lines().enumerate() {
@@ -734,6 +746,7 @@ fn pure_wave_dec_v2_repository_guard() {
             if !in_dec_block {
                 if trimmed == "```dec" || trimmed.starts_with("```dec-fail ") {
                     in_dec_block = true;
+                    is_hw_fail_block = trimmed == "```dec-fail HardwarePrimitiveForbidden";
                     block_start_line = lidx + 1;
                     buf.clear();
                 }
@@ -741,7 +754,7 @@ fn pure_wave_dec_v2_repository_guard() {
                 in_dec_block = false;
                 inline_blocks_scanned += 1;
                 let block_label = format!("{rel}@{block_start_line}");
-                assert_pure_wave_dec_text(&block_label, &buf);
+                assert_pure_wave_dec_text_with_hw_guard(&block_label, &buf, !is_hw_fail_block);
             } else {
                 buf.push_str(line);
                 buf.push('\n');
@@ -750,8 +763,8 @@ fn pure_wave_dec_v2_repository_guard() {
         assert!(!in_dec_block, "unclosed ```dec block in {rel}");
     }
     assert_eq!(
-        inline_blocks_scanned, 11,
-        "expected 11 inline dec/dec-fail blocks across docs/manual"
+        inline_blocks_scanned, 14,
+        "expected 14 inline dec/dec-fail blocks across docs/manual"
     );
 }
 

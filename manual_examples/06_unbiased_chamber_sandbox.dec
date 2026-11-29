@@ -27,7 +27,7 @@ observe ProcProbe:
     tracer tick_watcher(view):
         let _c = view.carrier_count
 
-dec main() -> int:
+dec main() -> trit:
     let p = proton_support()
     assert support_pi(p) == 30 and support_rd(p, 1) == 61
     let pre_aud = boundary_audit(27, 24)

@@ -7,10 +7,10 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use aod_core::bigint::BigInt;
 use aod_core::qext::QExtRatio;
-use aod_core::ratio::Ratio;
+use aod_core::ratio::{Ratio, TritRatio};
 use aod_core::support::SupportForm;
 use aod_core::ternary::{B64, B8, Q4, T1};
-use aod_core::trit_int::{swar_superpose_complete, TAG_NULL_SENTINEL};
+use aod_core::trit_int::{swar_superpose_complete, TritInt, TAG_NULL_SENTINEL};
 use aod_core::witness::{Coupling, Fusion};
 
 use crate::arena::DEFAULT_MAX_ARENA_ENTRIES;
@@ -1123,6 +1123,34 @@ pub unsafe extern "C" fn aod_rt_emit_ratio(ctx: *mut AodRtContext, na: u64, da: 
     }
 }
 
+/// Emit a balanced-ternary `trit` value in canonical exact decimal form.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aod_rt_emit_trit(ctx: *mut AodRtContext, a: u64) {
+    unsafe {
+        guard_ret(ctx, (), |_, s| {
+            let av = s.unpack_dec_int(a)?;
+            s.emit_line(av.to_decimal_string());
+            Ok(())
+        });
+    }
+}
+
+/// Emit a balanced-ternary `trit_ratio` value in canonical exact `"{num}/{den}"` form.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aod_rt_emit_trit_ratio(ctx: *mut AodRtContext, na: u64, da: u64) {
+    unsafe {
+        guard_ret(ctx, (), |_, s| {
+            let rv = s.unpack_dec_trit_ratio(na, da)?;
+            s.emit_line(format!(
+                "{}/{}",
+                rv.num().to_decimal_string(),
+                rv.den().to_decimal_string()
+            ));
+            Ok(())
+        });
+    }
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn aod_rt_emit_handle(ctx: *mut AodRtContext, h: u64) {
     unsafe {
@@ -1175,9 +1203,18 @@ pub unsafe extern "C" fn aod_rt_bytes_from_seq(ctx: *mut AodRtContext, seq_h: u6
                     for it in items.iter() {
                         match it {
                             RtValue::B8(b) => out.push(b.0),
+                            RtValue::Trit(n) | RtValue::Int(n) => {
+                                let v = n
+                                    .to_i64()
+                                    .ok_or_else(|| format!("octet {n} out of range 0..=255"))?;
+                                if !(0..=255).contains(&v) {
+                                    return Err(format!("octet {v} out of range 0..=255"));
+                                }
+                                out.push(v as u8);
+                            }
                             other => {
                                 return Err(format!(
-                                    "bytes(...) sequence expects b8 elements, got {}",
+                                    "octets/bytes sequence expects trit (0..=255) elements, got {}",
                                     other.render()
                                 ));
                             }
@@ -1215,6 +1252,25 @@ pub unsafe extern "C" fn aod_rt_bytes_get(ctx: *mut AodRtContext, b_h: u64, idx:
                 return Err(format!("bytes index {i} out of bounds"));
             }
             Ok(bs[i as usize])
+        })
+    }
+}
+
+/// Read an octet at `idx` from a `bytes` handle and pack it as a Trit-Boxed `trit` word (`0..=255`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aod_rt_bytes_get_trit(ctx: *mut AodRtContext, b_h: u64, idx: u64) -> u64 {
+    unsafe {
+        guard_ret(ctx, 0, |_, s| {
+            let iv = s.unpack_dec_int(idx)?;
+            let i = iv
+                .to_i64()
+                .ok_or_else(|| format!("bytes index {iv} out of range"))?;
+            let bs = s.get_bytes(b_h)?;
+            if i < 0 || (i as usize) >= bs.len() {
+                return Err(format!("bytes index {i} out of bounds"));
+            }
+            let b = bs[i as usize];
+            s.pack_dec_trit(BigInt::from_u64(b as u64))
         })
     }
 }
@@ -1315,6 +1371,29 @@ pub unsafe extern "C" fn aod_rt_bytes_push(ctx: *mut AodRtContext, b_h: u64, byt
         guard_ret(ctx, 0, |_, s| {
             let mut out = s.get_bytes(b_h)?.to_vec();
             out.push(byte);
+            s.arena.insert(RtValue::Bytes(std::sync::Arc::new(out)))
+        })
+    }
+}
+
+/// Append a checked `0..=255` `trit` octet to a `bytes` handle (`aod::sys::push_octet`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aod_rt_bytes_push_octet(
+    ctx: *mut AodRtContext,
+    b_h: u64,
+    val_word: u64,
+) -> u64 {
+    unsafe {
+        guard_ret(ctx, 0, |_, s| {
+            let n = s.unpack_dec_int(val_word)?;
+            let v = n
+                .to_i64()
+                .ok_or_else(|| format!("push_octet value {n} out of range 0..=255"))?;
+            if !(0..=255).contains(&v) {
+                return Err(format!("push_octet value {v} out of range 0..=255"));
+            }
+            let mut out = s.get_bytes(b_h)?.to_vec();
+            out.push(v as u8);
             s.arena.insert(RtValue::Bytes(std::sync::Arc::new(out)))
         })
     }
@@ -1544,6 +1623,66 @@ pub unsafe extern "C" fn aod_rt_val_to_ratio(
                 other => return Err(format!("expected ratio value, got {}", other.render())),
             };
             let (rn, rd) = s.pack_dec_ratio(rv)?;
+            write_ratio_out(out, rn, rd)
+        });
+    }
+}
+
+/// Box a Trit-Boxed 1-GPR `trit` word into a distinct `RtValue::Trit` arena handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aod_rt_val_from_trit(ctx: *mut AodRtContext, a: u64) -> u64 {
+    unsafe {
+        guard_ret(ctx, 0, |_, s| {
+            let av = s.unpack_dec_int(a)?;
+            s.arena.insert(RtValue::Trit(av))
+        })
+    }
+}
+
+/// Unbox an `RtValue::Trit` arena handle into a 1-GPR Trit-Boxed `trit` word.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aod_rt_val_to_trit(ctx: *mut AodRtContext, h: u64) -> u64 {
+    unsafe {
+        guard_ret(ctx, 0, |_, s| {
+            let n = match s.arena.get(h)? {
+                RtValue::Trit(n) | RtValue::Int(n) => n.clone(),
+                other => return Err(format!("expected trit value, got {}", other.render())),
+            };
+            s.pack_dec_trit(n)
+        })
+    }
+}
+
+/// Box a 2-GPR `DecRatio` pair into a distinct `RtValue::TritRatio` arena handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aod_rt_val_from_trit_ratio(
+    ctx: *mut AodRtContext,
+    na: u64,
+    da: u64,
+) -> u64 {
+    unsafe {
+        guard_ret(ctx, 0, |_, s| {
+            let rv = s.unpack_dec_trit_ratio(na, da)?;
+            s.arena.insert(RtValue::TritRatio(rv))
+        })
+    }
+}
+
+/// Unbox an `RtValue::TritRatio` arena handle into 2-GPR `DecRatio` words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aod_rt_val_to_trit_ratio(
+    ctx: *mut AodRtContext,
+    h: u64,
+    out: *mut DecRatio,
+) {
+    unsafe {
+        guard_ret(ctx, (), |_, s| {
+            let rv = match s.arena.get(h)? {
+                RtValue::TritRatio(r) => r.clone(),
+                RtValue::Ratio(r) => TritRatio::from_ratio(r.clone()),
+                other => return Err(format!("expected trit_ratio value, got {}", other.render())),
+            };
+            let (rn, rd) = s.pack_dec_trit_ratio(rv)?;
             write_ratio_out(out, rn, rd)
         });
     }
@@ -1827,7 +1966,7 @@ pub unsafe extern "C" fn aod_rt_range_to_list(ctx: *mut AodRtContext, r_h: u64) 
             c.fuel -= len as i64;
             let mut items = Vec::with_capacity(len as usize);
             for cur in a..b {
-                items.push(RtValue::Int(BigInt::from_i64(cur)));
+                items.push(RtValue::Trit(BigInt::from_i64(cur)));
             }
             s.arena.insert(RtValue::List(std::sync::Arc::new(items)))
         })
@@ -2576,7 +2715,7 @@ pub unsafe extern "C" fn aod_rt_range_seq(ctx: *mut AodRtContext, a: u64, b: u64
             c.fuel -= len as i64;
             let mut items = Vec::with_capacity(len as usize);
             for cur in av..bv {
-                items.push(RtValue::Int(BigInt::from_i64(cur)));
+                items.push(RtValue::Trit(BigInt::from_i64(cur)));
             }
             s.arena.insert(RtValue::List(std::sync::Arc::new(items)))
         })
@@ -3636,6 +3775,103 @@ pub unsafe extern "C" fn aod_rt_dot_ratio(
     }
 }
 
+/// Exact sum contraction over a sequence of software-layer `trit` values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aod_rt_sum_trit(ctx: *mut AodRtContext, seq_h: u64) -> u64 {
+    unsafe {
+        guard_ret(ctx, 0, |_, s| {
+            let mut acc = TritInt::ZERO;
+            for item in s.get_any_seq_values(seq_h)? {
+                match item {
+                    RtValue::Trit(n) => acc = &acc + &n,
+                    _ => return Err("sum(trit): expected trit element".to_string()),
+                }
+            }
+            s.pack_dec_trit(acc)
+        })
+    }
+}
+
+/// Exact sum contraction over a sequence of software-layer `trit_ratio` values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aod_rt_sum_trit_ratio(
+    ctx: *mut AodRtContext,
+    seq_h: u64,
+    out: *mut DecRatio,
+) {
+    unsafe {
+        guard_ret(ctx, (), |_, s| {
+            let mut acc = TritRatio::zero();
+            for item in s.get_seq_slice(seq_h)? {
+                match item {
+                    RtValue::TritRatio(r) => acc = &acc + r,
+                    _ => return Err("sum(trit_ratio): expected trit_ratio element".to_string()),
+                }
+            }
+            let (rn, rd) = s.pack_dec_trit_ratio(acc)?;
+            write_ratio_out(out, rn, rd)
+        });
+    }
+}
+
+/// Exact inner product over two equal-length sequences of software-layer `trit` values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aod_rt_dot_trit(ctx: *mut AodRtContext, a_h: u64, b_h: u64) -> u64 {
+    unsafe {
+        guard_ret(ctx, 0, |_, s| {
+            let xs = s.get_any_seq_values(a_h)?;
+            let ys = s.get_any_seq_values(b_h)?;
+            if xs.len() != ys.len() {
+                return Err(format!(
+                    "dot(a, b) sequence length mismatch: {} != {}",
+                    xs.len(),
+                    ys.len()
+                ));
+            }
+            let mut acc = TritInt::ZERO;
+            for (x, y) in xs.iter().zip(ys.iter()) {
+                match (x, y) {
+                    (RtValue::Trit(a), RtValue::Trit(b)) => acc = &acc + &(a * b),
+                    _ => return Err("dot(trit): expected trit elements".to_string()),
+                }
+            }
+            s.pack_dec_trit(acc)
+        })
+    }
+}
+
+/// Exact inner product over two equal-length sequences of software-layer `trit_ratio` values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aod_rt_dot_trit_ratio(
+    ctx: *mut AodRtContext,
+    a_h: u64,
+    b_h: u64,
+    out: *mut DecRatio,
+) {
+    unsafe {
+        guard_ret(ctx, (), |_, s| {
+            let xs = s.get_seq_slice(a_h)?;
+            let ys = s.get_seq_slice(b_h)?;
+            if xs.len() != ys.len() {
+                return Err(format!(
+                    "dot(a, b) sequence length mismatch: {} != {}",
+                    xs.len(),
+                    ys.len()
+                ));
+            }
+            let mut acc = TritRatio::zero();
+            for (x, y) in xs.iter().zip(ys.iter()) {
+                match (x, y) {
+                    (RtValue::TritRatio(a), RtValue::TritRatio(b)) => acc = &acc + &(a * b),
+                    _ => return Err("dot(trit_ratio): expected trit_ratio elements".to_string()),
+                }
+            }
+            let (rn, rd) = s.pack_dec_trit_ratio(acc)?;
+            write_ratio_out(out, rn, rd)
+        });
+    }
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn aod_rt_dot_qext_ratio(
     ctx: *mut AodRtContext,
@@ -3969,5 +4205,17 @@ pub fn runtime_symbol_table() -> Vec<(&'static str, usize)> {
         ("aod_rt_dot_t1", aod_rt_dot_t1 as *const () as usize),
         ("aod_rt_dot_ratio", aod_rt_dot_ratio as *const () as usize),
         ("aod_rt_dot_qext_ratio", aod_rt_dot_qext_ratio as *const () as usize),
+        ("aod_rt_emit_trit", aod_rt_emit_trit as *const () as usize),
+        ("aod_rt_emit_trit_ratio", aod_rt_emit_trit_ratio as *const () as usize),
+        ("aod_rt_val_from_trit", aod_rt_val_from_trit as *const () as usize),
+        ("aod_rt_val_to_trit", aod_rt_val_to_trit as *const () as usize),
+        ("aod_rt_val_from_trit_ratio", aod_rt_val_from_trit_ratio as *const () as usize),
+        ("aod_rt_val_to_trit_ratio", aod_rt_val_to_trit_ratio as *const () as usize),
+        ("aod_rt_sum_trit", aod_rt_sum_trit as *const () as usize),
+        ("aod_rt_sum_trit_ratio", aod_rt_sum_trit_ratio as *const () as usize),
+        ("aod_rt_dot_trit", aod_rt_dot_trit as *const () as usize),
+        ("aod_rt_dot_trit_ratio", aod_rt_dot_trit_ratio as *const () as usize),
+        ("aod_rt_bytes_get_trit", aod_rt_bytes_get_trit as *const () as usize),
+        ("aod_rt_bytes_push_octet", aod_rt_bytes_push_octet as *const () as usize),
     ]
 }

@@ -1,9 +1,13 @@
+use std::collections::BTreeMap;
+
 use aod_core::bigint::BigInt;
-use aod_core::ratio::Ratio;
+use aod_core::ratio::{Ratio, TritRatio};
 use aod_core::support::SupportForm;
 use aod_core::ternary::{Addr8, B64, B8, Q4, T1};
+use aod_core::trit_int::TritInt;
 pub use aod_rt::sim::{AxisDir, ProbeKind, WallPolicy as WallPolicyAst};
 
+/// Single balanced-ternary fiber literal (`-1t`, `0t`, `+1t`, `0_H`, `0_D`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum TritLiteral {
     NegOne,
@@ -14,6 +18,7 @@ pub enum TritLiteral {
 }
 
 impl TritLiteral {
+    /// Convert a parsed single-trit literal token to its canonical `T1` value.
     pub const fn to_t1(self) -> T1 {
         match self {
             TritLiteral::NegOne => T1::NEG,
@@ -23,11 +28,14 @@ impl TritLiteral {
     }
 }
 
+/// Top-level parsed clean-break Dec module including preserved `##!` module documentation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Program {
+    pub doc: Vec<String>,
     pub items: Vec<Item>,
 }
 
+/// Top-level module item in clean-break Dec.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Item {
     Use(UseDecl),
@@ -41,6 +49,7 @@ pub enum Item {
     QuarantineMod(QuarantineModDecl),
 }
 
+/// Module or builtin namespace import declaration (`use path::sym` or indented `use path:`).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UseDecl {
     pub path: Vec<String>,
@@ -48,30 +57,39 @@ pub struct UseDecl {
     pub line: usize,
 }
 
+/// Immutable module-level constant declaration (`const NAME[: Type] = expr`).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ConstDecl {
+    pub doc: Vec<String>,
     pub name: String,
     pub ty: Option<TypeExpr>,
     pub value: Expr,
     pub line: usize,
 }
 
+/// Pure data-layout struct declaration (`struct Name:`) with item and per-field `##` docs.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StructDecl {
+    pub doc: Vec<String>,
     pub name: String,
     pub fields: Vec<(String, TypeExpr)>,
+    pub field_docs: BTreeMap<String, Vec<String>>,
     pub line: usize,
 }
 
+/// Algebraic enum variant declaration with optional payload types and `##` doc lines.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EnumVariantDecl {
+    pub doc: Vec<String>,
     pub name: String,
     pub payloads: Vec<TypeExpr>,
     pub line: usize,
 }
 
+/// Algebraic tagged-union declaration (`enum Name:`) with item `##` doc lines.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EnumDecl {
+    pub doc: Vec<String>,
     pub name: String,
     pub variants: Vec<EnumVariantDecl>,
     pub line: usize,
@@ -97,6 +115,7 @@ pub enum Pattern {
     Binding(String),
     NullLit,
     IntLit(BigInt),
+    TritScalarLit(TritInt),
     BoolLit(bool),
     BytesLit(Vec<u8>),
     B8Lit(B8),
@@ -104,6 +123,7 @@ pub enum Pattern {
     Q4Lit(Q4),
     TritLit(T1),
     RatioLit(Ratio),
+    TritRatioLit(TritRatio),
     Addr8Lit(Addr8),
     SupportLit(SupportForm),
     EnumVariant {
@@ -133,9 +153,10 @@ pub struct DecArm {
     pub line: usize,
 }
 
-/// Uniform clean-break `dec <name>:` signature-combinatorics block.
+/// Uniform clean-break `dec <name>:` signature-combinatorics block with `##` documentation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DecFnDecl {
+    pub doc: Vec<String>,
     pub name: String,
     pub arms: Vec<DecArm>,
     pub line: usize,
@@ -143,6 +164,7 @@ pub struct DecFnDecl {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ChamberDecl {
+    pub doc: Vec<String>,
     pub name: String,
     pub space: Expr,
     pub walls: WallPolicyAst,
@@ -172,6 +194,7 @@ pub struct InjectDecl {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PrepareDecl {
+    pub doc: Vec<String>,
     pub name: String,
     pub chamber: String,
     pub lets: Vec<Stmt>,
@@ -202,6 +225,7 @@ pub enum ProbeDecl {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ObserveDecl {
+    pub doc: Vec<String>,
     pub name: String,
     pub probes: Vec<ProbeDecl>,
     pub line: usize,
@@ -209,6 +233,7 @@ pub struct ObserveDecl {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct QuarantineModDecl {
+    pub doc: Vec<String>,
     pub name: String,
     pub items: Vec<Item>,
     pub line: usize,
@@ -315,9 +340,11 @@ pub struct Expr {
 pub enum ExprKind {
     NullLit,
     IntLit(BigInt),
+    TritScalarLit(TritInt),
     BoolLit(bool),
     BytesLit(Vec<u8>),
     RatioLit(Ratio),
+    TritRatioLit(TritRatio),
     Addr8Lit(Addr8),
     SupportLit(SupportForm),
     TritLit(TritLiteral),

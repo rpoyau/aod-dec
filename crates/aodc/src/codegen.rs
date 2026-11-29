@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use aod_core::bigint::BigInt;
-use aod_core::ratio::Ratio;
-use aod_core::trit_int::{PACK4_LUT, TAG_NULL_SENTINEL};
+use aod_core::ratio::{Ratio, TritRatio};
+use aod_core::trit_int::{TritInt, PACK4_LUT, TAG_NULL_SENTINEL};
 use aod_llvm::{CodegenPlan, UnrollHint};
 
 use crate::ast::{
@@ -27,9 +27,12 @@ pub fn lower_to_llvm_ir(checked: &CheckedUnit) -> DecResult<String> {
 /// Lower a verified `CheckedUnit` into safe textual LLVM 18 IR parameterized by `CodegenPlan`.
 ///
 /// Representation invariants:
-/// - `int` lowers to a single 64-bit GPR (`i64`) carrying a Trit-Boxed 2-bit balanced ternary word
-///   (`w u< 0xC000_0000_0000_0000` inline 32-trit, `0xD000... | handle` arena spill).
-/// - `ratio` lowers to a coupled 2-GPR pair (`%DecRatio = type { i64, i64 }`).
+/// - `int` (Layer 1 hardware/systems scalar) and `trit` (Layer 2 software balanced-ternary scalar)
+///   each lower to a single 64-bit GPR (`i64`) carrying a Trit-Boxed 2-bit balanced ternary word
+///   (`w u< 0xC000_0000_0000_0000` inline 32-trit, `0xD000... | handle` arena spill), while
+///   retaining strict static separation and distinct runtime tags (`RtValue::Int` vs. `RtValue::Trit`).
+/// - `ratio` and `trit_ratio` lower to a coupled 2-GPR pair (`%DecRatio = type { i64, i64 }`),
+///   preserving distinct runtime tags (`RtValue::Ratio` vs. `RtValue::TritRatio`).
 /// - `null` lowers to `i64 -4611686018427387904` (`0xC000_0000_0000_0000`).
 pub fn lower_to_llvm_ir_with_plan(
     checked: &CheckedUnit,
@@ -61,8 +64,8 @@ impl LlvmTy {
             Type::Bool => LlvmTy::I1,
             Type::QExt(inner) if **inner == Type::Bool => LlvmTy::I1,
             Type::T1 | Type::Q4 | Type::B8 => LlvmTy::I8,
-            Type::Int | Type::B64 => LlvmTy::I64,
-            Type::Ratio => LlvmTy::DecRatio,
+            Type::Int | Type::Trit | Type::B64 => LlvmTy::I64,
+            Type::Ratio | Type::TritRatio => LlvmTy::DecRatio,
             _ => LlvmTy::Handle,
         }
     }
@@ -627,7 +630,7 @@ impl<'a> Codegen<'a> {
             for (i, p) in arm.params.iter().enumerate() {
                 if !slot_hints.contains_key(&(arity, i)) {
                     if let DecArmParam::Pattern(Pattern::IntLit(_)) = p {
-                        slot_hints.insert((arity, i), Type::Int);
+                        slot_hints.insert((arity, i), Type::Trit);
                     }
                 }
             }
@@ -645,7 +648,7 @@ impl<'a> Codegen<'a> {
                         slot_hints
                             .get(&(arity, i))
                             .cloned()
-                            .unwrap_or(Type::Int)
+                            .unwrap_or(Type::Trit)
                     } else {
                         t
                     }
@@ -725,8 +728,9 @@ impl<'a> Codegen<'a> {
                         return Some(Type::T1);
                     }
                 }
-                Some(Type::Int)
+                Some(Type::Trit)
             }
+            Pattern::TritScalarLit(_) => Some(Type::Trit),
             Pattern::BoolLit(_) => Some(Type::Bool),
             Pattern::BytesLit(_) => Some(Type::Bytes),
             Pattern::B8Lit(_) => Some(Type::B8),
@@ -734,6 +738,7 @@ impl<'a> Codegen<'a> {
             Pattern::Q4Lit(_) => Some(Type::Q4),
             Pattern::TritLit(_) => Some(Type::T1),
             Pattern::RatioLit(_) => Some(Type::Ratio),
+            Pattern::TritRatioLit(_) => Some(Type::TritRatio),
             Pattern::Addr8Lit(_) => Some(Type::Addr8),
             Pattern::SupportLit(_) => Some(Type::Support),
             Pattern::EnumVariant { path, .. } => {
@@ -1092,10 +1097,15 @@ impl<'a> Codegen<'a> {
                         | Pattern::Q4Lit(_) => {
                             arm0_has_refutable_pat = true;
                         }
-                        Pattern::IntLit(n) if n.inline_word().is_some() => {
+                        Pattern::IntLit(n) | Pattern::TritScalarLit(n)
+                            if n.inline_word().is_some() =>
+                        {
                             arm0_has_refutable_pat = true;
                         }
                         Pattern::RatioLit(r) if r.inline_words().is_some() => {
+                            arm0_has_refutable_pat = true;
+                        }
+                        Pattern::TritRatioLit(r) if r.inline_words().is_some() => {
                             arm0_has_refutable_pat = true;
                         }
                         _ => return Ok(false),
@@ -1308,7 +1318,7 @@ impl<'a> Codegen<'a> {
         }
 
         // 2. Bind `idx` and optional `env`
-        fb.bind_irrefutable_arm_param(&arm.params[1], "%arg_idx", &Type::Int);
+        fb.bind_irrefutable_arm_param(&arm.params[1], "%arg_idx", &Type::Trit);
         if ov.param_types.len() == 3 {
             fb.bind_irrefutable_arm_param(&arm.params[2], "%arg_env", &ov.param_types[2]);
         }
@@ -1360,6 +1370,7 @@ impl<'a> Codegen<'a> {
             match main_ret.unwrap_read_only() {
                 Type::Null => s.push_str("  call void @aod_rt_emit_null(ptr %ctx)\n"),
                 Type::Int => s.push_str("  call void @aod_rt_emit_int(ptr %ctx, i64 %res)\n"),
+                Type::Trit => s.push_str("  call void @aod_rt_emit_trit(ptr %ctx, i64 %res)\n"),
                 Type::Bool => {
                     s.push_str("  %b8 = zext i1 %res to i8\n");
                     s.push_str("  call void @aod_rt_emit_bool(ptr %ctx, i8 %b8)\n");
@@ -1376,6 +1387,11 @@ impl<'a> Codegen<'a> {
                     s.push_str("  %rn = extractvalue %DecRatio %res, 0\n");
                     s.push_str("  %rd = extractvalue %DecRatio %res, 1\n");
                     s.push_str("  call void @aod_rt_emit_ratio(ptr %ctx, i64 %rn, i64 %rd)\n");
+                }
+                Type::TritRatio => {
+                    s.push_str("  %rn = extractvalue %DecRatio %res, 0\n");
+                    s.push_str("  %rd = extractvalue %DecRatio %res, 1\n");
+                    s.push_str("  call void @aod_rt_emit_trit_ratio(ptr %ctx, i64 %rn, i64 %rd)\n");
                 }
                 _ => s.push_str("  call void @aod_rt_emit_handle(ptr %ctx, i64 %res)\n"),
             }
@@ -1701,6 +1717,14 @@ impl FnBuilder {
                 ));
                 r
             }
+            Type::Trit => {
+                let r = self.fresh_reg();
+                self.line(&format!(
+                    "  {r} = call i64 @aod_rt_val_from_trit(ptr %ctx, i64 {})",
+                    v.reg
+                ));
+                r
+            }
             Type::Bool => {
                 let b8 = self.fresh_reg();
                 let r = self.fresh_reg();
@@ -1759,6 +1783,14 @@ impl FnBuilder {
                 ));
                 r
             }
+            Type::TritRatio => {
+                let (na, da) = self.extract_ratio_words(&v.reg);
+                let r = self.fresh_reg();
+                self.line(&format!(
+                    "  {r} = call i64 @aod_rt_val_from_trit_ratio(ptr %ctx, i64 {na}, i64 {da})"
+                ));
+                r
+            }
             _ => v.reg.clone(),
         }
     }
@@ -1771,6 +1803,14 @@ impl FnBuilder {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_val_to_int(ptr %ctx, i64 {h_reg})"
+                ));
+                self.emit_fail_return_check();
+                r
+            }
+            Type::Trit => {
+                let r = self.fresh_reg();
+                self.line(&format!(
+                    "  {r} = call i64 @aod_rt_val_to_trit(ptr %ctx, i64 {h_reg})"
                 ));
                 self.emit_fail_return_check();
                 r
@@ -1831,6 +1871,16 @@ impl FnBuilder {
                 let out = self.alloc_temp("%DecRatio");
                 self.line(&format!(
                     "  call void @aod_rt_val_to_ratio(ptr %ctx, i64 {h_reg}, ptr {out})"
+                ));
+                self.emit_fail_return_check();
+                let r = self.fresh_reg();
+                self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
+                r
+            }
+            Type::TritRatio => {
+                let out = self.alloc_temp("%DecRatio");
+                self.line(&format!(
+                    "  call void @aod_rt_val_to_trit_ratio(ptr %ctx, i64 {h_reg}, ptr {out})"
                 ));
                 self.emit_fail_return_check();
                 let r = self.fresh_reg();
@@ -1977,6 +2027,9 @@ impl FnBuilder {
                     Type::Int => {
                         self.line(&format!("  call void @aod_rt_emit_int(ptr %ctx, i64 {})", v.reg));
                     }
+                    Type::Trit => {
+                        self.line(&format!("  call void @aod_rt_emit_trit(ptr %ctx, i64 {})", v.reg));
+                    }
                     Type::Bool => {
                         let b8 = self.fresh_reg();
                         self.line(&format!("  {b8} = zext i1 {} to i8", v.reg));
@@ -2005,6 +2058,12 @@ impl FnBuilder {
                         let (na, da) = self.extract_ratio_words(&v.reg);
                         self.line(&format!(
                             "  call void @aod_rt_emit_ratio(ptr %ctx, i64 {na}, i64 {da})"
+                        ));
+                    }
+                    Type::TritRatio => {
+                        let (na, da) = self.extract_ratio_words(&v.reg);
+                        self.line(&format!(
+                            "  call void @aod_rt_emit_trit_ratio(ptr %ctx, i64 {na}, i64 {da})"
                         ));
                     }
                     _ => {
@@ -2098,6 +2157,18 @@ impl FnBuilder {
                 self.line(&format!("  {eq} = icmp eq i8 {cmp}, 0"));
                 Ok(eq)
             }
+            Pattern::TritScalarLit(n) => {
+                let lit = self.emit_trit_lit(cg, n);
+                let cmp = self.fresh_reg();
+                self.line(&format!(
+                    "  {cmp} = call i8 @__aod_int_cmp(ptr %ctx, i64 {}, i64 {})",
+                    val.reg, lit.reg
+                ));
+                self.emit_fail_return_check();
+                let eq = self.fresh_reg();
+                self.line(&format!("  {eq} = icmp eq i8 {cmp}, 0"));
+                Ok(eq)
+            }
             Pattern::BoolLit(b) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -2145,6 +2216,18 @@ impl FnBuilder {
             }
             Pattern::RatioLit(rat) => {
                 let lit = self.emit_ratio_lit(cg, rat);
+                let cmp = self.fresh_reg();
+                self.line(&format!(
+                    "  {cmp} = call i8 @__aod_ratio_cmp(ptr %ctx, %DecRatio {}, %DecRatio {})",
+                    val.reg, lit.reg
+                ));
+                self.emit_fail_return_check();
+                let r = self.fresh_reg();
+                self.line(&format!("  {r} = icmp eq i8 {cmp}, 0"));
+                Ok(r)
+            }
+            Pattern::TritRatioLit(rat) => {
+                let lit = self.emit_trit_ratio_lit(cg, rat);
                 let cmp = self.fresh_reg();
                 self.line(&format!(
                     "  {cmp} = call i8 @__aod_ratio_cmp(ptr %ctx, %DecRatio {}, %DecRatio {})",
@@ -2266,7 +2349,7 @@ impl FnBuilder {
 
     // ==================== Expressions ====================
 
-    fn emit_ratio_num_or_den(&mut self, rat_reg: &str, is_den: bool) -> Val {
+    fn emit_ratio_num_or_den(&mut self, rat_reg: &str, is_den: bool, out_ty: Type) -> Val {
         let (na, da) = self.extract_ratio_words(rat_reg);
         let ia = self.fresh_reg();
         let id = self.fresh_reg();
@@ -2307,7 +2390,7 @@ impl FnBuilder {
         self.line(&format!("  {r} = load i64, ptr {slot}"));
         Val {
             reg: r,
-            dec_ty: Type::Int,
+            dec_ty: out_ty,
         }
     }
 
@@ -2330,6 +2413,12 @@ impl FnBuilder {
                 dec_ty: Type::Int,
             }
         }
+    }
+
+    fn emit_trit_lit(&mut self, cg: &mut Codegen<'_>, n: &TritInt) -> Val {
+        let mut v = self.emit_bigint_lit(cg, n);
+        v.dec_ty = Type::Trit;
+        v
     }
 
     fn emit_ratio_lit(&mut self, cg: &mut Codegen<'_>, rat: &Ratio) -> Val {
@@ -2357,6 +2446,12 @@ impl FnBuilder {
         }
     }
 
+    fn emit_trit_ratio_lit(&mut self, cg: &mut Codegen<'_>, rat: &TritRatio) -> Val {
+        let mut v = self.emit_ratio_lit(cg, &rat.to_ratio());
+        v.dec_ty = Type::TritRatio;
+        v
+    }
+
     fn emit_expr(&mut self, cg: &mut Codegen<'_>, expr: &Expr) -> DecResult<Val> {
         self.emit_expr_with_hint(cg, expr, None)
     }
@@ -2372,7 +2467,8 @@ impl FnBuilder {
                 reg: (TAG_NULL_SENTINEL as i64).to_string(),
                 dec_ty: Type::Null,
             }),
-            ExprKind::IntLit(n) => Ok(self.emit_bigint_lit(cg, n)),
+            ExprKind::IntLit(n) => Ok(self.emit_trit_lit(cg, n)),
+            ExprKind::TritScalarLit(n) => Ok(self.emit_trit_lit(cg, n)),
             ExprKind::BoolLit(b) => Ok(Val {
                 reg: if *b { "true" } else { "false" }.to_string(),
                 dec_ty: Type::Bool,
@@ -2385,6 +2481,7 @@ impl FnBuilder {
                 })
             }
             ExprKind::RatioLit(rat) => Ok(self.emit_ratio_lit(cg, rat)),
+            ExprKind::TritRatioLit(rat) => Ok(self.emit_trit_ratio_lit(cg, rat)),
             ExprKind::Addr8Lit(a) => {
                 let (g, len) = cg.intern_bytes(a.render().as_bytes());
                 let r = self.fresh_reg();
@@ -2734,7 +2831,10 @@ impl FnBuilder {
                 let base_ro = bv.dec_ty.is_read_only();
                 match bv.dec_ty.unwrap_read_only().clone() {
                     Type::Ratio if name == "num" || name == "den" => {
-                        Ok(self.emit_ratio_num_or_den(&bv.reg, name == "den"))
+                        Ok(self.emit_ratio_num_or_den(&bv.reg, name == "den", Type::Int))
+                    }
+                    Type::TritRatio if name == "num" || name == "den" => {
+                        Ok(self.emit_ratio_num_or_den(&bv.reg, name == "den", Type::Trit))
                     }
                     Type::Array(elem_ty, n) => {
                         let mut ft = self.resolve_field_type(cg, &elem_ty, name, expr.line)?;
@@ -2805,13 +2905,13 @@ impl FnBuilder {
                     Type::Bytes => {
                         let b = self.fresh_reg();
                         self.line(&format!(
-                            "  {b} = call i8 @aod_rt_bytes_get(ptr %ctx, i64 {}, i64 {})",
+                            "  {b} = call i64 @aod_rt_bytes_get_trit(ptr %ctx, i64 {}, i64 {})",
                             bv.reg, iv.reg
                         ));
                         self.emit_fail_return_check();
                         Ok(Val {
                             reg: b,
-                            dec_ty: Type::B8,
+                            dec_ty: Type::Trit,
                         })
                     }
                     Type::Map(_, v_ty) => {
@@ -2967,7 +3067,7 @@ impl FnBuilder {
             self.emit_fail_return_check();
             Val {
                 reg: lh,
-                dec_ty: Type::List(Box::new(Type::Int)),
+                dec_ty: Type::List(Box::new(Type::Trit)),
             }
         } else {
             v
@@ -3000,7 +3100,7 @@ impl FnBuilder {
                 let vv = self.emit_expr(cg, vals_expr)?;
                 let mv = self.materialize_if_range(mv);
                 let vv = self.materialize_if_range(vv);
-                let elem_ty = seq_elem_type(&vv.dec_ty).unwrap_or(Type::Int);
+                let elem_ty = seq_elem_type(&vv.dec_ty).unwrap_or(Type::Trit);
                 return self.emit_fused_sieve_fold(cg, op, &mv.reg, &vv.reg, &elem_ty, line);
             }
         }
@@ -3109,7 +3209,7 @@ impl FnBuilder {
         self.line(&format!("  {res} = load i64, ptr {acc_slot}"));
         Ok(Val {
             reg: res,
-            dec_ty: Type::Int,
+            dec_ty: Type::Trit,
         })
     }
 
@@ -3232,10 +3332,10 @@ impl FnBuilder {
     ) -> DecResult<Val> {
         let base_ty = if *elem_ty.unwrap_read_only() == Type::Unknown {
             match op {
-                AdverbOp::FoldAdd | AdverbOp::FoldMul => Type::Int,
+                AdverbOp::FoldAdd | AdverbOp::FoldMul => Type::Trit,
                 AdverbOp::FoldAnd | AdverbOp::FoldOr => Type::Bool,
                 AdverbOp::FoldSuperpose => Type::T1,
-                _ => Type::Int,
+                _ => Type::Trit,
             }
         } else {
             elem_ty.unwrap_read_only().clone()
@@ -3245,15 +3345,25 @@ impl FnBuilder {
                 reg: "0".to_string(),
                 dec_ty: Type::Int,
             }),
+            (AdverbOp::FoldAdd, Type::Trit) => Ok(Val {
+                reg: "0".to_string(),
+                dec_ty: Type::Trit,
+            }),
             (AdverbOp::FoldAdd, Type::Ratio) => Ok(Val {
                 reg: "{ i64 0, i64 1 }".to_string(),
                 dec_ty: Type::Ratio,
+            }),
+            (AdverbOp::FoldAdd, Type::TritRatio) => Ok(Val {
+                reg: "{ i64 0, i64 1 }".to_string(),
+                dec_ty: Type::TritRatio,
             }),
             (AdverbOp::FoldAdd, Type::T1) => Ok(Val {
                 reg: "0".to_string(),
                 dec_ty: Type::T1,
             }),
-            (AdverbOp::FoldAdd, Type::QExt(inner)) if **inner == Type::Ratio => {
+            (AdverbOp::FoldAdd, Type::QExt(inner))
+                if matches!(**inner, Type::TritRatio | Type::Ratio) =>
+            {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_qext_from_ratio(ptr %ctx, i64 0, i64 1)"
@@ -3261,22 +3371,32 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Ok(Val {
                     reg: r,
-                    dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                    dec_ty: Type::QExt(inner.clone()),
                 })
             }
             (AdverbOp::FoldMul, Type::Int) => Ok(Val {
                 reg: "1".to_string(),
                 dec_ty: Type::Int,
             }),
+            (AdverbOp::FoldMul, Type::Trit) => Ok(Val {
+                reg: "1".to_string(),
+                dec_ty: Type::Trit,
+            }),
             (AdverbOp::FoldMul, Type::Ratio) => Ok(Val {
                 reg: "{ i64 1, i64 1 }".to_string(),
                 dec_ty: Type::Ratio,
+            }),
+            (AdverbOp::FoldMul, Type::TritRatio) => Ok(Val {
+                reg: "{ i64 1, i64 1 }".to_string(),
+                dec_ty: Type::TritRatio,
             }),
             (AdverbOp::FoldMul, Type::T1) => Ok(Val {
                 reg: "1".to_string(),
                 dec_ty: Type::T1,
             }),
-            (AdverbOp::FoldMul, Type::QExt(inner)) if **inner == Type::Ratio => {
+            (AdverbOp::FoldMul, Type::QExt(inner))
+                if matches!(**inner, Type::TritRatio | Type::Ratio) =>
+            {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_qext_from_ratio(ptr %ctx, i64 1, i64 1)"
@@ -3284,7 +3404,7 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Ok(Val {
                     reg: r,
-                    dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                    dec_ty: Type::QExt(inner.clone()),
                 })
             }
             (AdverbOp::FoldAnd, Type::Bool) => Ok(Val {
@@ -3326,6 +3446,10 @@ impl FnBuilder {
             (AdverbOp::FoldSuperpose, Type::Int) => Ok(Val {
                 reg: "0".to_string(),
                 dec_ty: Type::Int,
+            }),
+            (AdverbOp::FoldSuperpose, Type::Trit) => Ok(Val {
+                reg: "0".to_string(),
+                dec_ty: Type::Trit,
             }),
             _ => {
                 let _ = cg;
@@ -3403,10 +3527,10 @@ impl FnBuilder {
 
         let out_ty = if *elem_ty.unwrap_read_only() == Type::Unknown {
             match op {
-                AdverbOp::FoldAdd | AdverbOp::FoldMul => Type::Int,
+                AdverbOp::FoldAdd | AdverbOp::FoldMul => Type::Trit,
                 AdverbOp::FoldAnd | AdverbOp::FoldOr => Type::Bool,
                 AdverbOp::FoldSuperpose => Type::T1,
-                _ => Type::Int,
+                _ => Type::Trit,
             }
         } else {
             elem_ty.unwrap_read_only().clone()
@@ -3515,7 +3639,7 @@ impl FnBuilder {
         self.emit_fail_return_check();
 
         let out_elem = if *elem_ty.unwrap_read_only() == Type::Unknown {
-            Type::Int
+            Type::Trit
         } else {
             elem_ty.unwrap_read_only().clone()
         };
@@ -3727,6 +3851,7 @@ impl FnBuilder {
         }
         match (inner, field) {
             (Type::Ratio, "num" | "den") => Ok(Type::Int),
+            (Type::TritRatio, "num" | "den") => Ok(Type::Trit),
             (Type::SimResult | Type::ChamberView, "model_status") => Ok(Type::Enum {
                 module: BUILTIN_MOD.to_string(),
                 name: "ModelStatus".to_string(),
@@ -3758,7 +3883,7 @@ impl FnBuilder {
                 | "expired_contact_count"
                 | "fusion_count"
                 | "moving_flux_total",
-            ) => Ok(Type::Int),
+            ) => Ok(Type::Trit),
             (Type::SimResult, "final_snapshot") => {
                 Ok(Type::ReadOnly(Box::new(Type::ChamberView)))
             }
@@ -3781,9 +3906,9 @@ impl FnBuilder {
                 | "resonance_count"
                 | "expired_contact_count"
                 | "fusion_count",
-            ) => Ok(Type::Int),
+            ) => Ok(Type::Trit),
             (Type::ChamberView, "carriers") => {
-                Ok(Type::ReadOnly(Box::new(Type::List(Box::new(Type::Int)))))
+                Ok(Type::ReadOnly(Box::new(Type::List(Box::new(Type::Trit)))))
             }
             (Type::Box3, "boundary_bytes") => Ok(Type::Bytes),
             (Type::RecipientOutcome, "stage") => Ok(Type::Enum {
@@ -3792,7 +3917,7 @@ impl FnBuilder {
             }),
             (Type::RecipientOutcome, "stage_bytes") => Ok(Type::Bytes),
             (Type::RecipientOutcome, "closure_phase_delta" | "reclosure_bip_delta") => {
-                Ok(Type::Int)
+                Ok(Type::Trit)
             }
             (Type::RecipientOutcome, "blocks_later_seating") => Ok(Type::Bool),
             (Type::CadenceAssociation, "is_cadence_ratio") => Ok(Type::Bool),
@@ -3802,7 +3927,7 @@ impl FnBuilder {
             ) => Ok(Type::Bytes),
             (Type::Support, "is_yro" | "is_closure_certificate") => Ok(Type::Bool),
             (Type::Addr8, "is_first_anchor") => Ok(Type::Bool),
-            (Type::Window, "start" | "end" | "len") => Ok(Type::Int),
+            (Type::Window, "start" | "end" | "len") => Ok(Type::Trit),
             _ => Err(Diagnostic::at_line(
                 DiagnosticCode::RuntimeError,
                 line,
@@ -3830,7 +3955,7 @@ impl FnBuilder {
             self.emit_fail_return_check();
             let ret_ty = match base_ty {
                 Type::Box3 | Type::SimResult => Type::Bytes,
-                Type::Window | Type::Range => Type::Tuple(vec![Type::Int, Type::Int]),
+                Type::Window | Type::Range => Type::Tuple(vec![Type::Trit, Type::Trit]),
                 Type::Array(elem, n) => Type::Array(elem, n.saturating_sub(1)),
                 Type::List(elem) => Type::List(elem),
                 other => {
@@ -3884,31 +4009,34 @@ impl FnBuilder {
                     "codegen: unsupported QExt<bool> unary op",
                 )),
             },
-            Type::Int => match op {
-                UnaryOp::Pos => Ok(Val {
-                    reg: v.reg,
-                    dec_ty: Type::Int,
-                }),
-                UnaryOp::Neg => {
-                    let r = self.fresh_reg();
-                    let helper = if cg.plan.trit_ssa_promotion {
-                        "@__aod_int_neg"
-                    } else {
-                        "@aod_rt_int_neg"
-                    };
-                    self.line(&format!("  {r} = call i64 {helper}(ptr %ctx, i64 {})", v.reg));
-                    self.emit_fail_return_check();
-                    Ok(Val {
-                        reg: r,
-                        dec_ty: Type::Int,
-                    })
+            Type::Int | Type::Trit => {
+                let out_ty = base_ty.clone();
+                match op {
+                    UnaryOp::Pos => Ok(Val {
+                        reg: v.reg,
+                        dec_ty: out_ty,
+                    }),
+                    UnaryOp::Neg => {
+                        let r = self.fresh_reg();
+                        let helper = if cg.plan.trit_ssa_promotion {
+                            "@__aod_int_neg"
+                        } else {
+                            "@aod_rt_int_neg"
+                        };
+                        self.line(&format!("  {r} = call i64 {helper}(ptr %ctx, i64 {})", v.reg));
+                        self.emit_fail_return_check();
+                        Ok(Val {
+                            reg: r,
+                            dec_ty: out_ty,
+                        })
+                    }
+                    _ => Err(Diagnostic::at_line(
+                        DiagnosticCode::RuntimeError,
+                        line,
+                        "codegen: unsupported integer/trit unary op",
+                    )),
                 }
-                _ => Err(Diagnostic::at_line(
-                    DiagnosticCode::RuntimeError,
-                    line,
-                    "codegen: unsupported int unary op",
-                )),
-            },
+            }
             Type::T1 => match op {
                 UnaryOp::Pos => Ok(Val {
                     reg: v.reg,
@@ -3928,48 +4056,51 @@ impl FnBuilder {
                     "codegen: unsupported t1 unary op",
                 )),
             },
-            Type::Ratio => match op {
-                UnaryOp::Pos => Ok(Val {
-                    reg: v.reg,
-                    dec_ty: Type::Ratio,
-                }),
-                UnaryOp::Neg => {
-                    if cg.plan.inline_ratio_fastpath {
-                        let r = self.fresh_reg();
-                        self.line(&format!(
-                            "  {r} = call %DecRatio @__aod_ratio_neg(ptr %ctx, %DecRatio {})",
-                            v.reg
-                        ));
-                        self.emit_fail_return_check();
-                        Ok(Val {
-                            reg: r,
-                            dec_ty: Type::Ratio,
-                        })
-                    } else {
-                        let (na, da) = self.extract_ratio_words(&v.reg);
-                        let out = self.alloc_temp("%DecRatio");
-                        self.line(&format!(
-                            "  call void @aod_rt_ratio_neg(ptr %ctx, i64 {na}, i64 {da}, ptr {out})"
-                        ));
-                        self.emit_fail_return_check();
-                        let r = self.fresh_reg();
-                        self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
-                        Ok(Val {
-                            reg: r,
-                            dec_ty: Type::Ratio,
-                        })
+            Type::Ratio | Type::TritRatio => {
+                let out_ty = base_ty.clone();
+                match op {
+                    UnaryOp::Pos => Ok(Val {
+                        reg: v.reg,
+                        dec_ty: out_ty,
+                    }),
+                    UnaryOp::Neg => {
+                        if cg.plan.inline_ratio_fastpath {
+                            let r = self.fresh_reg();
+                            self.line(&format!(
+                                "  {r} = call %DecRatio @__aod_ratio_neg(ptr %ctx, %DecRatio {})",
+                                v.reg
+                            ));
+                            self.emit_fail_return_check();
+                            Ok(Val {
+                                reg: r,
+                                dec_ty: out_ty,
+                            })
+                        } else {
+                            let (na, da) = self.extract_ratio_words(&v.reg);
+                            let out = self.alloc_temp("%DecRatio");
+                            self.line(&format!(
+                                "  call void @aod_rt_ratio_neg(ptr %ctx, i64 {na}, i64 {da}, ptr {out})"
+                            ));
+                            self.emit_fail_return_check();
+                            let r = self.fresh_reg();
+                            self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
+                            Ok(Val {
+                                reg: r,
+                                dec_ty: out_ty,
+                            })
+                        }
                     }
+                    _ => Err(Diagnostic::at_line(
+                        DiagnosticCode::RuntimeError,
+                        line,
+                        "codegen: unsupported ratio/trit_ratio unary op",
+                    )),
                 }
-                _ => Err(Diagnostic::at_line(
-                    DiagnosticCode::RuntimeError,
-                    line,
-                    "codegen: unsupported ratio unary op",
-                )),
-            },
-            Type::QExt(ref inner) if **inner == Type::Ratio => match op {
+            }
+            Type::QExt(ref inner) if matches!(**inner, Type::TritRatio | Type::Ratio) => match op {
                 UnaryOp::Pos => Ok(Val {
                     reg: v.reg,
-                    dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                    dec_ty: Type::QExt(inner.clone()),
                 }),
                 UnaryOp::Neg => {
                     let r = self.fresh_reg();
@@ -3980,13 +4111,13 @@ impl FnBuilder {
                     self.emit_fail_return_check();
                     Ok(Val {
                         reg: r,
-                        dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                        dec_ty: Type::QExt(inner.clone()),
                     })
                 }
                 _ => Err(Diagnostic::at_line(
                     DiagnosticCode::RuntimeError,
                     line,
-                    "codegen: unsupported QExt<ratio> unary op",
+                    "codegen: unsupported QExt<trit_ratio> unary op",
                 )),
             },
             Type::B8 => match op {
@@ -4171,19 +4302,39 @@ impl FnBuilder {
             return self.emit_rank_binary_op_loop(cg, op, lv, rv, line);
         }
 
-        // 5. Ternary phase-gate `int * t1` / `t1 * int` and `ratio * t1` / `t1 * ratio`
+        // 5. Ternary phase-gate `x * role` (`role: t1`)
         if op == BinaryOp::Mul {
-            if lty == Type::Int && rty == Type::T1 {
-                return Ok(self.emit_int_phase_gate(&lv.reg, &rv.reg, cg.plan.trit_ssa_promotion));
+            if matches!(lty, Type::Int | Type::Trit) && rty == Type::T1 {
+                return Ok(self.emit_int_phase_gate(
+                    &lv.reg,
+                    &rv.reg,
+                    cg.plan.trit_ssa_promotion,
+                    lty,
+                ));
             }
-            if lty == Type::T1 && rty == Type::Int {
-                return Ok(self.emit_int_phase_gate(&rv.reg, &lv.reg, cg.plan.trit_ssa_promotion));
+            if lty == Type::T1 && matches!(rty, Type::Int | Type::Trit) {
+                return Ok(self.emit_int_phase_gate(
+                    &rv.reg,
+                    &lv.reg,
+                    cg.plan.trit_ssa_promotion,
+                    rty,
+                ));
             }
-            if lty == Type::Ratio && rty == Type::T1 {
-                return Ok(self.emit_ratio_phase_gate(&lv.reg, &rv.reg, cg.plan.inline_ratio_fastpath));
+            if matches!(lty, Type::Ratio | Type::TritRatio) && rty == Type::T1 {
+                return Ok(self.emit_ratio_phase_gate(
+                    &lv.reg,
+                    &rv.reg,
+                    cg.plan.inline_ratio_fastpath,
+                    lty,
+                ));
             }
-            if lty == Type::T1 && rty == Type::Ratio {
-                return Ok(self.emit_ratio_phase_gate(&rv.reg, &lv.reg, cg.plan.inline_ratio_fastpath));
+            if lty == Type::T1 && matches!(rty, Type::Ratio | Type::TritRatio) {
+                return Ok(self.emit_ratio_phase_gate(
+                    &rv.reg,
+                    &lv.reg,
+                    cg.plan.inline_ratio_fastpath,
+                    rty,
+                ));
             }
         }
 
@@ -4201,80 +4352,119 @@ impl FnBuilder {
                     dec_ty: Type::Bool,
                 })
             }
-            Type::Int => match op {
-                BinaryOp::Add => self.emit_int_bin(cg, "@__aod_int_add", "@aod_rt_int_add", &lv.reg, &rv.reg),
-                BinaryOp::Sub => self.emit_int_bin(cg, "@__aod_int_sub", "@aod_rt_int_sub", &lv.reg, &rv.reg),
-                BinaryOp::Mul => self.emit_int_bin(cg, "@__aod_int_mul", "@aod_rt_int_mul", &lv.reg, &rv.reg),
-                BinaryOp::FloorDiv => {
-                    self.emit_int_bin(cg, "@__aod_int_div_floor", "@aod_rt_int_div_floor", &lv.reg, &rv.reg)
-                }
-                BinaryOp::Mod => {
-                    self.emit_int_bin(cg, "@__aod_int_rem_floor", "@aod_rt_int_rem_floor", &lv.reg, &rv.reg)
-                }
-                BinaryOp::Div => {
-                    if cg.plan.inline_ratio_fastpath {
-                        let r = self.fresh_reg();
+            Type::Int | Type::Trit => {
+                let out_ty = lty.clone();
+                let div_ty = if lty == Type::Trit {
+                    Type::TritRatio
+                } else {
+                    Type::Ratio
+                };
+                match op {
+                    BinaryOp::Add => self.emit_int_bin(
+                        cg,
+                        "@__aod_int_add",
+                        "@aod_rt_int_add",
+                        &lv.reg,
+                        &rv.reg,
+                        out_ty,
+                    ),
+                    BinaryOp::Sub => self.emit_int_bin(
+                        cg,
+                        "@__aod_int_sub",
+                        "@aod_rt_int_sub",
+                        &lv.reg,
+                        &rv.reg,
+                        out_ty,
+                    ),
+                    BinaryOp::Mul => self.emit_int_bin(
+                        cg,
+                        "@__aod_int_mul",
+                        "@aod_rt_int_mul",
+                        &lv.reg,
+                        &rv.reg,
+                        out_ty,
+                    ),
+                    BinaryOp::FloorDiv => self.emit_int_bin(
+                        cg,
+                        "@__aod_int_div_floor",
+                        "@aod_rt_int_div_floor",
+                        &lv.reg,
+                        &rv.reg,
+                        out_ty,
+                    ),
+                    BinaryOp::Mod => self.emit_int_bin(
+                        cg,
+                        "@__aod_int_rem_floor",
+                        "@aod_rt_int_rem_floor",
+                        &lv.reg,
+                        &rv.reg,
+                        out_ty,
+                    ),
+                    BinaryOp::Div => {
+                        if cg.plan.inline_ratio_fastpath {
+                            let r = self.fresh_reg();
+                            self.line(&format!(
+                                "  {r} = call %DecRatio @__aod_int_exact_div(ptr %ctx, i64 {}, i64 {})",
+                                lv.reg, rv.reg
+                            ));
+                            self.emit_fail_return_check();
+                            Ok(Val {
+                                reg: r,
+                                dec_ty: div_ty,
+                            })
+                        } else {
+                            let out = self.alloc_temp("%DecRatio");
+                            self.line(&format!(
+                                "  call void @aod_rt_int_exact_div(ptr %ctx, i64 {}, i64 {}, ptr {out})",
+                                lv.reg, rv.reg
+                            ));
+                            self.emit_fail_return_check();
+                            let r = self.fresh_reg();
+                            self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
+                            Ok(Val {
+                                reg: r,
+                                dec_ty: div_ty,
+                            })
+                        }
+                    }
+                    BinaryOp::Min | BinaryOp::Max => {
+                        let cmp = self.emit_int_cmp8(cg, &lv.reg, &rv.reg);
+                        let pred = if op == BinaryOp::Min { "sle" } else { "sge" };
+                        let take_l = self.fresh_reg();
+                        let sel = self.fresh_reg();
+                        self.line(&format!("  {take_l} = icmp {pred} i8 {cmp}, 0"));
                         self.line(&format!(
-                            "  {r} = call %DecRatio @__aod_int_exact_div(ptr %ctx, i64 {}, i64 {})",
+                            "  {sel} = select i1 {take_l}, i64 {}, i64 {}",
                             lv.reg, rv.reg
                         ));
-                        self.emit_fail_return_check();
                         Ok(Val {
-                            reg: r,
-                            dec_ty: Type::Ratio,
-                        })
-                    } else {
-                        let out = self.alloc_temp("%DecRatio");
-                        self.line(&format!(
-                            "  call void @aod_rt_int_exact_div(ptr %ctx, i64 {}, i64 {}, ptr {out})",
-                            lv.reg, rv.reg
-                        ));
-                        self.emit_fail_return_check();
-                        let r = self.fresh_reg();
-                        self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
-                        Ok(Val {
-                            reg: r,
-                            dec_ty: Type::Ratio,
+                            reg: sel,
+                            dec_ty: out_ty,
                         })
                     }
+                    BinaryOp::Cmp3 => {
+                        let cmp = self.emit_int_cmp8(cg, &lv.reg, &rv.reg);
+                        Ok(Val {
+                            reg: cmp,
+                            dec_ty: Type::T1,
+                        })
+                    }
+                    BinaryOp::Eq
+                    | BinaryOp::NotEq
+                    | BinaryOp::Lt
+                    | BinaryOp::LtEq
+                    | BinaryOp::Gt
+                    | BinaryOp::GtEq => {
+                        let cmp = self.emit_int_cmp8(cg, &lv.reg, &rv.reg);
+                        Ok(self.cmp8_to_bool(&cmp, op, Type::Bool))
+                    }
+                    _ => Err(Diagnostic::at_line(
+                        DiagnosticCode::RuntimeError,
+                        line,
+                        "codegen: unsupported integer/trit binary op",
+                    )),
                 }
-                BinaryOp::Min | BinaryOp::Max => {
-                    let cmp = self.emit_int_cmp8(cg, &lv.reg, &rv.reg);
-                    let pred = if op == BinaryOp::Min { "sle" } else { "sge" };
-                    let take_l = self.fresh_reg();
-                    let sel = self.fresh_reg();
-                    self.line(&format!("  {take_l} = icmp {pred} i8 {cmp}, 0"));
-                    self.line(&format!(
-                        "  {sel} = select i1 {take_l}, i64 {}, i64 {}",
-                        lv.reg, rv.reg
-                    ));
-                    Ok(Val {
-                        reg: sel,
-                        dec_ty: Type::Int,
-                    })
-                }
-                BinaryOp::Cmp3 => {
-                    let cmp = self.emit_int_cmp8(cg, &lv.reg, &rv.reg);
-                    Ok(Val {
-                        reg: cmp,
-                        dec_ty: Type::T1,
-                    })
-                }
-                BinaryOp::Eq
-                | BinaryOp::NotEq
-                | BinaryOp::Lt
-                | BinaryOp::LtEq
-                | BinaryOp::Gt
-                | BinaryOp::GtEq => {
-                    let cmp = self.emit_int_cmp8(cg, &lv.reg, &rv.reg);
-                    Ok(self.cmp8_to_bool(&cmp, op, Type::Bool))
-                }
-                _ => Err(Diagnostic::at_line(
-                    DiagnosticCode::RuntimeError,
-                    line,
-                    "codegen: unsupported int binary op",
-                )),
-            },
+            }
             Type::T1 => match op {
                 BinaryOp::Add => self.emit_t1_helper("@__aod_t1_add", &lv.reg, &rv.reg),
                 BinaryOp::Sub => self.emit_t1_helper("@__aod_t1_sub", &lv.reg, &rv.reg),
@@ -4291,7 +4481,7 @@ impl FnBuilder {
                     self.emit_fail_return_check();
                     Ok(Val {
                         reg: r,
-                        dec_ty: Type::Ratio,
+                        dec_ty: Type::TritRatio,
                     })
                 }
                 BinaryOp::Min | BinaryOp::Max => {
@@ -4311,77 +4501,80 @@ impl FnBuilder {
                 BinaryOp::Cmp3 => Ok(self.emit_scalar_cmp3("i8", &lv.reg, &rv.reg, true)),
                 _ => Ok(self.emit_scalar_cmp("i8", op, &lv.reg, &rv.reg, true)),
             },
-            Type::Ratio => match op {
-                BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => {
-                    if cg.plan.inline_ratio_fastpath {
-                        let helper = match op {
-                            BinaryOp::Add => "@__aod_ratio_add",
-                            BinaryOp::Sub => "@__aod_ratio_sub",
-                            BinaryOp::Mul => "@__aod_ratio_mul",
-                            BinaryOp::Div => "@__aod_ratio_div",
-                            _ => unreachable!(),
-                        };
-                        self.emit_ratio_helper(helper, &lv.reg, &rv.reg)
-                    } else {
-                        let rt_fn = match op {
-                            BinaryOp::Add => "@aod_rt_ratio_add",
-                            BinaryOp::Sub => "@aod_rt_ratio_sub",
-                            BinaryOp::Mul => "@aod_rt_ratio_mul",
-                            BinaryOp::Div => "@aod_rt_ratio_div",
-                            _ => unreachable!(),
-                        };
-                        let (na, da) = self.extract_ratio_words(&lv.reg);
-                        let (nb, db) = self.extract_ratio_words(&rv.reg);
-                        let out = self.alloc_temp("%DecRatio");
+            Type::Ratio | Type::TritRatio => {
+                let out_ty = lty.clone();
+                match op {
+                    BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => {
+                        if cg.plan.inline_ratio_fastpath {
+                            let helper = match op {
+                                BinaryOp::Add => "@__aod_ratio_add",
+                                BinaryOp::Sub => "@__aod_ratio_sub",
+                                BinaryOp::Mul => "@__aod_ratio_mul",
+                                BinaryOp::Div => "@__aod_ratio_div",
+                                _ => unreachable!(),
+                            };
+                            self.emit_ratio_helper(helper, &lv.reg, &rv.reg, out_ty)
+                        } else {
+                            let rt_fn = match op {
+                                BinaryOp::Add => "@aod_rt_ratio_add",
+                                BinaryOp::Sub => "@aod_rt_ratio_sub",
+                                BinaryOp::Mul => "@aod_rt_ratio_mul",
+                                BinaryOp::Div => "@aod_rt_ratio_div",
+                                _ => unreachable!(),
+                            };
+                            let (na, da) = self.extract_ratio_words(&lv.reg);
+                            let (nb, db) = self.extract_ratio_words(&rv.reg);
+                            let out = self.alloc_temp("%DecRatio");
+                            self.line(&format!(
+                                "  call void {rt_fn}(ptr %ctx, i64 {na}, i64 {da}, i64 {nb}, i64 {db}, ptr {out})"
+                            ));
+                            self.emit_fail_return_check();
+                            let r = self.fresh_reg();
+                            self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
+                            Ok(Val {
+                                reg: r,
+                                dec_ty: out_ty,
+                            })
+                        }
+                    }
+                    BinaryOp::Min | BinaryOp::Max => {
+                        let cmp = self.emit_ratio_cmp8(cg, &lv.reg, &rv.reg);
+                        let pred = if op == BinaryOp::Min { "sle" } else { "sge" };
+                        let take_l = self.fresh_reg();
+                        let sel = self.fresh_reg();
+                        self.line(&format!("  {take_l} = icmp {pred} i8 {cmp}, 0"));
                         self.line(&format!(
-                            "  call void {rt_fn}(ptr %ctx, i64 {na}, i64 {da}, i64 {nb}, i64 {db}, ptr {out})"
+                            "  {sel} = select i1 {take_l}, %DecRatio {}, %DecRatio {}",
+                            lv.reg, rv.reg
                         ));
-                        self.emit_fail_return_check();
-                        let r = self.fresh_reg();
-                        self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
                         Ok(Val {
-                            reg: r,
-                            dec_ty: Type::Ratio,
+                            reg: sel,
+                            dec_ty: out_ty,
                         })
                     }
+                    BinaryOp::Cmp3 => {
+                        let cmp = self.emit_ratio_cmp8(cg, &lv.reg, &rv.reg);
+                        Ok(Val {
+                            reg: cmp,
+                            dec_ty: Type::T1,
+                        })
+                    }
+                    BinaryOp::Eq
+                    | BinaryOp::NotEq
+                    | BinaryOp::Lt
+                    | BinaryOp::LtEq
+                    | BinaryOp::Gt
+                    | BinaryOp::GtEq => {
+                        let cmp = self.emit_ratio_cmp8(cg, &lv.reg, &rv.reg);
+                        Ok(self.cmp8_to_bool(&cmp, op, Type::Bool))
+                    }
+                    _ => Err(Diagnostic::at_line(
+                        DiagnosticCode::RuntimeError,
+                        line,
+                        "codegen: unsupported ratio/trit_ratio binary op",
+                    )),
                 }
-                BinaryOp::Min | BinaryOp::Max => {
-                    let cmp = self.emit_ratio_cmp8(cg, &lv.reg, &rv.reg);
-                    let pred = if op == BinaryOp::Min { "sle" } else { "sge" };
-                    let take_l = self.fresh_reg();
-                    let sel = self.fresh_reg();
-                    self.line(&format!("  {take_l} = icmp {pred} i8 {cmp}, 0"));
-                    self.line(&format!(
-                        "  {sel} = select i1 {take_l}, %DecRatio {}, %DecRatio {}",
-                        lv.reg, rv.reg
-                    ));
-                    Ok(Val {
-                        reg: sel,
-                        dec_ty: Type::Ratio,
-                    })
-                }
-                BinaryOp::Cmp3 => {
-                    let cmp = self.emit_ratio_cmp8(cg, &lv.reg, &rv.reg);
-                    Ok(Val {
-                        reg: cmp,
-                        dec_ty: Type::T1,
-                    })
-                }
-                BinaryOp::Eq
-                | BinaryOp::NotEq
-                | BinaryOp::Lt
-                | BinaryOp::LtEq
-                | BinaryOp::Gt
-                | BinaryOp::GtEq => {
-                    let cmp = self.emit_ratio_cmp8(cg, &lv.reg, &rv.reg);
-                    Ok(self.cmp8_to_bool(&cmp, op, Type::Bool))
-                }
-                _ => Err(Diagnostic::at_line(
-                    DiagnosticCode::RuntimeError,
-                    line,
-                    "codegen: unsupported ratio binary op",
-                )),
-            },
+            }
             Type::B8 | Type::Q4 => match op {
                 BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor => {
                     let ir_op = match op {
@@ -4488,7 +4681,7 @@ impl FnBuilder {
                     Ok(v)
                 }
             },
-            Type::QExt(ref inner) if **inner == Type::Ratio => match op {
+            Type::QExt(ref inner) if matches!(**inner, Type::TritRatio | Type::Ratio) => match op {
                 BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => {
                     let code = match op {
                         BinaryOp::Add => 0,
@@ -4505,7 +4698,7 @@ impl FnBuilder {
                     self.emit_fail_return_check();
                     Ok(Val {
                         reg: r,
-                        dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                        dec_ty: Type::QExt(inner.clone()),
                     })
                 }
                 BinaryOp::Min | BinaryOp::Max => {
@@ -4525,7 +4718,7 @@ impl FnBuilder {
                     ));
                     Ok(Val {
                         reg: sel,
-                        dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                        dec_ty: Type::QExt(inner.clone()),
                     })
                 }
                 _ => {
@@ -4592,7 +4785,13 @@ impl FnBuilder {
         }
     }
 
-    fn emit_int_phase_gate(&mut self, int_reg: &str, role_reg: &str, ssa_fast: bool) -> Val {
+    fn emit_int_phase_gate(
+        &mut self,
+        int_reg: &str,
+        role_reg: &str,
+        ssa_fast: bool,
+        out_ty: Type,
+    ) -> Val {
         let neg_fn = if ssa_fast {
             "@__aod_int_neg"
         } else {
@@ -4615,11 +4814,17 @@ impl FnBuilder {
         self.line(&format!("  {s2} = select i1 {is_zero}, i64 0, i64 {s1}"));
         Val {
             reg: s2,
-            dec_ty: Type::Int,
+            dec_ty: out_ty,
         }
     }
 
-    fn emit_ratio_phase_gate(&mut self, rat_reg: &str, role_reg: &str, fast: bool) -> Val {
+    fn emit_ratio_phase_gate(
+        &mut self,
+        rat_reg: &str,
+        role_reg: &str,
+        fast: bool,
+        out_ty: Type,
+    ) -> Val {
         let neg_r = if fast {
             let r = self.fresh_reg();
             self.line(&format!(
@@ -4652,7 +4857,7 @@ impl FnBuilder {
         ));
         Val {
             reg: s2,
-            dec_ty: Type::Ratio,
+            dec_ty: out_ty,
         }
     }
 
@@ -5036,6 +5241,7 @@ impl FnBuilder {
         rt_fn: &str,
         a: &str,
         b: &str,
+        out_ty: Type,
     ) -> DecResult<Val> {
         let callee = if cg.plan.trit_ssa_promotion {
             ssa_fn
@@ -5047,7 +5253,7 @@ impl FnBuilder {
         self.emit_fail_return_check();
         Ok(Val {
             reg: r,
-            dec_ty: Type::Int,
+            dec_ty: out_ty,
         })
     }
 
@@ -5093,7 +5299,13 @@ impl FnBuilder {
         })
     }
 
-    fn emit_ratio_helper(&mut self, helper: &str, a: &str, b: &str) -> DecResult<Val> {
+    fn emit_ratio_helper(
+        &mut self,
+        helper: &str,
+        a: &str,
+        b: &str,
+        out_ty: Type,
+    ) -> DecResult<Val> {
         let r = self.fresh_reg();
         self.line(&format!(
             "  {r} = call %DecRatio {helper}(ptr %ctx, %DecRatio {a}, %DecRatio {b})"
@@ -5101,7 +5313,7 @@ impl FnBuilder {
         self.emit_fail_return_check();
         Ok(Val {
             reg: r,
-            dec_ty: Type::Ratio,
+            dec_ty: out_ty,
         })
     }
 
@@ -5175,10 +5387,12 @@ impl FnBuilder {
     fn peek_pure_type(&self, cg: &Codegen<'_>, expr: &Expr) -> Option<Type> {
         match &expr.kind {
             ExprKind::NullLit => Some(Type::Null),
-            ExprKind::IntLit(n) if n.inline_word().is_some() => Some(Type::Int),
+            ExprKind::IntLit(n) if n.inline_word().is_some() => Some(Type::Trit),
+            ExprKind::TritScalarLit(n) if n.inline_word().is_some() => Some(Type::Trit),
             ExprKind::BoolLit(_) => Some(Type::Bool),
             ExprKind::TritLit(_) => Some(Type::T1),
             ExprKind::RatioLit(r) if r.inline_words().is_some() => Some(Type::Ratio),
+            ExprKind::TritRatioLit(r) if r.inline_words().is_some() => Some(Type::TritRatio),
             ExprKind::Ident(name) => {
                 if let Some(slot) = self.lookup_var(name) {
                     return Some(slot.dec_ty.unwrap_read_only().clone());
@@ -6069,12 +6283,13 @@ impl FnBuilder {
     ) -> DecResult<Val> {
         if *cv.dec_ty.unwrap_read_only() == Type::Bool {
             return match vv.dec_ty.unwrap_read_only().clone() {
-                Type::Int => {
+                Type::Int | Type::Trit => {
+                    let out_ty = vv.dec_ty.unwrap_read_only().clone();
                     let r = self.fresh_reg();
                     self.line(&format!("  {r} = select i1 {}, i64 {}, i64 0", cv.reg, vv.reg));
                     Ok(Val {
                         reg: r,
-                        dec_ty: Type::Int,
+                        dec_ty: out_ty,
                     })
                 }
                 Type::T1 => {
@@ -6085,7 +6300,8 @@ impl FnBuilder {
                         dec_ty: Type::T1,
                     })
                 }
-                Type::Ratio => {
+                Type::Ratio | Type::TritRatio => {
+                    let out_ty = vv.dec_ty.unwrap_read_only().clone();
                     let r = self.fresh_reg();
                     self.line(&format!(
                         "  {r} = select i1 {}, %DecRatio {}, %DecRatio {{ i64 0, i64 1 }}",
@@ -6093,7 +6309,7 @@ impl FnBuilder {
                     ));
                     Ok(Val {
                         reg: r,
-                        dec_ty: Type::Ratio,
+                        dec_ty: out_ty,
                     })
                 }
                 Type::Array(elem_ty, n) => {
@@ -6352,7 +6568,7 @@ impl FnBuilder {
                 cur_val.clone(),
                 Val {
                     reg: step_w,
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
                 },
             ]
         } else {
@@ -6659,12 +6875,12 @@ impl FnBuilder {
         self.emit_fail_return_check();
         let is_ro = seq_v.dec_ty.is_read_only();
         match seq_v.dec_ty.unwrap_read_only() {
-            Type::Bytes => (len_r, Type::B8, Type::B8),
+            Type::Bytes => (len_r, Type::Trit, Type::Trit),
             Type::Array(e, _) | Type::List(e) => {
                 let raw = if **e == Type::Unknown {
                     hint.map(|h| h.unwrap_read_only().clone())
                         .filter(|h| *h != Type::Unknown)
-                        .unwrap_or(Type::Int)
+                        .unwrap_or(Type::Trit)
                 } else {
                     (**e).clone()
                 };
@@ -6781,7 +6997,7 @@ impl FnBuilder {
             cg,
             Val {
                 reg: k_dec,
-                dec_ty: Type::Int,
+                dec_ty: Type::Trit,
             },
         )?;
         let nxt = if is_window {
@@ -6893,7 +7109,7 @@ impl FnBuilder {
             Some(ee) => Some(self.emit_expr_with_hint(cg, ee, env_hint.as_ref())?),
             None => None,
         };
-        state_ty = Self::resolve_state_ty_for_ho(&state_ty, &Type::Int, env_val.as_ref(), &fn_target);
+        state_ty = Self::resolve_state_ty_for_ho(&state_ty, &Type::Trit, env_val.as_ref(), &fn_target);
 
         // Unboxed scalar-tuple `evolve` fast-path (zero arena allocations per tick!)
         if let (LoweredCallTarget::UserFn(ovs), Type::Tuple(elem_tys)) = (&fn_target, &state_ty) {
@@ -6904,7 +7120,7 @@ impl FnBuilder {
                 },
                 Val {
                     reg: String::new(),
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
                 },
             ];
             if let Some(ref ev) = env_val {
@@ -7072,7 +7288,7 @@ impl FnBuilder {
         if is_dom {
             let state_ty = Self::resolve_state_ty_for_ho(
                 &init_val.dec_ty,
-                &Type::Int,
+                &Type::Trit,
                 env_val.as_ref(),
                 &fn_target,
             );
@@ -7511,7 +7727,7 @@ impl FnBuilder {
             )
         };
         let elem_a = match av.dec_ty.unwrap_read_only() {
-            Type::Bytes => Type::B8,
+            Type::Bytes => Type::Trit,
             Type::Array(e, _) | Type::List(e) => {
                 let raw = if **e == Type::Unknown {
                     hint_a.unwrap_or(Type::Unknown)
@@ -7527,7 +7743,7 @@ impl FnBuilder {
             other => other.clone(),
         };
         let elem_b = match bv.dec_ty.unwrap_read_only() {
-            Type::Bytes => Type::B8,
+            Type::Bytes => Type::Trit,
             Type::Array(e, _) | Type::List(e) => {
                 let raw = if **e == Type::Unknown {
                     hint_b.unwrap_or(Type::Unknown)
@@ -7640,7 +7856,7 @@ impl FnBuilder {
         self.emit_fail_return_check();
         Ok(Val {
             reg: out_dec,
-            dec_ty: Type::Int,
+            dec_ty: Type::Trit,
         })
     }
 
@@ -7784,7 +8000,7 @@ impl FnBuilder {
         let mut elem_ty = pos
             .iter()
             .find_map(|v| match v.dec_ty.unwrap_read_only() {
-                Type::Bytes => Some(Type::B8),
+                Type::Bytes => Some(Type::Trit),
                 Type::Array(e, _) | Type::List(e) if **e != Type::Unknown => {
                     Some(e.unwrap_read_only().clone())
                 }
@@ -7801,7 +8017,7 @@ impl FnBuilder {
                     .cloned()
             })
             .or_else(|| hint.map(|h| h.unwrap_read_only().clone()))
-            .unwrap_or(Type::Int);
+            .unwrap_or(Type::Trit);
         elem_ty = elem_ty.unwrap_read_only().clone();
 
         match (op, pos.as_slice(), &elem_ty) {
@@ -7815,6 +8031,18 @@ impl FnBuilder {
                 Ok(Val {
                     reg: r,
                     dec_ty: Type::Int,
+                })
+            }
+            ("sum", [seq], Type::Trit) => {
+                let r = self.fresh_reg();
+                self.line(&format!(
+                    "  {r} = call i64 @aod_rt_sum_trit(ptr %ctx, i64 {})",
+                    seq.reg
+                ));
+                self.emit_fail_return_check();
+                Ok(Val {
+                    reg: r,
+                    dec_ty: Type::Trit,
                 })
             }
             ("sum", [seq], Type::B8) => {
@@ -7855,7 +8083,23 @@ impl FnBuilder {
                     dec_ty: Type::Ratio,
                 })
             }
-            ("sum", [seq], Type::QExt(inner)) if **inner == Type::Ratio => {
+            ("sum", [seq], Type::TritRatio) => {
+                let out = self.alloc_temp("%DecRatio");
+                self.line(&format!(
+                    "  call void @aod_rt_sum_trit_ratio(ptr %ctx, i64 {}, ptr {out})",
+                    seq.reg
+                ));
+                self.emit_fail_return_check();
+                let r = self.fresh_reg();
+                self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
+                Ok(Val {
+                    reg: r,
+                    dec_ty: Type::TritRatio,
+                })
+            }
+            ("sum", [seq], Type::QExt(inner))
+                if matches!(**inner, Type::TritRatio | Type::Ratio) =>
+            {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_sum_qext_ratio(ptr %ctx, i64 {})",
@@ -7864,7 +8108,7 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Ok(Val {
                     reg: r,
-                    dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                    dec_ty: Type::QExt(inner.clone()),
                 })
             }
             ("dot", [a, b], Type::Int) => {
@@ -7877,6 +8121,18 @@ impl FnBuilder {
                 Ok(Val {
                     reg: r,
                     dec_ty: Type::Int,
+                })
+            }
+            ("dot", [a, b], Type::Trit) => {
+                let r = self.fresh_reg();
+                self.line(&format!(
+                    "  {r} = call i64 @aod_rt_dot_trit(ptr %ctx, i64 {}, i64 {})",
+                    a.reg, b.reg
+                ));
+                self.emit_fail_return_check();
+                Ok(Val {
+                    reg: r,
+                    dec_ty: Type::Trit,
                 })
             }
             ("dot", [a, b], Type::B8) => {
@@ -7917,7 +8173,23 @@ impl FnBuilder {
                     dec_ty: Type::Ratio,
                 })
             }
-            ("dot", [a, b], Type::QExt(inner)) if **inner == Type::Ratio => {
+            ("dot", [a, b], Type::TritRatio) => {
+                let out = self.alloc_temp("%DecRatio");
+                self.line(&format!(
+                    "  call void @aod_rt_dot_trit_ratio(ptr %ctx, i64 {}, i64 {}, ptr {out})",
+                    a.reg, b.reg
+                ));
+                self.emit_fail_return_check();
+                let r = self.fresh_reg();
+                self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
+                Ok(Val {
+                    reg: r,
+                    dec_ty: Type::TritRatio,
+                })
+            }
+            ("dot", [a, b], Type::QExt(inner))
+                if matches!(**inner, Type::TritRatio | Type::Ratio) =>
+            {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_dot_qext_ratio(ptr %ctx, i64 {}, i64 {})",
@@ -7926,7 +8198,7 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Ok(Val {
                     reg: r,
-                    dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                    dec_ty: Type::QExt(inner.clone()),
                 })
             }
             _ => Err(Diagnostic::at_line(
@@ -8262,9 +8534,10 @@ impl FnBuilder {
                 })
             }
             ("superpose_cancel", [a, b])
-                if *a.dec_ty.unwrap_read_only() == Type::Int
-                    && *b.dec_ty.unwrap_read_only() == Type::Int =>
+                if matches!(a.dec_ty.unwrap_read_only(), Type::Int | Type::Trit)
+                    && a.dec_ty.unwrap_read_only() == b.dec_ty.unwrap_read_only() =>
             {
+                let out_ty = a.dec_ty.unwrap_read_only().clone();
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_int_superpose_cancel(ptr %ctx, i64 {}, i64 {})",
@@ -8273,7 +8546,7 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Ok(Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: out_ty,
                 })
             }
             _ => Err(Diagnostic::at_line(
@@ -8298,9 +8571,9 @@ impl FnBuilder {
             .collect();
 
         let res: Val = match (canon, arg_tys.as_slice()) {
-            // --- Core constructors & exact conversions ---
+            // --- Core constructors & exact hardware <-> balanced-ternary boundary bridges ---
             ("t1", [Type::T1]) => vals[0].clone(),
-            ("t1", [Type::Int]) => {
+            ("t1", [Type::Int | Type::Trit]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i8 @aod_rt_int_to_t1(ptr %ctx, i64 {})",
@@ -8313,7 +8586,7 @@ impl FnBuilder {
                 }
             }
             ("q4", [Type::Q4]) => vals[0].clone(),
-            ("q4", [Type::Int]) => {
+            ("q4", [Type::Int | Type::Trit]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i8 @aod_rt_int_to_q4(ptr %ctx, i64 {})",
@@ -8345,7 +8618,7 @@ impl FnBuilder {
                 }
             }
             ("b8", [Type::B8]) => vals[0].clone(),
-            ("b8", [Type::Int]) => {
+            ("b8", [Type::Int | Type::Trit]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i8 @aod_rt_int_to_b8(ptr %ctx, i64 {})",
@@ -8391,7 +8664,7 @@ impl FnBuilder {
                 }
             }
             ("b64", [Type::B64]) => vals[0].clone(),
-            ("b64", [Type::Int]) => {
+            ("b64", [Type::Int | Type::Trit]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_int_to_b64_view(ptr %ctx, i64 {})",
@@ -8436,8 +8709,22 @@ impl FnBuilder {
                 }
             }
             ("int", [Type::Int]) => vals[0].clone(),
-            ("int", [Type::T1]) => {
+            ("int", [Type::Trit]) => Val {
+                reg: vals[0].reg.clone(),
+                dec_ty: Type::Int,
+            },
+            ("trit", [Type::Trit]) => vals[0].clone(),
+            ("trit", [Type::Int]) => Val {
+                reg: vals[0].reg.clone(),
+                dec_ty: Type::Trit,
+            },
+            ("int" | "trit", [Type::T1]) => {
                 // In 2-bit Trit-Boxed representation: -1 -> 2 (0b10), 0 -> 0 (0b00), +1 -> 1 (0b01)
+                let out_ty = if canon == "trit" {
+                    Type::Trit
+                } else {
+                    Type::Int
+                };
                 let is_neg = self.fresh_reg();
                 let is_pos = self.fresh_reg();
                 let s1 = self.fresh_reg();
@@ -8448,30 +8735,30 @@ impl FnBuilder {
                 self.line(&format!("  {s2} = select i1 {is_neg}, i64 2, i64 {s1}"));
                 Val {
                     reg: s2,
-                    dec_ty: Type::Int,
+                    dec_ty: out_ty,
                 }
             }
-            ("int", [Type::Q4]) => {
+            ("int" | "trit", [Type::Q4 | Type::B8]) => {
+                let out_ty = if canon == "trit" {
+                    Type::Trit
+                } else {
+                    Type::Int
+                };
                 let u = self.fresh_reg();
                 let r = self.fresh_reg();
                 self.line(&format!("  {u} = zext i8 {} to i64", vals[0].reg));
                 self.line(&format!("  {r} = call i64 @__aod_fast_pack_t32(i64 {u})"));
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: out_ty,
                 }
             }
-            ("int", [Type::B8]) => {
-                let u = self.fresh_reg();
-                let r = self.fresh_reg();
-                self.line(&format!("  {u} = zext i8 {} to i64", vals[0].reg));
-                self.line(&format!("  {r} = call i64 @__aod_fast_pack_t32(i64 {u})"));
-                Val {
-                    reg: r,
-                    dec_ty: Type::Int,
-                }
-            }
-            ("int", [Type::B64]) => {
+            ("int" | "trit", [Type::B64]) => {
+                let out_ty = if canon == "trit" {
+                    Type::Trit
+                } else {
+                    Type::Int
+                };
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_int_from_b64_view(ptr %ctx, i64 {})",
@@ -8480,10 +8767,15 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: out_ty,
                 }
             }
-            ("int", [Type::Ratio]) => {
+            ("int", [Type::Ratio]) | ("trit", [Type::TritRatio]) => {
+                let out_ty = if canon == "trit" {
+                    Type::Trit
+                } else {
+                    Type::Int
+                };
                 let (na, da) = self.extract_ratio_words(&vals[0].reg);
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -8492,11 +8784,25 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: out_ty,
                 }
             }
             ("ratio", [Type::Ratio]) => vals[0].clone(),
-            ("ratio", [Type::Int]) => {
+            ("ratio", [Type::TritRatio]) => Val {
+                reg: vals[0].reg.clone(),
+                dec_ty: Type::Ratio,
+            },
+            ("trit_ratio", [Type::TritRatio]) => vals[0].clone(),
+            ("trit_ratio", [Type::Ratio]) => Val {
+                reg: vals[0].reg.clone(),
+                dec_ty: Type::TritRatio,
+            },
+            ("ratio", [Type::Int]) | ("trit_ratio", [Type::Trit]) => {
+                let out_ty = if canon == "trit_ratio" {
+                    Type::TritRatio
+                } else {
+                    Type::Ratio
+                };
                 let is_inl = self.fresh_reg();
                 let inl_lbl = self.fresh_label("rat_int_inl");
                 let slow_lbl = self.fresh_label("rat_int_slow");
@@ -8531,10 +8837,15 @@ impl FnBuilder {
                 self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
                 Val {
                     reg: r,
-                    dec_ty: Type::Ratio,
+                    dec_ty: out_ty,
                 }
             }
-            ("ratio", [Type::T1]) => {
+            ("ratio" | "trit_ratio", [Type::T1]) => {
+                let out_ty = if canon == "trit_ratio" {
+                    Type::TritRatio
+                } else {
+                    Type::Ratio
+                };
                 let is_neg = self.fresh_reg();
                 let is_pos = self.fresh_reg();
                 let s1 = self.fresh_reg();
@@ -8549,10 +8860,15 @@ impl FnBuilder {
                 self.line(&format!("  {p1} = insertvalue %DecRatio {p0}, i64 1, 1"));
                 Val {
                     reg: p1,
-                    dec_ty: Type::Ratio,
+                    dec_ty: out_ty,
                 }
             }
-            ("ratio", [Type::Int, Type::Int]) => {
+            ("ratio", [Type::Int, Type::Int]) | ("trit_ratio", [Type::Trit, Type::Trit]) => {
+                let out_ty = if canon == "trit_ratio" {
+                    Type::TritRatio
+                } else {
+                    Type::Ratio
+                };
                 let out = self.alloc_temp("%DecRatio");
                 self.line(&format!(
                     "  call void @aod_rt_ratio_from_ints(ptr %ctx, i64 {}, i64 {}, ptr {out})",
@@ -8563,11 +8879,14 @@ impl FnBuilder {
                 self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
                 Val {
                     reg: r,
-                    dec_ty: Type::Ratio,
+                    dec_ty: out_ty,
                 }
             }
             ("num" | "den", [Type::Ratio]) => {
-                self.emit_ratio_num_or_den(&vals[0].reg, canon == "den")
+                self.emit_ratio_num_or_den(&vals[0].reg, canon == "den", Type::Int)
+            }
+            ("num" | "den", [Type::TritRatio]) => {
+                self.emit_ratio_num_or_den(&vals[0].reg, canon == "den", Type::Trit)
             }
             ("bytes", [Type::Bytes]) => vals[0].clone(),
             ("bytes", [Type::B64]) | ("b64_le_bytes", [Type::B64]) => {
@@ -8653,7 +8972,7 @@ impl FnBuilder {
                     dec_ty: Type::Bytes,
                 }
             }
-            ("slice_bytes", [Type::Bytes, Type::Int, Type::Int]) => {
+            ("slice_bytes", [Type::Bytes, Type::Trit | Type::Int, Type::Trit | Type::Int]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_bytes_slice(ptr %ctx, i64 {}, i64 {}, i64 {})",
@@ -8689,7 +9008,7 @@ impl FnBuilder {
                     dec_ty: Type::Bytes,
                 }
             }
-            ("pack", [Type::Int]) => {
+            ("pack", [Type::Int | Type::Trit]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_int_pack_t32(ptr %ctx, i64 {})",
@@ -8698,10 +9017,10 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: arg_tys[0].clone(),
                 }
             }
-            ("unpack", [Type::Int]) => {
+            ("unpack", [Type::Int | Type::Trit]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_int_unpack_t32(ptr %ctx, i64 {})",
@@ -8710,10 +9029,10 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: arg_tys[0].clone(),
                 }
             }
-            ("unpack_t9", [Type::Int]) => {
+            ("unpack_t9", [Type::Int | Type::Trit]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_unpack_t9_int(ptr %ctx, i64 {})",
@@ -8722,7 +9041,7 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: arg_tys[0].clone(),
                 }
             }
             ("unpack_t9", [Type::B64]) => {
@@ -8737,7 +9056,8 @@ impl FnBuilder {
                     dec_ty: Type::Int,
                 }
             }
-            ("pack_ratio", [Type::Ratio]) => {
+            ("pack_ratio", [Type::Ratio | Type::TritRatio])
+            | ("pack_trit_ratio", [Type::TritRatio]) => {
                 let (na, da) = self.extract_ratio_words(&vals[0].reg);
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -8749,7 +9069,12 @@ impl FnBuilder {
                     dec_ty: Type::B64,
                 }
             }
-            ("unpack_ratio", [Type::B64]) => {
+            ("unpack_ratio" | "unpack_trit_ratio", [Type::B64]) => {
+                let out_ty = if canon == "unpack_trit_ratio" {
+                    Type::TritRatio
+                } else {
+                    Type::Ratio
+                };
                 let out = self.alloc_temp("%DecRatio");
                 self.line(&format!(
                     "  call void @aod_rt_unpack_ratio(ptr %ctx, i64 {}, ptr {out})",
@@ -8760,21 +9085,21 @@ impl FnBuilder {
                 self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
                 Val {
                     reg: r,
-                    dec_ty: Type::Ratio,
+                    dec_ty: out_ty,
                 }
             }
 
             // --- Algebra, ternary, & bit queries ---
-            ("neg", [Type::Int | Type::T1 | Type::Ratio]) => {
+            ("neg", [Type::Int | Type::Trit | Type::T1 | Type::Ratio | Type::TritRatio]) => {
                 self.emit_unary(cg, UnaryOp::Neg, vals[0].clone(), line)?
             }
-            ("neg", [Type::QExt(inner)]) if **inner == Type::Ratio => {
+            ("neg", [Type::QExt(inner)]) if matches!(**inner, Type::TritRatio | Type::Ratio) => {
                 self.emit_unary(cg, UnaryOp::Neg, vals[0].clone(), line)?
             }
             ("bitnot", [Type::B8 | Type::B64 | Type::Q4]) => {
                 self.emit_unary(cg, UnaryOp::BitNot, vals[0].clone(), line)?
             }
-            ("abs", [Type::Int]) => {
+            ("abs", [Type::Int | Type::Trit]) => {
                 let sgn = self.fresh_reg();
                 let sgn_fn = if cg.plan.trit_ssa_promotion {
                     "@__aod_int_sgn"
@@ -8796,7 +9121,7 @@ impl FnBuilder {
                 ));
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: arg_tys[0].clone(),
                 }
             }
             ("abs", [Type::T1]) => {
@@ -8809,7 +9134,7 @@ impl FnBuilder {
                     dec_ty: Type::T1,
                 }
             }
-            ("abs", [Type::Ratio]) => {
+            ("abs", [Type::Ratio | Type::TritRatio]) => {
                 let (na, da) = self.extract_ratio_words(&vals[0].reg);
                 let sgn = self.fresh_reg();
                 self.line(&format!(
@@ -8826,10 +9151,10 @@ impl FnBuilder {
                 ));
                 Val {
                     reg: r,
-                    dec_ty: Type::Ratio,
+                    dec_ty: arg_tys[0].clone(),
                 }
             }
-            ("abs", [Type::QExt(inner)]) if **inner == Type::Ratio => {
+            ("abs", [Type::QExt(inner)]) if matches!(**inner, Type::TritRatio | Type::Ratio) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_qext_abs(ptr %ctx, i64 {})",
@@ -8838,14 +9163,14 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                    dec_ty: Type::QExt(inner.clone()),
                 }
             }
             ("sgn" | "signum", [Type::T1]) => Val {
                 reg: vals[0].reg.clone(),
                 dec_ty: Type::T1,
             },
-            ("sgn" | "signum", [Type::Int]) => {
+            ("sgn" | "signum", [Type::Int | Type::Trit]) => {
                 let callee = if cg.plan.trit_ssa_promotion {
                     "@__aod_int_sgn"
                 } else {
@@ -8859,7 +9184,7 @@ impl FnBuilder {
                     dec_ty: Type::T1,
                 }
             }
-            ("sgn" | "signum", [Type::Ratio]) => {
+            ("sgn" | "signum", [Type::Ratio | Type::TritRatio]) => {
                 let (na, da) = self.extract_ratio_words(&vals[0].reg);
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -8874,8 +9199,10 @@ impl FnBuilder {
             (
                 "min" | "max",
                 [Type::Int, Type::Int]
+                | [Type::Trit, Type::Trit]
                 | [Type::T1, Type::T1]
                 | [Type::Ratio, Type::Ratio]
+                | [Type::TritRatio, Type::TritRatio]
                 | [Type::B8, Type::B8]
                 | [Type::B64, Type::B64],
             ) => {
@@ -8887,7 +9214,8 @@ impl FnBuilder {
                 self.emit_binary(cg, op, vals[0].clone(), vals[1].clone(), line)?
             }
             ("min" | "max", [Type::QExt(a), Type::QExt(b)])
-                if **a == Type::Ratio && **b == Type::Ratio =>
+                if matches!(**a, Type::TritRatio | Type::Ratio)
+                    && matches!(**b, Type::TritRatio | Type::Ratio) =>
             {
                 let cmp = self.fresh_reg();
                 self.line(&format!(
@@ -8905,13 +9233,22 @@ impl FnBuilder {
                 ));
                 Val {
                     reg: r,
-                    dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                    dec_ty: Type::QExt(a.clone()),
                 }
             }
             ("clamp", [t0, t1, t2])
                 if t0 == t1
                     && t1 == t2
-                    && matches!(t0, Type::Int | Type::B8 | Type::B64 | Type::T1 | Type::Ratio) =>
+                    && matches!(
+                        t0,
+                        Type::Int
+                            | Type::Trit
+                            | Type::B8
+                            | Type::B64
+                            | Type::T1
+                            | Type::Ratio
+                            | Type::TritRatio
+                    ) =>
             {
                 let bad = self.emit_binary(cg, BinaryOp::Gt, vals[1].clone(), vals[2].clone(), line)?;
                 let bad_lbl = self.fresh_label("clamp_bad");
@@ -8947,7 +9284,7 @@ impl FnBuilder {
                     dec_ty: t0.clone(),
                 }
             }
-            ("pow", [Type::Int, Type::Int]) => {
+            ("pow", [Type::Int, Type::Int] | [Type::Trit, Type::Int] | [Type::Trit, Type::Trit]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_int_pow(ptr %ctx, i64 {}, i64 {})",
@@ -8956,10 +9293,15 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: arg_tys[0].clone(),
                 }
             }
-            ("pow", [Type::Ratio, Type::Int]) => {
+            (
+                "pow",
+                [Type::Ratio, Type::Int]
+                | [Type::TritRatio, Type::Int]
+                | [Type::TritRatio, Type::Trit],
+            ) => {
                 let (na, da) = self.extract_ratio_words(&vals[0].reg);
                 let out = self.alloc_temp("%DecRatio");
                 self.line(&format!(
@@ -8971,10 +9313,14 @@ impl FnBuilder {
                 self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
                 Val {
                     reg: r,
-                    dec_ty: Type::Ratio,
+                    dec_ty: arg_tys[0].clone(),
                 }
             }
-            ("gcd" | "lcm" | "trit_shl" | "trit_shr", [Type::Int, Type::Int]) => {
+            ("gcd" | "lcm", [Type::Int, Type::Int] | [Type::Trit, Type::Trit])
+            | (
+                "trit_shl" | "trit_shr",
+                [Type::Int, Type::Int] | [Type::Trit, Type::Int] | [Type::Trit, Type::Trit],
+            ) => {
                 let callee = match canon {
                     "gcd" => "@aod_rt_int_gcd",
                     "lcm" => "@aod_rt_int_lcm",
@@ -8989,12 +9335,13 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: arg_tys[0].clone(),
                 }
             }
-            ("superpose_cancel", [Type::T1, Type::T1] | [Type::Int, Type::Int]) => {
-                self.emit_builtin("superpose_cancel", vals.to_vec(), line)?
-            }
+            (
+                "superpose_cancel",
+                [Type::T1, Type::T1] | [Type::Int, Type::Int] | [Type::Trit, Type::Trit],
+            ) => self.emit_builtin("superpose_cancel", vals.to_vec(), line)?,
             ("popcnt", [Type::B64]) => {
                 let cnt = self.fresh_reg();
                 let r = self.fresh_reg();
@@ -9014,7 +9361,7 @@ impl FnBuilder {
                 self.line(&format!("  {r} = call i64 @__aod_fast_pack_t32(i64 {cnt64})"));
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
                 }
             }
             ("popcnt_xor", [Type::Q4, Type::Q4]) => {
@@ -9030,7 +9377,7 @@ impl FnBuilder {
                 self.line(&format!("  {r} = call i64 @__aod_fast_pack_t32(i64 {c64})"));
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
                 }
             }
             ("is_hamming1", [Type::Q4, Type::Q4]) => {
@@ -9047,7 +9394,10 @@ impl FnBuilder {
                     dec_ty: Type::Bool,
                 }
             }
-            ("verify_sheddic_route" | "audit_sheddic_route", [Type::Int, Type::B8]) => {
+            (
+                "verify_sheddic_route" | "audit_sheddic_route",
+                [Type::Int | Type::Trit, Type::B8],
+            ) => {
                 let b8 = self.fresh_reg();
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -9061,7 +9411,10 @@ impl FnBuilder {
                     dec_ty: Type::Bool,
                 }
             }
-            ("verify_sheddic_route" | "audit_sheddic_route", [Type::Int, Type::Int]) => {
+            (
+                "verify_sheddic_route" | "audit_sheddic_route",
+                [Type::Int, Type::Int] | [Type::Trit, Type::Trit],
+            ) => {
                 let b8 = self.fresh_reg();
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -9075,7 +9428,10 @@ impl FnBuilder {
                     dec_ty: Type::Bool,
                 }
             }
-            ("verify_frg_cross_return", [Type::Int, Type::Int, Type::Int]) => {
+            (
+                "verify_frg_cross_return",
+                [Type::Int, Type::Int, Type::Int] | [Type::Trit, Type::Trit, Type::Trit],
+            ) => {
                 let b8 = self.fresh_reg();
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -9105,10 +9461,10 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
                 }
             }
-            ("range_seq", [Type::Int, Type::Int]) => {
+            ("range_seq", [Type::Trit | Type::Int, Type::Trit | Type::Int]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_range_seq(ptr %ctx, i64 {}, i64 {})",
@@ -9117,7 +9473,7 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::List(Box::new(Type::Int)),
+                    dec_ty: Type::List(Box::new(Type::Trit)),
                 }
             }
             ("push" | "list_push", [Type::Array(elem, _) | Type::List(elem), _]) => {
@@ -9166,7 +9522,7 @@ impl FnBuilder {
             }
             (
                 "slice" | "slice_seq",
-                [Type::Array(elem, _) | Type::List(elem), Type::Int, Type::Int],
+                [Type::Array(elem, _) | Type::List(elem), Type::Trit | Type::Int, Type::Trit | Type::Int],
             ) => {
                 let is_ro = vals[0].dec_ty.is_read_only();
                 let r = self.fresh_reg();
@@ -9185,7 +9541,7 @@ impl FnBuilder {
                     },
                 }
             }
-            ("set_at" | "array_set", [Type::Array(elem, n), Type::Int, _]) => {
+            ("set_at" | "array_set", [Type::Array(elem, n), Type::Trit | Type::Int, _]) => {
                 let eh = self.box_val_to_handle(&vals[2]);
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -9198,7 +9554,7 @@ impl FnBuilder {
                     dec_ty: Type::Array(elem.clone(), *n),
                 }
             }
-            ("set_at" | "list_set", [Type::List(elem), Type::Int, _]) => {
+            ("set_at" | "list_set", [Type::List(elem), Type::Trit | Type::Int, _]) => {
                 let eh = self.box_val_to_handle(&vals[2]);
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -9211,7 +9567,7 @@ impl FnBuilder {
                     dec_ty: Type::List(elem.clone()),
                 }
             }
-            ("list_set", [Type::Array(elem, _), Type::Int, _]) => {
+            ("list_set", [Type::Array(elem, _), Type::Trit | Type::Int, _]) => {
                 let eh = self.box_val_to_handle(&vals[2]);
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -9363,7 +9719,7 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
                 }
             }
 
@@ -9417,7 +9773,7 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
                 }
             }
             ("rate", [Type::Trace]) => {
@@ -9431,7 +9787,7 @@ impl FnBuilder {
                 self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
                 Val {
                     reg: r,
-                    dec_ty: Type::Ratio,
+                    dec_ty: Type::TritRatio,
                 }
             }
             ("fold", [Type::Trace, Type::Trace, Type::Bytes, Type::Bytes]) => {
@@ -9482,7 +9838,7 @@ impl FnBuilder {
                     dec_ty: Type::Coupling,
                 }
             }
-            ("contact", [Type::Coupling, Type::Int, Type::Int]) => {
+            ("contact", [Type::Coupling, Type::Trit | Type::Int, Type::Trit | Type::Int]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_coupling_contact(ptr %ctx, i64 {}, i64 {}, i64 {})",
@@ -9505,7 +9861,7 @@ impl FnBuilder {
                 self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
                 Val {
                     reg: r,
-                    dec_ty: Type::Ratio,
+                    dec_ty: Type::TritRatio,
                 }
             }
             ("lag" | "drift", [Type::Coupling]) => {
@@ -9519,10 +9875,13 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
                 }
             }
-            ("probability", [Type::Int, Type::Int, Type::Int, Type::T1]) => {
+            (
+                "probability",
+                [Type::Trit | Type::Int, Type::Trit | Type::Int, Type::Trit | Type::Int, Type::T1],
+            ) => {
                 let out = self.alloc_temp("%DecRatio");
                 self.line(&format!(
                     "  call void @aod_rt_probability(ptr %ctx, i64 {}, i64 {}, i64 {}, i8 {}, ptr {out})",
@@ -9533,7 +9892,7 @@ impl FnBuilder {
                 self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
                 Val {
                     reg: r,
-                    dec_ty: Type::Ratio,
+                    dec_ty: Type::TritRatio,
                 }
             }
 
@@ -9562,7 +9921,10 @@ impl FnBuilder {
                     dec_ty: Type::Support,
                 }
             }
-            ("support", [Type::Int, Type::Int, Type::Int, Type::Bool]) => {
+            (
+                "support",
+                [Type::Trit | Type::Int, Type::Trit | Type::Int, Type::Trit | Type::Int, Type::Bool],
+            ) => {
                 let b8 = self.fresh_reg();
                 let r = self.fresh_reg();
                 self.line(&format!("  {b8} = zext i1 {} to i8", vals[3].reg));
@@ -9585,10 +9947,10 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
                 }
             }
-            ("support_rd", [Type::Support, Type::Int]) => {
+            ("support_rd", [Type::Support, Type::Trit | Type::Int]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_support_rd(ptr %ctx, i64 {}, i64 {})",
@@ -9597,10 +9959,13 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
                 }
             }
-            ("support_pressure" | "support_overhang", [Type::Support, Type::Int, Type::Int, Type::Int]) => {
+            (
+                "support_pressure" | "support_overhang",
+                [Type::Support, Type::Trit | Type::Int, Type::Trit | Type::Int, Type::Trit | Type::Int],
+            ) => {
                 let callee = if canon == "support_pressure" {
                     "@aod_rt_support_pressure"
                 } else {
@@ -9614,10 +9979,10 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
                 }
             }
-            ("shedding_excess", [Type::Int, Type::Int]) => {
+            ("shedding_excess", [Type::Int, Type::Int] | [Type::Trit, Type::Trit]) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_shedding_excess(ptr %ctx, i64 {}, i64 {})",
@@ -9626,10 +9991,14 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: arg_tys[0].clone(),
                 }
             }
-            ("sadar_promote", [Type::Int, Type::Int, Type::Ratio]) => {
+            (
+                "sadar_promote",
+                [Type::Int, Type::Int, Type::Ratio]
+                | [Type::Trit, Type::Trit, Type::TritRatio],
+            ) => {
                 let (na, da) = self.extract_ratio_words(&vals[2].reg);
                 let out = self.alloc_temp("%DecRatio");
                 self.line(&format!(
@@ -9641,7 +10010,7 @@ impl FnBuilder {
                 self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
                 Val {
                     reg: r,
-                    dec_ty: Type::Ratio,
+                    dec_ty: arg_tys[2].clone(),
                 }
             }
             ("boundary_of", [Type::Box3 | Type::Window | Type::Range | Type::SimResult]) => {
@@ -9664,12 +10033,19 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
                 }
             }
             (
                 "native_cadence_ratio",
-                [Type::Bytes, Type::Int, Type::Bytes, Type::Int, Type::Bool, Type::Int],
+                [
+                    Type::Bytes,
+                    Type::Trit | Type::Int,
+                    Type::Bytes,
+                    Type::Trit | Type::Int,
+                    Type::Bool,
+                    Type::Trit | Type::Int,
+                ],
             ) => {
                 let b8 = self.fresh_reg();
                 let out = self.alloc_temp("%DecRatio");
@@ -9683,12 +10059,12 @@ impl FnBuilder {
                 self.line(&format!("  {r} = load %DecRatio, ptr {out}"));
                 Val {
                     reg: r,
-                    dec_ty: Type::Ratio,
+                    dec_ty: Type::TritRatio,
                 }
             }
             (
                 "single_contact_association",
-                [Type::Bytes, Type::Bytes, Type::Bytes, Type::Window, Type::Int],
+                [Type::Bytes, Type::Bytes, Type::Bytes, Type::Window, Type::Trit | Type::Int],
             ) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -9701,7 +10077,10 @@ impl FnBuilder {
                     dec_ty: Type::CadenceAssociation,
                 }
             }
-            ("recipient_eval_demo", [Type::Int, Type::Int, Type::Window]) => {
+            (
+                "recipient_eval_demo",
+                [Type::Trit | Type::Int, Type::Trit | Type::Int, Type::Window],
+            ) => {
                 let r = self.fresh_reg();
                 self.line(&format!(
                     "  {r} = call i64 @aod_rt_recipient_eval_demo(ptr %ctx, i64 {}, i64 {}, i64 {})",
@@ -9724,10 +10103,14 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                    dec_ty: Type::QExt(Box::new(Type::TritRatio)),
                 }
             }
-            ("aod::qext::qext_from_ratio", [Type::Ratio]) => {
+            (
+                "aod::qext::qext_from_ratio",
+                [Type::Ratio | Type::TritRatio],
+            )
+            | ("aod::qext::qext_from_trit_ratio", [Type::TritRatio]) => {
                 let (na, da) = self.extract_ratio_words(&vals[0].reg);
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -9736,7 +10119,7 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                    dec_ty: Type::QExt(Box::new(Type::TritRatio)),
                 }
             }
             (
@@ -9745,7 +10128,9 @@ impl FnBuilder {
                 | "aod::qext::qext_mul"
                 | "aod::qext::qext_div",
                 [Type::QExt(a), Type::QExt(b)],
-            ) if **a == Type::Ratio && **b == Type::Ratio => {
+            ) if matches!(**a, Type::TritRatio | Type::Ratio)
+                && matches!(**b, Type::TritRatio | Type::Ratio) =>
+            {
                 let op_code: u8 = match canon {
                     "aod::qext::qext_add" => 0,
                     "aod::qext::qext_sub" => 1,
@@ -9760,7 +10145,7 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                    dec_ty: Type::QExt(a.clone()),
                 }
             }
             (
@@ -9768,7 +10153,7 @@ impl FnBuilder {
                 | "aod::qext::qext_render_bytes"
                 | "aod::qext::qext_to_bytes_exact",
                 [Type::QExt(a)],
-            ) if **a == Type::Ratio => {
+            ) if matches!(**a, Type::TritRatio | Type::Ratio) => {
                 let callee = if canon == "aod::qext::qext_to_bytes_exact" {
                     "@aod_rt_qext_to_bytes_exact"
                 } else {
@@ -9785,8 +10170,8 @@ impl FnBuilder {
                     dec_ty: Type::QExt(Box::new(Type::Bytes)),
                 }
             }
-            ("aod::qext::qext_round_half_even", [Type::QExt(a), Type::Int])
-                if **a == Type::Ratio =>
+            ("aod::qext::qext_round_half_even", [Type::QExt(a), Type::Trit | Type::Int])
+                if matches!(**a, Type::TritRatio | Type::Ratio) =>
             {
                 let r = self.fresh_reg();
                 self.line(&format!(
@@ -9796,15 +10181,15 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::QExt(Box::new(Type::Ratio)),
+                    dec_ty: Type::QExt(a.clone()),
                 }
             }
             (
                 "aod::qext::qext_format_fixed"
                 | "aod::qext::qext_format_fixed_bytes"
                 | "aod::qext::qext_format_bytes_fixed",
-                [Type::QExt(a), Type::Int],
-            ) if **a == Type::Ratio => {
+                [Type::QExt(a), Type::Trit | Type::Int],
+            ) if matches!(**a, Type::TritRatio | Type::Ratio) => {
                 let callee = if canon == "aod::qext::qext_format_bytes_fixed" {
                     "@aod_rt_qext_format_bytes_fixed"
                 } else {
@@ -9822,7 +10207,7 @@ impl FnBuilder {
                 }
             }
 
-            // --- Explicit `aod::sys` bootstrap I/O (`Effect::SysIo`) ---
+            // --- Explicit `aod::sys` bootstrap I/O & ELF64 target serializers (`Effect::SysIo`) ---
             ("aod::sys::cli_args", []) => {
                 let r = self.fresh_reg();
                 self.line(&format!("  {r} = call i64 @aod_rt_sys_cli_args(ptr %ctx)"));
@@ -9853,7 +10238,57 @@ impl FnBuilder {
                 self.emit_fail_return_check();
                 Val {
                     reg: r,
-                    dec_ty: Type::Int,
+                    dec_ty: Type::Trit,
+                }
+            }
+            ("aod::sys::octets", [Type::Array(elem, _) | Type::List(elem)])
+                if matches!(**elem, Type::Trit | Type::Int | Type::Unknown) =>
+            {
+                let r = self.fresh_reg();
+                self.line(&format!(
+                    "  {r} = call i64 @aod_rt_bytes_from_seq(ptr %ctx, i64 {})",
+                    vals[0].reg
+                ));
+                self.emit_fail_return_check();
+                Val {
+                    reg: r,
+                    dec_ty: Type::Bytes,
+                }
+            }
+            ("aod::sys::push_octet", [Type::Bytes, Type::Trit | Type::Int]) => {
+                let r = self.fresh_reg();
+                self.line(&format!(
+                    "  {r} = call i64 @aod_rt_bytes_push_octet(ptr %ctx, i64 {}, i64 {})",
+                    vals[0].reg, vals[1].reg
+                ));
+                self.emit_fail_return_check();
+                Val {
+                    reg: r,
+                    dec_ty: Type::Bytes,
+                }
+            }
+            (
+                "aod::sys::u16_le_bytes"
+                | "aod::sys::u32_le_bytes"
+                | "aod::sys::i32_le_bytes"
+                | "aod::sys::i64_le_bytes",
+                [Type::Trit | Type::Int],
+            ) => {
+                let kind: u8 = match canon {
+                    "aod::sys::u16_le_bytes" => 0,
+                    "aod::sys::u32_le_bytes" => 1,
+                    "aod::sys::i32_le_bytes" => 2,
+                    _ => 3,
+                };
+                let r = self.fresh_reg();
+                self.line(&format!(
+                    "  {r} = call i64 @aod_rt_le_bytes_from_int(ptr %ctx, i64 {}, i8 {kind})",
+                    vals[0].reg
+                ));
+                self.emit_fail_return_check();
+                Val {
+                    reg: r,
+                    dec_ty: Type::Bytes,
                 }
             }
 
@@ -9957,9 +10392,9 @@ impl FnBuilder {
                     bs_v.reg
                 ));
                 self.emit_fail_return_check();
-                let dxv = self.unbox_handle_to_val(&dxh, &Type::Int);
-                let dyv = self.unbox_handle_to_val(&dyh, &Type::Int);
-                let dzv = self.unbox_handle_to_val(&dzh, &Type::Int);
+                let dxv = self.unbox_handle_to_val(&dxh, &Type::Trit);
+                let dyv = self.unbox_handle_to_val(&dyh, &Type::Trit);
+                let dzv = self.unbox_handle_to_val(&dzh, &Type::Trit);
                 (dxv.reg, dyv.reg, dzv.reg)
             } else {
                 ("0".to_string(), "0".to_string(), "0".to_string())
@@ -10017,9 +10452,9 @@ impl FnBuilder {
                 pos_v.reg
             ));
             self.emit_fail_return_check();
-            let xv = self.unbox_handle_to_val(&xh, &Type::Int);
-            let yv = self.unbox_handle_to_val(&yh, &Type::Int);
-            let zv = self.unbox_handle_to_val(&zh, &Type::Int);
+            let xv = self.unbox_handle_to_val(&xh, &Type::Trit);
+            let yv = self.unbox_handle_to_val(&yh, &Type::Trit);
+            let zv = self.unbox_handle_to_val(&zh, &Type::Trit);
             let dir_code = inj.dir.to_code();
             let orient_v = self.emit_expr(cg, &inj.orient)?;
             let shells_v = self.emit_expr(cg, &inj.shells)?;
@@ -10115,8 +10550,8 @@ impl FnBuilder {
 fn seq_elem_type(ty: &Type) -> Option<Type> {
     match ty.unwrap_read_only() {
         Type::Array(e, _) | Type::List(e) => Some((**e).clone()),
-        Type::Range => Some(Type::Int),
-        Type::Bytes => Some(Type::B8),
+        Type::Range => Some(Type::Trit),
+        Type::Bytes => Some(Type::Trit),
         _ => None,
     }
 }
@@ -10125,8 +10560,8 @@ fn extract_seq_elem_and_fixed(ty: &Type) -> (Type, Option<usize>) {
     match ty.unwrap_read_only() {
         Type::Array(e, n) => ((**e).clone(), Some(*n)),
         Type::List(e) => ((**e).clone(), None),
-        Type::Range => (Type::Int, None),
-        Type::Bytes => (Type::B8, None),
+        Type::Range => (Type::Trit, None),
+        Type::Bytes => (Type::Trit, None),
         other => (other.clone(), None),
     }
 }
@@ -10292,7 +10727,7 @@ fn qualifies_for_unboxed_evolve(
     if multi_arms.len() != 1 || !matches!(param_types.len(), 2 | 3) {
         return false;
     }
-    if param_types[1] != Type::Int || &param_types[0] != ret_type {
+    if param_types[1] != Type::Trit || &param_types[0] != ret_type {
         return false;
     }
     let Type::Tuple(ref state_elems) = param_types[0] else {
@@ -10457,6 +10892,7 @@ declare void @aod_rt_ratio_pow(ptr, i64, i64, i64, ptr)
 
 declare void @aod_rt_emit_null(ptr)
 declare void @aod_rt_emit_int(ptr, i64)
+declare void @aod_rt_emit_trit(ptr, i64)
 declare void @aod_rt_emit_bool(ptr, i8)
 declare void @aod_rt_emit_qext_bool(ptr, i8)
 declare void @aod_rt_emit_qext_bytes(ptr, i64)
@@ -10465,6 +10901,7 @@ declare void @aod_rt_emit_b8(ptr, i8)
 declare void @aod_rt_emit_b64(ptr, i64)
 declare void @aod_rt_emit_q4(ptr, i8)
 declare void @aod_rt_emit_ratio(ptr, i64, i64)
+declare void @aod_rt_emit_trit_ratio(ptr, i64, i64)
 declare void @aod_rt_emit_handle(ptr, i64)
 
 declare i64 @aod_rt_str_new(ptr, ptr, i64)
@@ -10472,6 +10909,7 @@ declare i64 @aod_rt_bytes_new(ptr, ptr, i64)
 declare i64 @aod_rt_bytes_from_seq(ptr, i64)
 declare i64 @aod_rt_bytes_from_b64(ptr, i64)
 declare i8 @aod_rt_bytes_get(ptr, i64, i64)
+declare i64 @aod_rt_bytes_get_trit(ptr, i64, i64)
 declare i64 @aod_rt_bytes_slice(ptr, i64, i64, i64)
 declare i64 @aod_rt_bytes_concat(ptr, i64, i64)
 declare i64 @aod_rt_bytes_sha256(ptr, i64)
@@ -10479,6 +10917,7 @@ declare i64 @aod_rt_bytes_hex(ptr, i64)
 declare i64 @aod_rt_str_from_bytes(ptr, i64)
 declare i64 @aod_rt_le_bytes_from_int(ptr, i64, i8)
 declare i64 @aod_rt_bytes_push(ptr, i64, i8)
+declare i64 @aod_rt_bytes_push_octet(ptr, i64, i64)
 
 declare i64 @aod_rt_sys_cli_args(ptr)
 declare i64 @aod_rt_sys_read_file_bytes(ptr, i64)
@@ -10490,6 +10929,8 @@ declare i64 @aod_rt_val_unit(ptr)
 declare i64 @aod_rt_val_null(ptr)
 declare i64 @aod_rt_val_from_int(ptr, i64)
 declare i64 @aod_rt_val_to_int(ptr, i64)
+declare i64 @aod_rt_val_from_trit(ptr, i64)
+declare i64 @aod_rt_val_to_trit(ptr, i64)
 declare i64 @aod_rt_val_from_bool(ptr, i8)
 declare i8 @aod_rt_val_to_bool(ptr, i64)
 declare i64 @aod_rt_val_from_qext_bool(ptr, i8)
@@ -10504,6 +10945,8 @@ declare i64 @aod_rt_val_from_q4(ptr, i8)
 declare i8 @aod_rt_val_to_q4(ptr, i64)
 declare i64 @aod_rt_val_from_ratio(ptr, i64, i64)
 declare void @aod_rt_val_to_ratio(ptr, i64, ptr)
+declare i64 @aod_rt_val_from_trit_ratio(ptr, i64, i64)
+declare void @aod_rt_val_to_trit_ratio(ptr, i64, ptr)
 
 declare i64 @aod_rt_addr8_parse(ptr, ptr, i64)
 declare i64 @aod_rt_addr8_from_str(ptr, i64)
@@ -10583,14 +11026,18 @@ declare void @aod_rt_seq_buf_push(ptr, i64, i64)
 declare i64 @aod_rt_seq_buf_finish(ptr, i64, i8)
 declare i64 @aod_rt_zip_seq(ptr, i64, i64)
 declare i64 @aod_rt_sum_int(ptr, i64)
+declare i64 @aod_rt_sum_trit(ptr, i64)
 declare i8 @aod_rt_sum_b8(ptr, i64)
 declare i8 @aod_rt_sum_t1(ptr, i64)
 declare void @aod_rt_sum_ratio(ptr, i64, ptr)
+declare void @aod_rt_sum_trit_ratio(ptr, i64, ptr)
 declare i64 @aod_rt_sum_qext_ratio(ptr, i64)
 declare i64 @aod_rt_dot_int(ptr, i64, i64)
+declare i64 @aod_rt_dot_trit(ptr, i64, i64)
 declare i8 @aod_rt_dot_b8(ptr, i64, i64)
 declare i8 @aod_rt_dot_t1(ptr, i64, i64)
 declare void @aod_rt_dot_ratio(ptr, i64, i64, ptr)
+declare void @aod_rt_dot_trit_ratio(ptr, i64, i64, ptr)
 declare i64 @aod_rt_dot_qext_ratio(ptr, i64, i64)
 declare i64 @aod_rt_tuple_new(ptr, ptr, i64)
 declare i64 @aod_rt_tuple_get(ptr, i64, i64)

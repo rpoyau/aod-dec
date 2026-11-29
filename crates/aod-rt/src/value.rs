@@ -3,9 +3,10 @@ use std::fmt::Write as _;
 
 use aod_core::bigint::BigInt;
 use aod_core::qext::QExtRatio;
-use aod_core::ratio::Ratio;
+use aod_core::ratio::{Ratio, TritRatio};
 use aod_core::support::SupportForm;
 use aod_core::ternary::{Addr8, B64, B8, Q4, T1};
+use aod_core::trit_int::TritInt;
 use aod_core::wavelet::{RecipientOutcome, RecipientOutcomeStage, SingleContactStageAssociation};
 use aod_core::witness::{Coupling, Fusion, Trace};
 
@@ -38,6 +39,7 @@ pub fn render_bytes_literal(bs: &[u8]) -> String {
 pub enum RtMapKey {
     Null,
     Int(BigInt),
+    Trit(TritInt),
     Bool(bool),
     Str(String),
     T1(T1),
@@ -46,6 +48,7 @@ pub enum RtMapKey {
     Bytes(Vec<u8>),
     Q4(Q4),
     Ratio(Ratio),
+    TritRatio(TritRatio),
     Addr8(Addr8),
     Support(SupportForm),
     Array(Vec<RtMapKey>),
@@ -64,6 +67,7 @@ impl RtMapKey {
         match v {
             RtValue::Null => Ok(RtMapKey::Null),
             RtValue::Int(n) => Ok(RtMapKey::Int(n.clone())),
+            RtValue::Trit(n) => Ok(RtMapKey::Trit(n.clone())),
             RtValue::Bool(b) => Ok(RtMapKey::Bool(*b)),
             RtValue::Str(s) => Ok(RtMapKey::Str(s.clone())),
             RtValue::T1(t) => Ok(RtMapKey::T1(*t)),
@@ -72,6 +76,7 @@ impl RtMapKey {
             RtValue::Bytes(bs) => Ok(RtMapKey::Bytes((**bs).clone())),
             RtValue::Q4(q) => Ok(RtMapKey::Q4(*q)),
             RtValue::Ratio(r) => Ok(RtMapKey::Ratio(r.clone())),
+            RtValue::TritRatio(r) => Ok(RtMapKey::TritRatio(r.clone())),
             RtValue::Addr8(a) => Ok(RtMapKey::Addr8(a.clone())),
             RtValue::Support(s) => Ok(RtMapKey::Support(s.clone())),
             RtValue::Array(elems) => {
@@ -109,6 +114,7 @@ impl RtMapKey {
         match self {
             RtMapKey::Null => RtValue::Null,
             RtMapKey::Int(n) => RtValue::Int(n.clone()),
+            RtMapKey::Trit(n) => RtValue::Trit(n.clone()),
             RtMapKey::Bool(b) => RtValue::Bool(*b),
             RtMapKey::Str(s) => RtValue::Str(s.clone()),
             RtMapKey::T1(t) => RtValue::T1(*t),
@@ -117,6 +123,7 @@ impl RtMapKey {
             RtMapKey::Bytes(bs) => RtValue::Bytes(std::sync::Arc::new(bs.clone())),
             RtMapKey::Q4(q) => RtValue::Q4(*q),
             RtMapKey::Ratio(r) => RtValue::Ratio(r.clone()),
+            RtMapKey::TritRatio(r) => RtValue::TritRatio(r.clone()),
             RtMapKey::Addr8(a) => RtValue::Addr8(a.clone()),
             RtMapKey::Support(s) => RtValue::Support(s.clone()),
             RtMapKey::Array(elems) => {
@@ -162,6 +169,7 @@ pub enum RtValue {
     Unit,
     Null,
     Int(BigInt),
+    Trit(TritInt),
     Bool(bool),
     Str(String),
     T1(T1),
@@ -170,6 +178,7 @@ pub enum RtValue {
     Bytes(std::sync::Arc<Vec<u8>>),
     Q4(Q4),
     Ratio(Ratio),
+    TritRatio(TritRatio),
     Addr8(Addr8),
     Support(SupportForm),
     Window(i64, i64),
@@ -200,6 +209,7 @@ impl RtValue {
             RtValue::Unit => "()".to_string(),
             RtValue::Null => "null".to_string(),
             RtValue::Int(n) => n.to_decimal_string(),
+            RtValue::Trit(n) => n.to_decimal_string(),
             RtValue::Bool(b) => if *b { "true" } else { "false" }.to_string(),
             RtValue::Str(s) => s.clone(),
             RtValue::T1(v) => v.render(),
@@ -208,6 +218,9 @@ impl RtValue {
             RtValue::Bytes(bs) => render_bytes_literal(bs),
             RtValue::Q4(v) => v.render(),
             RtValue::Ratio(r) => r.render(),
+            RtValue::TritRatio(r) => {
+                format!("{}/{}", r.num().to_decimal_string(), r.den().to_decimal_string())
+            }
             RtValue::Addr8(a) => a.render(),
             RtValue::Support(s) => s.render(),
             RtValue::Window(u, v) => format!("({u}, {v}]"),

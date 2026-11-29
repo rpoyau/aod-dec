@@ -443,11 +443,11 @@ fn generate_double_slit_json(
 
     let driver = "\
 use aod::core:
-    int, len, each
+    trit, len, each
 use stdlib::aod::boundary:
     DoubleSlitBin, double_slit_eval, double_slit_bins
 
-dec emit_bin(b: DoubleSlitBin) -> int:
+dec emit_bin(b: DoubleSlitBin) -> trit:
     emit b.k
     emit b.s
     emit b.t0
@@ -455,11 +455,11 @@ dec emit_bin(b: DoubleSlitBin) -> int:
     emit b.tx
     emit b.obs
     emit b.delta
-    emit int(b.sign)
+    emit trit(b.sign)
     emit b.mag
     0
 
-dec main() -> int:
+dec main() -> trit:
     let ds = double_slit_eval()
     emit ds.sum_t0
     emit ds.sum_cx
@@ -467,7 +467,7 @@ dec main() -> int:
     emit ds.sum_obs
     emit ds.sum_delta
     emit ds.sum_mag
-    emit int(ds.center_sign)
+    emit trit(ds.center_sign)
     emit ds.center_mag
     let bins = double_slit_bins()
     emit len(bins)
@@ -614,7 +614,7 @@ use aod::core:
     len, each
 use stdlib::aod::cells::disk_enclosure
 
-dec emit_disk(n: int) -> int:
+dec emit_disk(n: trit) -> trit:
     let d = disk_enclosure(n)
     emit d.n
     emit d.a_minus
@@ -623,7 +623,7 @@ dec emit_disk(n: int) -> int:
     emit d.excess
     0
 
-dec main() -> int:
+dec main() -> trit:
     let ns = [1, 2, 4, 8, 16]
     emit len(ns)
     each(ns, emit_disk)

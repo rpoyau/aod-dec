@@ -152,7 +152,7 @@ observe WitnessProbe:
     tracer check_view(view):
         let _w = view.shedding_witnesses_json
 
-dec main() -> int:
+dec main() -> trit:
     let r = simulate CoupledPair over 12 ticks with WitnessProbe
     emit r.shedding_event_count
     emit r.final_state_hash
@@ -330,7 +330,7 @@ prepare SweepVsStaticMov in MovingOpenBox:
 prepare SweepVsStaticRef in StaticOpenBox:
     inject 3:3:6 at (1, 4, 4) dir +X orient +1t shells 1
 
-dec main() -> int:
+dec main() -> trit:
     let r = simulate ThreeTermPrep over 1 ticks
     let r_mov = simulate SweepVsStaticMov over 2 ticks
     let r_ref = simulate SweepVsStaticRef over 2 ticks
@@ -397,7 +397,7 @@ prepare FusePair in FuseBox:
     inject 3:3:6 at (1, 4, 4) dir +X orient +1t shells 1
     inject 3:3:6 at (7, 4, 4) dir -X orient -1t shells 1
 
-dec main() -> int:
+dec main() -> trit:
     let r_short = simulate ShortPair over 12 ticks
     let r_wide = simulate WidePair over 12 ticks
     let r_fuse = simulate FusePair over 6 ticks
@@ -470,7 +470,7 @@ prepare ChiralB in CoupledChamber:
     inject 3:3:6 at (1, 4, 4) dir +X orient -1t shells 1
     inject 3:3:6 at (7, 4, 4) dir -X orient +1t shells 1
 
-dec main() -> int:
+dec main() -> trit:
     let a = simulate ChiralA over 12 ticks
     let b = simulate ChiralB over 12 ticks
     assert a.ticks == b.ticks

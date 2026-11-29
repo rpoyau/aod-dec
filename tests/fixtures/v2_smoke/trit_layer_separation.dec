@@ -1,0 +1,115 @@
+##! Smoke Verification: Pure Balanced-Ternary Layer (`t1`, `trit`, and `trit_ratio`).
+##!
+##! Exercises `t1`, `trit`, `trit_ratio`, >32-trit arbitrary-precision spill, division-free
+##! balanced-ternary Stein GCD canonicalization, rank lifting, adverbs, discrete boundary `∂`,
+##! `sum`, `dot`, `map[trit, trit_ratio]`, pattern matching, and quarantined
+##! `aod::qext::qext_from_trit_ratio` with zero exposed hardware primitives.
+
+use aod::core:
+    abs, clamp, den, dot, gcd, lcm, max, min, mux, num, pow, sgn, sum, superpose_cancel,
+    t1, trit, trit_ratio, trit_shl, trit_shr
+use aod::qext:
+    qext_from_trit_ratio, qext_render
+use stdlib::aod::trit:
+    TritDelta3, flip_trit_phase, trit_delta3, trit_normalize_four, trit_quadrance_and_spread,
+    trit_r02_gap, trit_ratio_canonical, trit_role_sums_four, trit_sadar_pair,
+    trit_shedding_excess
+
+## Classify a balanced-ternary scalar via pattern matching on `trit` literals.
+dec classify_trit:
+    (-1tr) -> t1:
+        return -1t
+    (0tr) -> t1:
+        return 0t
+    (1tr) -> t1:
+        return 1t
+    (x: trit) where x > 1tr -> t1:
+        return 1t
+    (_: trit) -> t1:
+        return -1t
+
+## Classify a balanced-ternary ratio via pattern matching on `trit_ratio` literals.
+dec classify_trit_ratio:
+    (0/1tr) -> trit:
+        return 0
+    (1/3tr) -> trit:
+        return 1
+    (_: trit_ratio) -> trit:
+        return 2
+
+## Run all pure balanced-ternary invariants across VM, AOT, and ORC LLJIT.
+dec main() -> trit:
+    # 1. Pure balanced-ternary scalars & division-free Stein GCD ratios
+    let a: trit = 13tr
+    let b: trit = -4tr
+    assert a + b == 9
+    assert a - b == 17
+    assert a * b == -52
+    assert a // 3 == 4
+    assert a % 3 == 1
+    assert a / 26 == 1/2tr
+    assert (1t / -1t) == -1/1tr
+    assert flip_trit_phase(a) == -13
+    assert flip_trit_phase(-926510094425920) == 926510094425920
+    assert superpose_cancel(22, -22) == 0
+    assert gcd(18, 12) == 6
+    assert lcm(4, 6) == 12
+    assert trit_shl(2, 3) == 54
+    assert trit_shr(54, 3) == 2
+    assert pow(3, 4) == 81
+    assert clamp(10, -2, 5) == 5
+
+    # 2. >32-trit arbitrary-precision spill in `trit` and `trit_ratio`
+    let big: trit = pow(3, 40)
+    assert big > 926510094425920
+    let big_r: trit_ratio = (big * 2) / (big * 6)
+    assert big_r == 1/3tr
+    assert big_r.num == 1 and big_r.den == 3
+    assert num(big_r) == 1 and den(big_r) == 3
+    assert sgn(-big_r) == -1t and abs(-big_r) == 1/3tr
+
+    # 3. Canonical balanced-ternary ratio reduction & unit conversions (`t1`, `trit`, `trit_ratio`)
+    assert trit(1t) == 1 and trit(-1t) == -1 and t1(1) == 1t
+    let r_canon: trit_ratio = trit_ratio_canonical(-7/15tr)
+    assert r_canon == -7/15tr
+    assert trit_ratio(-14, 30) == -7/15tr
+    assert trit_ratio(1t) == 1/1tr
+
+    # 4. Rank lifting, adverbs, discrete boundary ∂, sum, dot, map, patterns
+    let tv: [trit; 3] = [1, 4, 9]
+    assert (+/ tv) == 14
+    assert sum(tv) == 14
+    assert dot(tv, [2, 3, -1]) == 5
+    assert ∂tv == [3, 5]
+    let rv: [trit_ratio; 3] = [1/6tr, 1/3tr, 1/2tr]
+    assert (+/ rv) == 1/1tr
+    assert sum(rv) == 1/1tr
+    assert dot(rv, [2/1tr, 3/1tr, 4/1tr]) == 10/3tr
+    assert ∂rv == [1/6tr, 1/6tr]
+    assert (rv * -1t) == [-1/6tr, -1/3tr, -1/2tr]
+    let tbl: map[trit, trit_ratio] = map[(1, 1/3tr), (2, 2/3tr)]
+    assert tbl[2] == 2/3tr
+    assert classify_trit(-1) == -1t and classify_trit(0) == 0t and classify_trit(9) == 1t
+    assert classify_trit_ratio(0/1tr) == 0 and classify_trit_ratio(1/3tr) == 1
+
+    # 5. Stdlib `stdlib::aod::trit` records & Q_ext bridge
+    let k4 = trit_normalize_four(1, 1, 4, 2)
+    let rs = trit_role_sums_four(k4, -1t, -1t, 0_H, 1t)
+    assert rs.neg_sum == 1/4tr and rs.hinge_sum == 1/2tr and rs.pos_sum == 1/4tr
+    let qs = trit_quadrance_and_spread(3, 4)
+    assert qs.quadrance == 25 and qs.spread == 16/25tr
+    let sad = trit_sadar_pair(3, 2, 1/2tr)
+    assert sad.pressure == 6 and sad.forward == 3/1tr and sad.reverse == -3/1tr
+    assert trit_shedding_excess(27, 24) == 3
+    assert trit_r02_gap(31/50tr, 61/100tr) == 1/100tr
+    assert trit_delta3(5, 8) == TritDelta3(-1t, 3)
+
+    quarantine Q_ext:
+        let qr = qext_from_trit_ratio(1/3tr)
+        emit qext_render(qr)
+
+    emit a
+    emit qs.spread
+    emit r_canon
+    emit sad.forward
+    return 0

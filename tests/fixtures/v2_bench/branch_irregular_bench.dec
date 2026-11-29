@@ -6,16 +6,16 @@
 use aod::core:
     select, walk
 
-dec irregular_step(state: int) -> int:
+dec irregular_step(state: trit) -> trit:
     let nxt = (state * 1103515245 + 12345) % 2147483647
     let hi = nxt + 17
     let lo = nxt - 9
     select((nxt % 2) == 1, hi, lo)
 
-dec run_irregular_select(n: int) -> int:
+dec run_irregular_select(n: trit) -> trit:
     let out = walk(20261113, n, irregular_step)
     emit out
     0
 
-dec main() -> int:
+dec main() -> trit:
     run_irregular_select(1500)

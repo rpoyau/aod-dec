@@ -2,17 +2,17 @@
 # Retained jitter schedule SHA-256: 0dfa296c43153b2690e25d0cd565de5ca837542f2aeeb26a2e1ec0e45f49d5ad
 
 struct TransportState:
-    emitter: ratio
-    cells: [ratio; 8]
-    output: ratio
-    loss: ratio
-    injected: ratio
+    emitter: trit_ratio
+    cells: [trit_ratio; 8]
+    output: trit_ratio
+    loss: trit_ratio
+    injected: trit_ratio
 
-dec step_interval(st: TransportState, mat: [[ratio; 8]; 8]) -> TransportState:
+dec step_interval(st: TransportState, mat: [[trit_ratio; 8]; 8]) -> TransportState:
     let c = st.cells
-    let next_emitter = st.emitter * 3/4r + 1/4r
-    let next_cells: [ratio; 8] = [
-        st.emitter * 1/4r + ((c * mat[0]) |> +/),
+    let next_emitter = st.emitter * 3/4tr + 1/4tr
+    let next_cells: [trit_ratio; 8] = [
+        st.emitter * 1/4tr + ((c * mat[0]) |> +/),
         (c * mat[1]) |> +/,
         (c * mat[2]) |> +/,
         (c * mat[3]) |> +/,
@@ -21,63 +21,63 @@ dec step_interval(st: TransportState, mat: [[ratio; 8]; 8]) -> TransportState:
         (c * mat[6]) |> +/,
         (c * mat[7]) |> +/,
     ]
-    let next_output = c[1] * 1/4r + st.output
-    let next_loss = ((c * 1/32r) |> +/) + st.loss
-    let next_injected = st.injected + 1/4r
-    assert next_emitter + (next_cells |> +/) + next_output + next_loss == 1/1r + next_injected
+    let next_output = c[1] * 1/4tr + st.output
+    let next_loss = ((c * 1/32tr) |> +/) + st.loss
+    let next_injected = st.injected + 1/4tr
+    assert next_emitter + (next_cells |> +/) + next_output + next_loss == 1/1tr + next_injected
     TransportState(next_emitter, next_cells, next_output, next_loss, next_injected)
 
-dec emit_cell(x: ratio) -> int:
+dec emit_cell(x: trit_ratio) -> trit:
     emit x
     0
 
-dec main() -> int:
-    let m0: [[ratio; 8]; 8] = [
-        [77/128r, 0/1r, 17/256r, 7/128r, 9/128r, 3/64r, 13/256r, 5/64r],
-        [0/1r, 95/256r, 13/256r, 17/256r, 3/64r, 5/64r, 15/256r, 3/64r],
-        [17/256r, 13/256r, 39/64r, 0/1r, 13/256r, 9/128r, 9/128r, 13/256r],
-        [7/128r, 17/256r, 0/1r, 151/256r, 15/256r, 13/256r, 5/64r, 9/128r],
-        [9/128r, 3/64r, 13/256r, 15/256r, 165/256r, 0/1r, 3/64r, 13/256r],
-        [3/64r, 5/64r, 9/128r, 13/256r, 0/1r, 79/128r, 15/256r, 3/64r],
-        [13/256r, 15/256r, 9/128r, 5/64r, 3/64r, 15/256r, 155/256r, 0/1r],
-        [5/64r, 3/64r, 13/256r, 9/128r, 13/256r, 3/64r, 0/1r, 5/8r],
+dec main() -> trit:
+    let m0: [[trit_ratio; 8]; 8] = [
+        [77/128tr, 0/1tr, 17/256tr, 7/128tr, 9/128tr, 3/64tr, 13/256tr, 5/64tr],
+        [0/1tr, 95/256tr, 13/256tr, 17/256tr, 3/64tr, 5/64tr, 15/256tr, 3/64tr],
+        [17/256tr, 13/256tr, 39/64tr, 0/1tr, 13/256tr, 9/128tr, 9/128tr, 13/256tr],
+        [7/128tr, 17/256tr, 0/1tr, 151/256tr, 15/256tr, 13/256tr, 5/64tr, 9/128tr],
+        [9/128tr, 3/64tr, 13/256tr, 15/256tr, 165/256tr, 0/1tr, 3/64tr, 13/256tr],
+        [3/64tr, 5/64tr, 9/128tr, 13/256tr, 0/1tr, 79/128tr, 15/256tr, 3/64tr],
+        [13/256tr, 15/256tr, 9/128tr, 5/64tr, 3/64tr, 15/256tr, 155/256tr, 0/1tr],
+        [5/64tr, 3/64tr, 13/256tr, 9/128tr, 13/256tr, 3/64tr, 0/1tr, 5/8tr],
     ]
-    let m1: [[ratio; 8]; 8] = [
-        [157/256r, 0/1r, 9/128r, 3/64r, 15/256r, 3/64r, 5/64r, 7/128r],
-        [0/1r, 87/256r, 1/16r, 9/128r, 7/128r, 5/64r, 13/256r, 1/16r],
-        [9/128r, 1/16r, 19/32r, 0/1r, 5/64r, 7/128r, 13/256r, 15/256r],
-        [3/64r, 9/128r, 0/1r, 155/256r, 17/256r, 13/256r, 5/64r, 13/256r],
-        [15/256r, 7/128r, 5/64r, 17/256r, 155/256r, 0/1r, 3/64r, 15/256r],
-        [3/64r, 5/64r, 7/128r, 13/256r, 0/1r, 75/128r, 19/256r, 5/64r],
-        [5/64r, 13/256r, 13/256r, 5/64r, 3/64r, 19/256r, 151/256r, 0/1r],
-        [7/128r, 1/16r, 15/256r, 13/256r, 15/256r, 5/64r, 0/1r, 155/256r],
+    let m1: [[trit_ratio; 8]; 8] = [
+        [157/256tr, 0/1tr, 9/128tr, 3/64tr, 15/256tr, 3/64tr, 5/64tr, 7/128tr],
+        [0/1tr, 87/256tr, 1/16tr, 9/128tr, 7/128tr, 5/64tr, 13/256tr, 1/16tr],
+        [9/128tr, 1/16tr, 19/32tr, 0/1tr, 5/64tr, 7/128tr, 13/256tr, 15/256tr],
+        [3/64tr, 9/128tr, 0/1tr, 155/256tr, 17/256tr, 13/256tr, 5/64tr, 13/256tr],
+        [15/256tr, 7/128tr, 5/64tr, 17/256tr, 155/256tr, 0/1tr, 3/64tr, 15/256tr],
+        [3/64tr, 5/64tr, 7/128tr, 13/256tr, 0/1tr, 75/128tr, 19/256tr, 5/64tr],
+        [5/64tr, 13/256tr, 13/256tr, 5/64tr, 3/64tr, 19/256tr, 151/256tr, 0/1tr],
+        [7/128tr, 1/16tr, 15/256tr, 13/256tr, 15/256tr, 5/64tr, 0/1tr, 155/256tr],
     ]
-    let m2: [[ratio; 8]; 8] = [
-        [71/128r, 0/1r, 9/128r, 17/256r, 19/256r, 19/256r, 17/256r, 1/16r],
-        [0/1r, 91/256r, 15/256r, 7/128r, 15/256r, 13/256r, 1/16r, 5/64r],
-        [9/128r, 15/256r, 9/16r, 0/1r, 19/256r, 17/256r, 19/256r, 1/16r],
-        [17/256r, 7/128r, 0/1r, 153/256r, 13/256r, 13/256r, 5/64r, 9/128r],
-        [19/256r, 15/256r, 19/256r, 13/256r, 151/256r, 0/1r, 7/128r, 17/256r],
-        [19/256r, 13/256r, 17/256r, 13/256r, 0/1r, 153/256r, 7/128r, 19/256r],
-        [17/256r, 1/16r, 19/256r, 5/64r, 7/128r, 7/128r, 37/64r, 0/1r],
-        [1/16r, 5/64r, 1/16r, 9/128r, 17/256r, 19/256r, 0/1r, 71/128r],
+    let m2: [[trit_ratio; 8]; 8] = [
+        [71/128tr, 0/1tr, 9/128tr, 17/256tr, 19/256tr, 19/256tr, 17/256tr, 1/16tr],
+        [0/1tr, 91/256tr, 15/256tr, 7/128tr, 15/256tr, 13/256tr, 1/16tr, 5/64tr],
+        [9/128tr, 15/256tr, 9/16tr, 0/1tr, 19/256tr, 17/256tr, 19/256tr, 1/16tr],
+        [17/256tr, 7/128tr, 0/1tr, 153/256tr, 13/256tr, 13/256tr, 5/64tr, 9/128tr],
+        [19/256tr, 15/256tr, 19/256tr, 13/256tr, 151/256tr, 0/1tr, 7/128tr, 17/256tr],
+        [19/256tr, 13/256tr, 17/256tr, 13/256tr, 0/1tr, 153/256tr, 7/128tr, 19/256tr],
+        [17/256tr, 1/16tr, 19/256tr, 5/64tr, 7/128tr, 7/128tr, 37/64tr, 0/1tr],
+        [1/16tr, 5/64tr, 1/16tr, 9/128tr, 17/256tr, 19/256tr, 0/1tr, 71/128tr],
     ]
-    let m3: [[ratio; 8]; 8] = [
-        [151/256r, 0/1r, 9/128r, 3/64r, 13/256r, 5/64r, 17/256r, 17/256r],
-        [0/1r, 87/256r, 17/256r, 19/256r, 19/256r, 13/256r, 13/256r, 1/16r],
-        [9/128r, 17/256r, 153/256r, 0/1r, 19/256r, 13/256r, 3/64r, 1/16r],
-        [3/64r, 19/256r, 0/1r, 147/256r, 19/256r, 1/16r, 9/128r, 17/256r],
-        [13/256r, 19/256r, 19/256r, 19/256r, 147/256r, 0/1r, 3/64r, 19/256r],
-        [5/64r, 13/256r, 13/256r, 1/16r, 0/1r, 155/256r, 17/256r, 7/128r],
-        [17/256r, 13/256r, 3/64r, 9/128r, 3/64r, 17/256r, 159/256r, 0/1r],
-        [17/256r, 1/16r, 1/16r, 17/256r, 19/256r, 7/128r, 0/1r, 149/256r],
+    let m3: [[trit_ratio; 8]; 8] = [
+        [151/256tr, 0/1tr, 9/128tr, 3/64tr, 13/256tr, 5/64tr, 17/256tr, 17/256tr],
+        [0/1tr, 87/256tr, 17/256tr, 19/256tr, 19/256tr, 13/256tr, 13/256tr, 1/16tr],
+        [9/128tr, 17/256tr, 153/256tr, 0/1tr, 19/256tr, 13/256tr, 3/64tr, 1/16tr],
+        [3/64tr, 19/256tr, 0/1tr, 147/256tr, 19/256tr, 1/16tr, 9/128tr, 17/256tr],
+        [13/256tr, 19/256tr, 19/256tr, 19/256tr, 147/256tr, 0/1tr, 3/64tr, 19/256tr],
+        [5/64tr, 13/256tr, 13/256tr, 1/16tr, 0/1tr, 155/256tr, 17/256tr, 7/128tr],
+        [17/256tr, 13/256tr, 3/64tr, 9/128tr, 3/64tr, 17/256tr, 159/256tr, 0/1tr],
+        [17/256tr, 1/16tr, 1/16tr, 17/256tr, 19/256tr, 7/128tr, 0/1tr, 149/256tr],
     ]
     let init = TransportState(
-        1/1r,
-        [0/1r, 0/1r, 0/1r, 0/1r, 0/1r, 0/1r, 0/1r, 0/1r],
-        0/1r,
-        0/1r,
-        0/1r,
+        1/1tr,
+        [0/1tr, 0/1tr, 0/1tr, 0/1tr, 0/1tr, 0/1tr, 0/1tr, 0/1tr],
+        0/1tr,
+        0/1tr,
+        0/1tr,
     )
     let fin = fold([m0, m1, m2, m3], init, step_interval)
     emit fin.emitter

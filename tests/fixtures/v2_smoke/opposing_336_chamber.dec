@@ -26,11 +26,11 @@ observe ExtraProbes:
     tracer north_watch:
         region = box([20..44, 28..36, 28..36])
         capture = [support, shedding]
-    sensor tick_counter(view) -> int:
+    sensor tick_counter(view) -> trit:
         assert view.model_status == ModelStatus::DeclaredSandboxNotS3Authenticated
         view.carrier_count
 
-dec main() -> int:
+dec main() -> trit:
     let run_zero = simulate TwoOpposing336 over 16 ticks
     let run_one = simulate TwoOpposing336 over 16 ticks with CoreProbe
     let run_multi = simulate TwoOpposing336 over 16 ticks with CoreProbe, ExtraProbes

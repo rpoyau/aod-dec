@@ -5,7 +5,7 @@ dec recur(t: trace) -> trace:
     let t3 = step(t2, q4(0), -1t)
     close(t3)
 
-dec main() -> int:
+dec main() -> trit:
     let a = dwell(recur(recur(trace(b"B", b"a", q4(0)))))
     let b = recur(recur(dwell(trace(b"B", b"b", q4(0)))))
     let pair0 = coupling(a, b, b"seven-events")

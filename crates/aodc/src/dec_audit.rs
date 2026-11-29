@@ -431,10 +431,11 @@ fn fold_expr(expr: &Expr, env: &ConstEnv) -> Option<FoldVal> {
         return Some(FoldVal::UnclosedTrace);
     }
     match &expr.kind {
-        ExprKind::IntLit(n) => Some(FoldVal::Int(n.clone())),
+        ExprKind::IntLit(n) | ExprKind::TritScalarLit(n) => Some(FoldVal::Int(n.clone())),
         ExprKind::BoolLit(b) => Some(FoldVal::Bool(*b)),
         ExprKind::BytesLit(bs) => Some(FoldVal::Bytes(bs.clone())),
         ExprKind::RatioLit(r) => Some(FoldVal::Ratio(r.clone())),
+        ExprKind::TritRatioLit(r) => Some(FoldVal::Ratio(r.to_ratio())),
         ExprKind::SupportLit(sf) => Some(FoldVal::Support(sf.clone())),
         ExprKind::TritLit(tl) => match tl {
             TritLiteral::NegOne => Some(FoldVal::T1(T1::NEG)),
@@ -525,11 +526,12 @@ fn fold_call_leaf(leaf: &str, fargs: &[FoldVal]) -> Option<FoldVal> {
         ("b8", [FoldVal::B8(b)]) => Some(FoldVal::B8(*b)),
         ("b8", [FoldVal::Q4(q)]) => Some(FoldVal::B8(q.value())),
         ("b8", [FoldVal::Bool(b)]) => Some(FoldVal::B8(u8::from(*b))),
-        ("int", [FoldVal::Int(n)]) => Some(FoldVal::Int(n.clone())),
-        ("int", [FoldVal::B8(b)]) => Some(FoldVal::Int(BigInt::from_u64(*b as u64))),
-        ("int", [FoldVal::B64(w)]) => Some(FoldVal::Int(BigInt::from_u64(*w))),
-        ("int", [FoldVal::T1(t)]) => Some(FoldVal::Int(BigInt::from_i64(t.value() as i64))),
-        ("int", [FoldVal::Q4(q)]) => Some(FoldVal::Int(BigInt::from_u64(q.value() as u64))),
+        ("int" | "trit", [FoldVal::Int(n)]) => Some(FoldVal::Int(n.clone())),
+        ("int" | "trit", [FoldVal::B8(b)]) => Some(FoldVal::Int(BigInt::from_u64(*b as u64))),
+        ("int" | "trit", [FoldVal::B64(w)]) => Some(FoldVal::Int(BigInt::from_u64(*w))),
+        ("int" | "trit", [FoldVal::T1(t)]) => Some(FoldVal::Int(BigInt::from_i64(t.value() as i64))),
+        ("int" | "trit", [FoldVal::Q4(q)]) => Some(FoldVal::Int(BigInt::from_u64(q.value() as u64))),
+        ("int" | "trit", [FoldVal::Ratio(r)]) => r.to_int_exact().ok().map(FoldVal::Int),
         ("b64" | "b64_bits", [FoldVal::Int(n)]) => n.to_u64().map(FoldVal::B64),
         ("b64", [FoldVal::B64(w)]) => Some(FoldVal::B64(*w)),
         ("t1", [FoldVal::Int(n)]) => T1::from_bigint(n).ok().map(FoldVal::T1),
@@ -553,10 +555,16 @@ fn fold_call_leaf(leaf: &str, fargs: &[FoldVal]) -> Option<FoldVal> {
         }
         ("num", [FoldVal::Ratio(r)]) => Some(FoldVal::Int(r.num().clone())),
         ("den", [FoldVal::Ratio(r)]) => Some(FoldVal::Int(r.den().clone())),
-        ("ratio", [FoldVal::Int(a), FoldVal::Int(b)]) => {
+        ("ratio" | "trit_ratio", [FoldVal::Int(a), FoldVal::Int(b)]) => {
             Ratio::new(a.clone(), b.clone()).ok().map(FoldVal::Ratio)
         }
-        ("ratio", [FoldVal::Int(a)]) => Some(FoldVal::Ratio(Ratio::from_int(a.clone()))),
+        ("ratio" | "trit_ratio", [FoldVal::Int(a)]) => {
+            Some(FoldVal::Ratio(Ratio::from_int(a.clone())))
+        }
+        ("ratio" | "trit_ratio", [FoldVal::T1(t)]) => Some(FoldVal::Ratio(Ratio::from_int(
+            BigInt::from_i64(t.value() as i64),
+        ))),
+        ("ratio" | "trit_ratio", [FoldVal::Ratio(r)]) => Some(FoldVal::Ratio(r.clone())),
         ("support", [FoldVal::Bytes(bs)]) => std::str::from_utf8(bs)
             .ok()
             .and_then(|s| SupportForm::parse(s).ok())

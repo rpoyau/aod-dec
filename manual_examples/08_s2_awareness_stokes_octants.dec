@@ -5,21 +5,21 @@ use stdlib::aod::sectors:
     awareness_current_update, awareness_mindfulness_eval,
     stokes_cut_balance, brownian_msb_x_summary, run_tumble_point_eval
 
-dec main() -> int:
+dec main() -> trit:
     # 1. Oriented finite Stokes cut balance (RC-008)
-    let st = stokes_cut_balance([0, 1, 0], [1, 2, 2], [3/2r, 5/4r, 1/2r], [2/1r, 4/1r, -2/1r], [0, 1])
-    assert st.internal == 0/1r and st.boundary == 4/1r and st.divergence == 4/1r
+    let st = stokes_cut_balance([0, 1, 0], [1, 2, 2], [3/2tr, 5/4tr, 1/2tr], [2/1tr, 4/1tr, -2/1tr], [0, 1])
+    assert st.internal == 0/1tr and st.boundary == 4/1tr and st.divergence == 4/1tr
     assert st.divergence_equals_boundary
 
     # 2. Active awareness current update (RC-009)
-    let aw = awareness_current_update(1/2r, 2/1r, 1/4r, 0/1r, 3/2r, [1/1r, -1/3r], 0/1r)
-    assert aw.carried == 1/1r and aw.native_current == 5/8r and aw.next_current == 9/8r
-    assert aw.selected_slot == 0 and aw.removal_current == 5/8r and aw.awareness_effect
+    let aw = awareness_current_update(1/2tr, 2/1tr, 1/4tr, 0/1tr, 3/2tr, [1/1tr, -1/3tr], 0/1tr)
+    assert aw.carried == 1/1tr and aw.native_current == 5/8tr and aw.next_current == 9/8tr
+    assert aw.selected_slot == 0 and aw.removal_current == 5/8tr and aw.awareness_effect
 
     # 3. Mindfulness delayed feedback recurrence (RC-010)
-    let mf = awareness_mindfulness_eval(1/1r, 3/1r, 1/1r, 0/1r, 6)
-    assert mf.no_delay_stable_at_one and mf.final_no_delay == 1/1r
-    assert not mf.extra_delay_stable_at_one and mf.final_extra_delay == 3/1r
+    let mf = awareness_mindfulness_eval(1/1tr, 3/1tr, 1/1tr, 0/1tr, 6)
+    assert mf.no_delay_stable_at_one and mf.final_no_delay == 1/1tr
+    assert not mf.extra_delay_stable_at_one and mf.final_extra_delay == 3/1tr
 
     # 4. 3D Brownian delta_3 with MSB-x octants (RC-012)
     let br = brownian_msb_x_summary(
@@ -29,7 +29,7 @@ dec main() -> int:
         5
     )
     assert br.sum_phase_m == 10 and br.sum_octant_m == 10
-    assert br.r_q == 5/2r and br.r_x == 2/5r and br.r_y == 7/20r and br.r_z == 1/4r
+    assert br.r_q == 5/2tr and br.r_x == 2/5tr and br.r_y == 7/20tr and br.r_z == 1/4tr
 
     # 5. 3D Run-Tumble LSB-x vs Brownian MSB-x octant contrast (RC-013)
     let rt0 = run_tumble_point_eval(2, 2, -1, 5)

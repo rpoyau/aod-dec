@@ -1,213 +1,344 @@
-# AOD Stage 2 (S2) — Strictly Native AOD Sector Calculations
-# Reference binding: rpoyau/aod@3122c94 (S2@3122c94, draft candidate under S2 review)
-#
-# STRICT ONTOLOGY FIREWALL (P0-2):
-# - This module is 100% pure native AOD: ZERO Q_ext imports, ZERO external SI/MeV/GeV
-#   energy maps, and ZERO external experimental targets.
-# - SPARC G0, cycle-shedding, SWELLS K1, and Tau non-conflation functions are strictly
-#   parameterized over declared-fixture inputs supplied by the caller.
-# - Post-freeze Higgs MeV/GeV mapping, LHC comparisons, banker's rounding, and half-ULP
-#   enclosures live strictly inside `quarantine Q_ext DisplayQuarantine:` in
-#   `stdlib/aod/metrology.dec`.
+##! Strictly Native Stage 2 / Stage 4 Sector Calculations (`stdlib::aod::sectors`).
+##!
+##! Pure native parameterized reference implementations with zero `Q_ext` imports and zero
+##! external unit maps: SPARC G0 radial bins, cycle-shedding recurrences and 90-tick traces,
+##! active awareness and delayed mindfulness, oriented Stokes cut balance, Brownian MSB-x vs.
+##! Run-Tumble LSB-x octant encodings, dimensionless Higgs candidate scoring, SWELLS/Tau
+##! non-conflation provenance guard, and MAP-21 nonlinear variance propagation.
 
 use aod::core:
-    abs, argmin, contains, fold, gate, len, max, min, pow, range_seq, ratio, select, walk
+    abs, argmin, contains, fold, gate, len, max, min, pow, range_seq, trit_ratio, select, walk
 
+## Exact balanced-ternary rational SPARC G0 radial bin evaluation result.
 struct SparcBinResult:
-    u_obs: ratio
-    sigma_u: ratio
-    u_gas: ratio
-    u_disk: ratio
-    u_bulge: ratio
-    u_bar: ratio
-    c_cap: ratio
-    d_bf: ratio
-    u_ao: ratio
-    delta_u: ratio
-    z_u: ratio
+    ## Observed squared velocity `v_obs^2`.
+    u_obs: trit_ratio
+    ## Propagated squared-velocity uncertainty `2 * v_obs * err_v`.
+    sigma_u: trit_ratio
+    ## Gas squared velocity `v_gas^2`.
+    u_gas: trit_ratio
+    ## Disk squared velocity `v_disk^2`.
+    u_disk: trit_ratio
+    ## Bulge squared velocity `v_bul^2`.
+    u_bulge: trit_ratio
+    ## Weighted baryonic squared velocity `u_gas + (1/2) * u_disk + (7/10) * u_bulge`.
+    u_bar: trit_ratio
+    ## Radial capacity scale `r * (|v_gas| + |v_disk| + |v_bul|)`.
+    c_cap: trit_ratio
+    ## Boundary forcing term equal to `c_cap`.
+    d_bf: trit_ratio
+    ## Predicted Alpha-Omega squared velocity `u_bar + 8 * d_bf`.
+    u_ao: trit_ratio
+    ## Signed discrepancy `u_ao - u_obs`.
+    delta_u: trit_ratio
+    ## Exact standardized residual `delta_u / sigma_u`.
+    z_u: trit_ratio
 
+## Exact single-tick cycle-shedding recurrence output.
 struct CycleSheddingStep:
-    span: ratio
-    before_clipping: ratio
-    shed_excess: ratio
-    padar_burden: ratio
-    outward_shedding: ratio
-    local_reclosure: ratio
-    remainder_sum: ratio
+    ## Absolute lead-lag span `|lead - lag|`.
+    span: trit_ratio
+    ## Pre-clipping accumulated burden `eta * prev_burden + gamma * span`.
+    before_clipping: trit_ratio
+    ## Non-negative excess `max(before_clipping - compatibility, 0)`.
+    shed_excess: trit_ratio
+    ## Post-clipping retained PADAR burden `before_clipping - shed_excess`.
+    padar_burden: trit_ratio
+    ## Outward shed component `(1 - lambda_reclose) * shed_excess`.
+    outward_shedding: trit_ratio
+    ## Local reclosure component `lambda_reclose * shed_excess`.
+    local_reclosure: trit_ratio
+    ## Exact partition check sum `outward_shedding + local_reclosure`.
+    remainder_sum: trit_ratio
 
+## Aggregated multi-tick cycle-shedding trace summary across `N` ticks.
 struct CycleSheddingTraceSummary:
-    ticks_processed: int
-    shedding_ticks: int
-    first_shed_tick: int
-    last_shed_tick: int
-    final_burden: ratio
-    max_span: ratio
-    max_burden: ratio
-    max_excess: ratio
-    total_outward: ratio
-    total_local: ratio
+    ## Total number of trace ticks processed.
+    ticks_processed: trit
+    ## Count of ticks with strictly positive `shed_excess`.
+    shedding_ticks: trit
+    ## Zero-based index of the first active shedding tick (`-1` if none).
+    first_shed_tick: trit
+    ## Zero-based index of the last active shedding tick (`-1` if none).
+    last_shed_tick: trit
+    ## Final retained PADAR burden after the last tick.
+    final_burden: trit_ratio
+    ## Maximum observed lead-lag span across the trace.
+    max_span: trit_ratio
+    ## Maximum retained burden across the trace.
+    max_burden: trit_ratio
+    ## Maximum single-tick shedding excess across the trace.
+    max_excess: trit_ratio
+    ## Cumulative outward shed total across all ticks.
+    total_outward: trit_ratio
+    ## Cumulative local reclosure total across all ticks.
+    total_local: trit_ratio
+    ## True iff exact zero-residual conservation held on every tick.
     zero_residual_all: bool
 
+## Internal fold accumulator state for `cycle_shedding_trace_summary`.
 struct CycleTraceAcc:
-    leads: [ratio]
-    lags: [ratio]
-    compats: [ratio]
-    eta: ratio
-    gamma: ratio
-    lambda_reclose: ratio
-    prev: ratio
-    max_span: ratio
-    max_burden: ratio
-    max_excess: ratio
-    total_outward: ratio
-    total_local: ratio
-    shedding_ticks: int
-    first_shed: int
-    last_shed: int
+    ## Per-tick lead series.
+    leads: [trit_ratio]
+    ## Per-tick lag series.
+    lags: [trit_ratio]
+    ## Per-tick compatibility ceiling series.
+    compats: [trit_ratio]
+    ## Burden decay multiplier `eta`.
+    eta: trit_ratio
+    ## Span coupling multiplier `gamma`.
+    gamma: trit_ratio
+    ## Local reclosure fraction `lambda_reclose`.
+    lambda_reclose: trit_ratio
+    ## Previous tick's retained PADAR burden.
+    prev: trit_ratio
+    ## Running maximum lead-lag span.
+    max_span: trit_ratio
+    ## Running maximum retained burden.
+    max_burden: trit_ratio
+    ## Running maximum shedding excess.
+    max_excess: trit_ratio
+    ## Running outward shedding total.
+    total_outward: trit_ratio
+    ## Running local reclosure total.
+    total_local: trit_ratio
+    ## Running count of shedding ticks.
+    shedding_ticks: trit
+    ## First active shedding tick index (`-1` before first shedding).
+    first_shed: trit
+    ## Most recent active shedding tick index (`-1` before first shedding).
+    last_shed: trit
+    ## Conjunction of exact zero-residual conservation checks so far.
     zero_res: bool
 
+## Finite active awareness current update with counterfactual retention-removal check.
 struct AwarenessUpdate:
-    carried: ratio
-    native_current: ratio
-    next_current: ratio
-    selected_slot: int
-    removal_current: ratio
+    ## Carried retained term `gain * (+/ retained)`.
+    carried: trit_ratio
+    ## Baseline current `current + attention / pressure`.
+    native_current: trit_ratio
+    ## Full updated current including `carried`.
+    next_current: trit_ratio
+    ## Threshold-selected branch slot (`0` if `next_current > threshold`, else `1`).
+    selected_slot: trit
+    ## Counterfactual current with `carried` omitted.
+    removal_current: trit_ratio
+    ## True iff `next_current != removal_current` (operative awareness witness).
     awareness_effect: bool
 
+## Comparison of no-delay versus one-step-delayed mindfulness feedback recurrences.
 struct MindfulnessOutcome:
-    final_no_delay: ratio
+    ## Final current of the no-delay recurrence.
+    final_no_delay: trit_ratio
+    ## True iff every no-delay iterate stayed fixed at `1/1tr`.
     no_delay_stable_at_one: bool
-    final_extra_delay: ratio
+    ## Final current of the extra-delay recurrence.
+    final_extra_delay: trit_ratio
+    ## True iff every extra-delay iterate stayed fixed at `1/1tr`.
     extra_delay_stable_at_one: bool
 
+## Step state for the no-delay mindfulness recurrence driven by `walk`.
 struct MindNoDelayState:
-    j_cur: ratio
-    forcing: ratio
-    pressure: ratio
+    ## Current iterate `j_cur`.
+    j_cur: trit_ratio
+    ## Constant forcing level.
+    forcing: trit_ratio
+    ## Positive pressure denominator.
+    pressure: trit_ratio
+    ## Conjunction of `j_cur == 1/1tr` checks across steps.
     stable: bool
 
+## Step state for the one-step-delayed mindfulness recurrence driven by `walk`.
 struct MindDelayState:
-    j_cur: ratio
-    prev_obs: ratio
-    forcing: ratio
-    pressure: ratio
+    ## Current iterate `j_cur`.
+    j_cur: trit_ratio
+    ## Prior-step observed history `prev_obs`.
+    prev_obs: trit_ratio
+    ## Constant forcing level.
+    forcing: trit_ratio
+    ## Positive pressure denominator.
+    pressure: trit_ratio
+    ## Conjunction of `j_cur == 1/1tr` checks across steps.
     stable: bool
 
+## Oriented finite Stokes cut balance summary over a declared node region.
 struct StokesCutSummary:
-    internal: ratio
-    boundary: ratio
-    divergence: ratio
+    ## Net internal edge sum (vanishes under antisymmetry).
+    internal: trit_ratio
+    ## Net flux crossing the declared region boundary.
+    boundary: trit_ratio
+    ## Total region divergence summed over incident edges.
+    divergence: trit_ratio
+    ## True iff `divergence == boundary` and `internal == 0/1tr`.
     divergence_equals_boundary: bool
 
+## Internal fold accumulator for `stokes_cut_balance`.
 struct StokesFoldState:
-    src_nodes: [int]
-    dst_nodes: [int]
-    p_vals: [ratio]
-    a_vals: [ratio]
-    region: [int]
-    internal: ratio
-    boundary: ratio
-    divergence: ratio
+    ## Edge source node indices.
+    src_nodes: [trit]
+    ## Edge target node indices.
+    dst_nodes: [trit]
+    ## Non-negative edge pressure weights `p_vals`.
+    p_vals: [trit_ratio]
+    ## Signed edge transfer amplitudes `a_vals`.
+    a_vals: [trit_ratio]
+    ## List of node indices inside the declared region.
+    region: [trit]
+    ## Accumulated internal edge flux.
+    internal: trit_ratio
+    ## Accumulated boundary crossing flux.
+    boundary: trit_ratio
+    ## Accumulated region divergence.
+    divergence: trit_ratio
 
+## Exact 3D Brownian walk summary using MSB-x octant encoding and modulo-5 phase balance.
 struct BrownianSummary:
-    sum_q: int
-    sum_phase_m: int
-    sum_octant_m: int
-    r_q: ratio
-    r_x: ratio
-    r_y: ratio
-    r_z: ratio
+    ## Sum of squared radial quadrances `+/ (x^2 + y^2 + z^2)`.
+    sum_q: trit
+    ## Total L1 discrepancy across modulo-5 phase histogram bins.
+    sum_phase_m: trit
+    ## Total L1 discrepancy across 8 MSB-x octant histogram bins.
+    sum_octant_m: trit
+    ## Exact mean quadrance `sum_q / n`.
+    r_q: trit_ratio
+    ## Exact x-axis quadrance share `sum(x^2) / sum_q`.
+    r_x: trit_ratio
+    ## Exact y-axis quadrance share `sum(y^2) / sum_q`.
+    r_y: trit_ratio
+    ## Exact z-axis quadrance share `sum(z^2) / sum_q`.
+    r_z: trit_ratio
 
+## Single 3D run-tumble lattice point contrasting LSB-x versus MSB-x octant layouts.
 struct RunTumblePoint:
-    octant_lsb_x: int
-    octant_msb_x_contrast: int
-    q3: int
-    theta: int
+    ## Run-tumble LSB-x octant index (`x<0 -> 1`, `y<0 -> 2`, `z<0 -> 4`).
+    octant_lsb_x: trit
+    ## Brownian MSB-x contrast octant index (`x<0 -> 4`, `y<0 -> 2`, `z<0 -> 1`).
+    octant_msb_x_contrast: trit
+    ## Exact 3D quadrance `x^2 + y^2 + z^2`.
+    q3: trit
+    ## Exact modulo-`beta_a` phase class `q3 % beta_a`.
+    theta: trit
 
+## Purely dimensionless native Higgs candidate specification (zero external mass units).
 struct HiggsCandidate:
-    p: int
-    q: int
-    win_l: int
-    c3: int
-    ca: int
-    cb: int
+    ## Support class exponent `p`.
+    p: trit
+    ## Support unit count `q`.
+    q: trit
+    ## Observation window length `L`.
+    win_l: trit
+    ## Closure multiplicity factor `c_3`.
+    c3: trit
+    ## Lower enclosure closure capacity `C_A`.
+    ca: trit
+    ## Upper enclosure closure capacity `C_B`.
+    cb: trit
 
+## Strictly dimensionless internal scoring record for a `HiggsCandidate`.
 struct HiggsInternalScore:
-    pi_val: int
-    rd_val: int
-    pd_val: int
-    qd_val: int
-    score: ratio
+    ## Support branch count `Pi = q^p + q`.
+    pi_val: trit
+    ## Return duration `RD = 2 * Pi + 1`.
+    rd_val: trit
+    ## Clipped pressure `P^D = c3 * min(RD, win_l)`.
+    pd_val: trit
+    ## Unclipped overhang `Q^D = c3 * max(0, RD - win_l)`.
+    qd_val: trit
+    ## Exact dimensionless composite saddle score (lower is closer to `3:3:7_yro`).
+    score: trit_ratio
 
+## Explicit scientific provenance status tag carried by S2/S4 sector audits.
 enum ScientificStatus:
+    ## Authenticated exact native derivation.
     AuthenticatedExact
+    ## Conformant with declared executable fixture inputs.
     ConformantDeclaredFixture
+    ## Conformant with retained benchmark dataset.
     RetainedDataConformant
+    ## Provenance unresolved; non-conflation quarantine enforced.
     UnresolvedProvenanceQuarantined
 
+## SWELLS K1 `delta_3` and Tau non-conflation audit preserving `UnresolvedProvenanceQuarantined`.
 struct SwellsTauAudit:
-    sum_delta_z: int
-    sum_m: int
-    tau_difference: ratio
+    ## Signed discrepancy total `+/ (pred - obs)`.
+    sum_delta_z: trit
+    ## Absolute discrepancy total `+/ |pred - obs|`.
+    sum_m: trit
+    ## Exact difference `tau_summary_nominal - tau_diagnostic`.
+    tau_difference: trit_ratio
+    ## True iff diagnostic and summary-nominal Tau values are distinct.
     tau_distinct: bool
+    ## Enforced provenance guard status (`UnresolvedProvenanceQuarantined`).
     scientific_status: ScientificStatus
 
+## Exact finite-support MAP-21 nonlinear variance propagation summary.
 struct Map21Summary:
-    output_mean: ratio
-    mean_shift: ratio
-    output_variance: ratio
-    linearized_variance_diagnostic: ratio
+    ## Exact expected output `E[1 / (1 + Y) + D]`.
+    output_mean: trit_ratio
+    ## Exact shift `output_mean - 1`.
+    mean_shift: trit_ratio
+    ## Exact nonlinear output variance `Var(1 / (1 + Y) + D)`.
+    output_variance: trit_ratio
+    ## First-order linearized variance diagnostic `Var(Y) - 2*Cov(Y, D) + Var(D)`.
+    linearized_variance_diagnostic: trit_ratio
 
-dec abs_int(x: int) -> int:
+## Exact balanced-ternary absolute value wrapper for internal sector scoring.
+dec abs_trit(x: trit) -> trit:
     abs(x)
 
-dec abs_ratio(x: ratio) -> ratio:
+## Exact balanced-ternary rational absolute value wrapper for SPARC and cycle-shedding steps.
+dec abs_trit_ratio(x: trit_ratio) -> trit_ratio:
     abs(x)
 
-dec min_int(a: int, b: int) -> int:
+## Exact balanced-ternary minimum wrapper.
+dec min_trit(a: trit, b: trit) -> trit:
     min(a, b)
 
-dec max_int(a: int, b: int) -> int:
+## Exact balanced-ternary maximum wrapper.
+dec max_trit(a: trit, b: trit) -> trit:
     max(a, b)
 
-dec pow_int(base: int, exp: int) -> int:
+## Exact non-negative balanced-ternary power `base^exp`.
+dec pow_trit(base: trit, exp: trit) -> trit:
     assert exp >= 0
     pow(base, exp)
 
-dec contains_int(xs: [int], target: int) -> bool:
+## Test membership of balanced-ternary value `target` inside sequence `xs`.
+dec contains_trit(xs: [trit], target: trit) -> bool:
     contains(xs, target)
 
-# 1. SPARC G0 exact radial bin evaluation (parameterized over declared-fixture bin values)
-dec sparc_bin_eval(r: ratio, v_obs: ratio, err_v: ratio, v_gas: ratio, v_disk: ratio, v_bul: ratio) -> SparcBinResult:
+## Evaluate one SPARC G0 radial bin exactly from caller-supplied fixture velocities (handles negative `v_gas` via `|v_gas|`).
+dec sparc_bin_eval(r: trit_ratio, v_obs: trit_ratio, err_v: trit_ratio, v_gas: trit_ratio, v_disk: trit_ratio, v_bul: trit_ratio) -> SparcBinResult:
     let u_obs = v_obs * v_obs
-    let sigma_u = 2/1r * v_obs * err_v
-    assert sigma_u != 0/1r
+    let sigma_u = 2/1tr * v_obs * err_v
+    assert sigma_u != 0/1tr
     let u_gas = v_gas * v_gas
     let u_disk = v_disk * v_disk
     let u_bulge = v_bul * v_bul
-    let u_bar = u_gas + 1/2r * u_disk + 7/10r * u_bulge
-    let c_cap = r * (abs_ratio(v_gas) + abs_ratio(v_disk) + abs_ratio(v_bul))
+    let u_bar = u_gas + 1/2tr * u_disk + 7/10tr * u_bulge
+    let c_cap = r * (abs_trit_ratio(v_gas) + abs_trit_ratio(v_disk) + abs_trit_ratio(v_bul))
     let d_bf = c_cap
-    let u_ao = u_bar + 8/1r * d_bf
+    let u_ao = u_bar + 8/1tr * d_bf
     let delta_u = u_ao - u_obs
     let z_u = delta_u / sigma_u
     SparcBinResult(u_obs, sigma_u, u_gas, u_disk, u_bulge, u_bar, c_cap, d_bf, u_ao, delta_u, z_u)
 
-# 2. Exact rational cycle-shedding recurrence step (parameterized)
-dec cycle_shedding_step(prev_burden: ratio, lead: ratio, lag: ratio, compatibility: ratio, eta: ratio, gamma: ratio, lambda_reclose: ratio) -> CycleSheddingStep:
-    let span = abs_ratio(lead - lag)
+## Evaluate one exact balanced-ternary cycle-shedding recurrence tick and verify outward/local partitioning.
+dec cycle_shedding_step(prev_burden: trit_ratio, lead: trit_ratio, lag: trit_ratio, compatibility: trit_ratio, eta: trit_ratio, gamma: trit_ratio, lambda_reclose: trit_ratio) -> CycleSheddingStep:
+    let span = abs_trit_ratio(lead - lag)
     let before = eta * prev_burden + gamma * span
     let diff = before - compatibility
-    let exc = max(diff, 0/1r)
+    let exc = max(diff, 0/1tr)
     let bur = before - exc
-    let out = (1/1r - lambda_reclose) * exc
+    let out = (1/1tr - lambda_reclose) * exc
     let loc = lambda_reclose * exc
     CycleSheddingStep(span, before, exc, bur, out, loc, out + loc)
 
-dec cycle_trace_fold_step(acc: CycleTraceAcc, idx: int) -> CycleTraceAcc:
+## Fold helper advancing `CycleTraceAcc` across tick `idx` while checking exact zero-residual conservation.
+dec cycle_trace_fold_step(acc: CycleTraceAcc, idx: trit) -> CycleTraceAcc:
     let comp_i = acc.compats[idx]
     let st = cycle_shedding_step(acc.prev, acc.leads[idx], acc.lags[idx], comp_i, acc.eta, acc.gamma, acc.lambda_reclose)
-    let did_shed = st.shed_excess > 0/1r
+    let did_shed = st.shed_excess > 0/1tr
     let next_ticks = acc.shedding_ticks + select(did_shed, 1, 0)
     let next_first = select(did_shed and acc.first_shed < 0, idx, acc.first_shed)
     let next_last = select(did_shed, idx, acc.last_shed)
@@ -238,11 +369,11 @@ dec cycle_trace_fold_step(acc: CycleTraceAcc, idx: int) -> CycleTraceAcc:
         acc.zero_res and step_ok
     )
 
-# 2b. Exact multi-tick cycle-shedding trace summary (S4@e013401, strictly native & parameterized)
-dec cycle_shedding_trace_summary(initial_burden: ratio, leads: [ratio], lags: [ratio], compats: [ratio], eta: ratio, gamma: ratio, lambda_reclose: ratio) -> CycleSheddingTraceSummary:
+## Fold an entire multi-tick cycle-shedding trace (`S4`) exactly with arbitrary-precision balanced-ternary rationals.
+dec cycle_shedding_trace_summary(initial_burden: trit_ratio, leads: [trit_ratio], lags: [trit_ratio], compats: [trit_ratio], eta: trit_ratio, gamma: trit_ratio, lambda_reclose: trit_ratio) -> CycleSheddingTraceSummary:
     let n = len(leads)
     assert n == len(lags) and n == len(compats)
-    let init = CycleTraceAcc(leads, lags, compats, eta, gamma, lambda_reclose, initial_burden, 0/1r, 0/1r, 0/1r, 0/1r, 0/1r, 0, -1, -1, true)
+    let init = CycleTraceAcc(leads, lags, compats, eta, gamma, lambda_reclose, initial_burden, 0/1tr, 0/1tr, 0/1tr, 0/1tr, 0/1tr, 0, -1, -1, true)
     let fin = fold(range_seq(0, n), init, cycle_trace_fold_step)
     CycleSheddingTraceSummary(
         n,
@@ -258,9 +389,9 @@ dec cycle_shedding_trace_summary(initial_burden: ratio, leads: [ratio], lags: [r
         fin.zero_res
     )
 
-# 3. Finite active awareness current update (RC-009)
-dec awareness_current_update(current: ratio, pressure: ratio, attention: ratio, query: ratio, gain: ratio, retained: [ratio], selector_threshold: ratio) -> AwarenessUpdate:
-    assert pressure > 0/1r
+## Compute finite active awareness current update with retained-history counterfactual check (`RC-009`).
+dec awareness_current_update(current: trit_ratio, pressure: trit_ratio, attention: trit_ratio, query: trit_ratio, gain: trit_ratio, retained: [trit_ratio], selector_threshold: trit_ratio) -> AwarenessUpdate:
+    assert pressure > 0/1tr
     let ret_sum = +/ retained
     let carried = gain * ret_sum
     let native_cur = current + attention / pressure
@@ -269,30 +400,33 @@ dec awareness_current_update(current: ratio, pressure: ratio, attention: ratio, 
     let slot = select(next_cur > selector_threshold, 0, 1)
     AwarenessUpdate(carried, native_cur, next_cur, slot, rem_cur, next_cur != rem_cur)
 
+## Advance one no-delay mindfulness recurrence step `j_next = j_cur + (forcing - j_cur) / pressure`.
 dec mind_no_delay_step(st: MindNoDelayState) -> MindNoDelayState:
     let nxt = st.j_cur + (st.forcing - st.j_cur) / st.pressure
-    MindNoDelayState(nxt, st.forcing, st.pressure, st.stable and (nxt == 1/1r))
+    MindNoDelayState(nxt, st.forcing, st.pressure, st.stable and (nxt == 1/1tr))
 
+## Advance one extra-delay mindfulness recurrence step using `prev_obs` history.
 dec mind_delay_step(st: MindDelayState) -> MindDelayState:
     let obs = st.j_cur
     let nxt = st.j_cur + (st.forcing - st.prev_obs) / st.pressure
-    MindDelayState(nxt, obs, st.forcing, st.pressure, st.stable and (nxt == 1/1r))
+    MindDelayState(nxt, obs, st.forcing, st.pressure, st.stable and (nxt == 1/1tr))
 
-# 4. Delayed feedback mindfulness recurrence (RC-010)
-dec awareness_mindfulness_eval(pressure: ratio, initial_current: ratio, constant_forcing: ratio, delay_initial_history: ratio, steps: int) -> MindfulnessOutcome:
-    assert pressure > 0/1r and steps >= 1
+## Compare no-delay versus delayed mindfulness feedback recurrences over `steps >= 1` (`RC-010`).
+dec awareness_mindfulness_eval(pressure: trit_ratio, initial_current: trit_ratio, constant_forcing: trit_ratio, delay_initial_history: trit_ratio, steps: trit) -> MindfulnessOutcome:
+    assert pressure > 0/1tr and steps >= 1
     let no_fin = walk(MindNoDelayState(initial_current, constant_forcing, pressure, true), steps, mind_no_delay_step)
     let del_fin = walk(MindDelayState(initial_current, delay_initial_history, constant_forcing, pressure, true), steps, mind_delay_step)
     MindfulnessOutcome(no_fin.j_cur, no_fin.stable, del_fin.j_cur, del_fin.stable)
 
-dec stokes_fold_step(st: StokesFoldState, k: int) -> StokesFoldState:
+## Accumulate internal, boundary, and divergence contributions for directed edge `k` in `stokes_cut_balance`.
+dec stokes_fold_step(st: StokesFoldState, k: trit) -> StokesFoldState:
     let u = st.src_nodes[k]
     let v = st.dst_nodes[k]
     let p_k = st.p_vals[k]
-    assert u != v and p_k >= 0/1r
+    assert u != v and p_k >= 0/1tr
     let val = p_k * st.a_vals[k]
-    let u_in = contains_int(st.region, u)
-    let v_in = contains_int(st.region, v)
+    let u_in = contains_trit(st.region, u)
+    let v_in = contains_trit(st.region, v)
     let d_int = gate(u_in and v_in, val) - gate(v_in and u_in, val)
     let d_div = gate(u_in, val) - gate(v_in, val)
     let d_bdy = gate(u_in and not v_in, val) - gate(v_in and not u_in, val)
@@ -307,32 +441,35 @@ dec stokes_fold_step(st: StokesFoldState, k: int) -> StokesFoldState:
         st.divergence + d_div
     )
 
-# 5. Finite oriented Stokes cut balance (RC-008)
-dec stokes_cut_balance(src_nodes: [int], dst_nodes: [int], p_vals: [ratio], a_vals: [ratio], region: [int]) -> StokesCutSummary:
+## Verify exact oriented discrete Stokes balance (`divergence == boundary` and `internal == 0/1tr`, `RC-008`).
+dec stokes_cut_balance(src_nodes: [trit], dst_nodes: [trit], p_vals: [trit_ratio], a_vals: [trit_ratio], region: [trit]) -> StokesCutSummary:
     let n = len(src_nodes)
     assert n == len(dst_nodes) and n == len(p_vals) and n == len(a_vals)
-    let init = StokesFoldState(src_nodes, dst_nodes, p_vals, a_vals, region, 0/1r, 0/1r, 0/1r)
+    let init = StokesFoldState(src_nodes, dst_nodes, p_vals, a_vals, region, 0/1tr, 0/1tr, 0/1tr)
     let fin = fold(range_seq(0, n), init, stokes_fold_step)
     StokesCutSummary(
         fin.internal,
         fin.boundary,
         fin.divergence,
-        fin.divergence == fin.boundary and fin.internal == 0/1r
+        fin.divergence == fin.boundary and fin.internal == 0/1tr
     )
 
-# 6. 3D octant encodings: explicit Brownian MSB-x vs Run-Tumble LSB-x separation (RC-012, RC-013)
-dec octant_msb_x(x: int, y: int, z: int) -> int:
+## Compute Brownian MSB-x 3D octant index (`x<0 -> 4`, `y<0 -> 2`, `z<0 -> 1`, `RC-012`).
+dec octant_msb_x(x: trit, y: trit, z: trit) -> trit:
     select(x < 0, 4, 0) + select(y < 0, 2, 0) + select(z < 0, 1, 0)
 
-dec octant_lsb_x(x: int, y: int, z: int) -> int:
+## Compute Run-Tumble LSB-x 3D octant index (`x<0 -> 1`, `y<0 -> 2`, `z<0 -> 4`, `RC-013`).
+dec octant_lsb_x(x: trit, y: trit, z: trit) -> trit:
     select(x < 0, 1, 0) + select(y < 0, 2, 0) + select(z < 0, 4, 0)
 
-dec run_tumble_point_eval(x: int, y: int, z: int, beta_a: int) -> RunTumblePoint:
+## Evaluate a 3D run-tumble lattice point, exposing both LSB-x and contrasting MSB-x octants alongside `q3` and `theta`.
+dec run_tumble_point_eval(x: trit, y: trit, z: trit, beta_a: trit) -> RunTumblePoint:
     assert beta_a > 0
     let q3 = x * x + y * y + z * z
     RunTumblePoint(octant_lsb_x(x, y, z), octant_msb_x(x, y, z), q3, q3 % beta_a)
 
-dec brownian_msb_x_summary(xs: [int], ys: [int], zs: [int], beta_a: int) -> BrownianSummary:
+## Compute exact Brownian MSB-x walk summary (quadrance shares, phase histogram, and octant histogram, `beta_a == 5`).
+dec brownian_msb_x_summary(xs: [trit], ys: [trit], zs: [trit], beta_a: trit) -> BrownianSummary:
     let n = len(xs)
     assert n > 0 and n == len(ys) and n == len(zs) and beta_a == 5
     let a2 = xs * xs
@@ -375,34 +512,35 @@ dec brownian_msb_x_summary(xs: [int], ys: [int], zs: [int], beta_a: int) -> Brow
         sum_q,
         sum_phase_m,
         sum_octant_m,
-        ratio(sum_q, n),
-        ratio(sx, sum_q),
-        ratio(sy, sum_q),
-        ratio(sz, sum_q)
+        trit_ratio(sum_q, n),
+        trit_ratio(sx, sum_q),
+        trit_ratio(sy, sum_q),
+        trit_ratio(sz, sum_q)
     )
 
-# 7. Strictly internal dimensionless Higgs candidate scoring & winner selection (P0-2)
+## Compute strictly dimensionless native Higgs candidate saddle score (`RC-011`, zero external energy maps).
 dec higgs_candidate_score(c: HiggsCandidate) -> HiggsInternalScore:
-    let pi_v = pow_int(c.q, c.p) + c.q
+    let pi_v = pow_trit(c.q, c.p) + c.q
     let rd_v = 2 * pi_v + 1
-    let rho = min_int(rd_v, c.win_l)
+    let rho = min_trit(rd_v, c.win_l)
     let pd_v = c.c3 * rho
-    let qd_v = c.c3 * max_int(0, rd_v - c.win_l)
+    let qd_v = c.c3 * max_trit(0, rd_v - c.win_l)
     let dl = pd_v - c.ca
     let du = pd_v - c.cb
-    let d_sad = abs_int(dl - 3) + abs_int(du + 3)
+    let d_sad = abs_trit(dl - 3) + abs_trit(du + 3)
     let in_band = qd_v >= 100 and qd_v <= 250
-    let d_q = max_int(0, 100 - qd_v) + max_int(0, qd_v - 250)
+    let d_q = max_trit(0, 100 - qd_v) + max_trit(0, qd_v - 250)
     let d_route = select(c.win_l == 7 and dl == 3 and du == -3 and in_band, 0, 1)
-    let score = ratio(d_sad, 12) + ratio(d_q, 100) + ratio(abs_int(c.win_l - 7), 2) + ratio(d_route, 1)
+    let score = trit_ratio(d_sad, 12) + trit_ratio(d_q, 100) + trit_ratio(abs_trit(c.win_l - 7), 2) + trit_ratio(d_route, 1)
     HiggsInternalScore(pi_v, rd_v, pd_v, qd_v, score)
 
-dec higgs_select_winner_index(scores: [ratio]) -> int:
+## Return the zero-based index of the minimum dimensionless Higgs score via `argmin`.
+dec higgs_select_winner_index(scores: [trit_ratio]) -> trit:
     assert len(scores) > 0
     argmin(scores)
 
-# 8. SWELLS K1 delta_3 & Tau non-conflation provenance guard (RC-020, P0-2)
-dec swells_delta3_tau_audit(pred: [int], obs: [int], tau_diagnostic: ratio, tau_summary_nominal: ratio) -> SwellsTauAudit:
+## Audit SWELLS K1 `delta_3` totals and verify diagnostic vs. summary-nominal Tau non-conflation (`RC-020`).
+dec swells_delta3_tau_audit(pred: [trit], obs: [trit], tau_diagnostic: trit_ratio, tau_summary_nominal: trit_ratio) -> SwellsTauAudit:
     let n = len(pred)
     assert n == len(obs) and n > 0
     let d = pred - obs
@@ -417,15 +555,15 @@ dec swells_delta3_tau_audit(pred: [int], obs: [int], tau_diagnostic: ratio, tau_
         ScientificStatus::UnresolvedProvenanceQuarantined
     )
 
-# 9. MAP-21 exact finite-support nonlinear variance propagation (RC-024)
-dec map21_eval(probs: [ratio], ys: [ratio], ds: [ratio]) -> Map21Summary:
+## Evaluate exact finite-support MAP-21 nonlinear variance propagation `1 / (1 + Y) + D` (`RC-024`).
+dec map21_eval(probs: [trit_ratio], ys: [trit_ratio], ds: [trit_ratio]) -> Map21Summary:
     let n = len(probs)
     assert n > 0 and n == len(ys) and n == len(ds)
     let p_sum = +/ probs
-    assert p_sum == 1/1r
-    let denom = 1/1r + ys
-    assert (&/ (denom != 0/1r))
-    let outs = 1/1r / denom + ds
+    assert p_sum == 1/1tr
+    let denom = 1/1tr + ys
+    assert (&/ (denom != 0/1tr))
+    let outs = 1/1tr / denom + ds
     let mean = +/ (probs * outs)
     let my = +/ (probs * ys)
     let md = +/ (probs * ds)
@@ -436,4 +574,4 @@ dec map21_eval(probs: [ratio], ys: [ratio], ds: [ratio]) -> Map21Summary:
     let cyy = +/ (probs * dy * dy)
     let cdd = +/ (probs * dd * dd)
     let cyd = +/ (probs * dy * dd)
-    Map21Summary(mean, mean - 1/1r, var, cyy - 2/1r * cyd + cdd)
+    Map21Summary(mean, mean - 1/1tr, var, cyy - 2/1tr * cyd + cdd)

@@ -142,10 +142,10 @@ chamber C:
 prepare P in C:
     inject 3:3:6 at (4, 8, 8) dir +X orient +1t shells 1
 observe Bad:
-    sensor mutator(view) -> int:
+    sensor mutator(view) -> trit:
         let xs = set_at(view.carriers, 0, 99)
         xs[0]
-dec main() -> int:
+dec main() -> trit:
     let _r = simulate P over 2 ticks with Bad
     0
 "#;
@@ -377,7 +377,7 @@ fn p3_codegen_plan_v2_loop_metadata_legacy_v1_fallback_and_soa_bench() {
             "interleave_count={bad_ic} must fail from_json()"
         );
 
-        let checked = check_source("dec main() -> int:\n    0\n").unwrap();
+        let checked = check_source("dec main() -> trit:\n    0\n").unwrap();
         assert!(
             lower_to_llvm_ir_with_plan(&checked, &bad).is_err(),
             "interleave_count={bad_ic} must fail lower_to_llvm_ir_with_plan()"
@@ -403,7 +403,7 @@ fn p3_codegen_plan_v2_loop_metadata_legacy_v1_fallback_and_soa_bench() {
     }
 
     let loop_src = r#"
-dec main() -> int:
+dec main() -> trit:
     let acc = (0..64) |> +/
     emit acc
     0
@@ -536,9 +536,9 @@ dec main() -> int:
 #[test]
 fn p3_parallel_observers_tight_fuel_consts_emits_and_error_precedence() {
     let const_and_emit_src = r#"
-const BIG_TAG: int = 1234567890123456789012345678901234567890
+const BIG_TAG: trit = 1234567890123456789012345678901234567890
 
-dec step_inc(x: int) -> int:
+dec step_inc(x: trit) -> trit:
     x + 1
 
 chamber ParLab:
@@ -564,7 +564,7 @@ observe ObsC:
         let _acc = walk(0, 4, step_inc)
         emit BIG_TAG + view.tick * 10 + 3
 
-dec main() -> int:
+dec main() -> trit:
     let r = simulate Beam over 3 ticks with ObsA, ObsB, ObsC
     emit r.final_state_hash
     0
@@ -682,7 +682,7 @@ observe Obs2:
 observe Obs3:
     tracer t3(view):
         emit b"obs3_must_be_discarded"
-dec main() -> int:
+dec main() -> trit:
     let _r = simulate P over 2 ticks with Obs1, Obs2, Obs3
     0
 "#;

@@ -14,6 +14,7 @@ pub enum DiagnosticCode {
     TypeError,
     ShapeMismatch,
     ImplicitCoercionForbidden,
+    HardwarePrimitiveForbidden,
     ObserverMutationForbidden,
     QExtLeakageForbidden,
     SysIoForbidden,

@@ -35,6 +35,16 @@ pub fn format_file(path: &Path) -> DecResult<String> {
 
 pub fn format_program(prog: &Program) -> String {
     let mut out = String::new();
+    for line in &prog.doc {
+        if line.is_empty() {
+            out.push_str("##!\n");
+        } else {
+            let _ = writeln!(out, "##! {line}");
+        }
+    }
+    if !prog.doc.is_empty() && !prog.items.is_empty() {
+        out.push('\n');
+    }
     for (idx, item) in prog.items.iter().enumerate() {
         if idx > 0 {
             out.push('\n');
@@ -54,6 +64,17 @@ fn indent_str(indent: usize) -> String {
     "    ".repeat(indent)
 }
 
+fn fmt_doc_lines(out: &mut String, doc: &[String], indent: usize) {
+    for line in doc {
+        push_indent(out, indent);
+        if line.is_empty() {
+            out.push_str("##\n");
+        } else {
+            let _ = writeln!(out, "## {line}");
+        }
+    }
+}
+
 fn fmt_item(out: &mut String, item: &Item, indent: usize) {
     match item {
         Item::Use(u) => fmt_use(out, u, indent),
@@ -65,6 +86,7 @@ fn fmt_item(out: &mut String, item: &Item, indent: usize) {
         Item::Prepare(p) => fmt_prepare(out, p, indent),
         Item::Observe(o) => fmt_observe(out, o, indent),
         Item::QuarantineMod(qm) => {
+            fmt_doc_lines(out, &qm.doc, indent);
             push_indent(out, indent);
             let _ = writeln!(out, "quarantine Q_ext {}:", qm.name);
             if qm.items.is_empty() {
@@ -101,18 +123,24 @@ fn fmt_use(out: &mut String, u: &UseDecl, indent: usize) {
 }
 
 fn fmt_struct(out: &mut String, s: &StructDecl, indent: usize) {
+    fmt_doc_lines(out, &s.doc, indent);
     push_indent(out, indent);
     let _ = writeln!(out, "struct {}:", s.name);
     for (fname, fty) in &s.fields {
+        if let Some(fdoc) = s.field_docs.get(fname) {
+            fmt_doc_lines(out, fdoc, indent + 1);
+        }
         push_indent(out, indent + 1);
         let _ = writeln!(out, "{fname}: {}", fmt_type(fty));
     }
 }
 
 fn fmt_enum(out: &mut String, e: &EnumDecl, indent: usize) {
+    fmt_doc_lines(out, &e.doc, indent);
     push_indent(out, indent);
     let _ = writeln!(out, "enum {}:", e.name);
     for v in &e.variants {
+        fmt_doc_lines(out, &v.doc, indent + 1);
         push_indent(out, indent + 1);
         if v.payloads.is_empty() {
             let _ = writeln!(out, "{}", v.name);
@@ -124,6 +152,7 @@ fn fmt_enum(out: &mut String, e: &EnumDecl, indent: usize) {
 }
 
 fn fmt_const(out: &mut String, c: &ConstDecl, indent: usize) {
+    fmt_doc_lines(out, &c.doc, indent);
     push_indent(out, indent);
     match &c.ty {
         Some(t) => {
@@ -142,6 +171,7 @@ fn fmt_const(out: &mut String, c: &ConstDecl, indent: usize) {
 }
 
 fn fmt_dec_fn(out: &mut String, f: &DecFnDecl, indent: usize) {
+    fmt_doc_lines(out, &f.doc, indent);
     if f.arms.len() == 1
         && !f.arms[0].has_arrow
         && f.arms[0].guard.is_none()
@@ -187,6 +217,7 @@ fn fmt_arm_param(p: &DecArmParam) -> String {
 }
 
 fn fmt_chamber(out: &mut String, c: &ChamberDecl, indent: usize) {
+    fmt_doc_lines(out, &c.doc, indent);
     push_indent(out, indent);
     let _ = writeln!(out, "chamber {}:", c.name);
     push_indent(out, indent + 1);
@@ -216,6 +247,7 @@ fn fmt_chamber(out: &mut String, c: &ChamberDecl, indent: usize) {
 }
 
 fn fmt_prepare(out: &mut String, p: &PrepareDecl, indent: usize) {
+    fmt_doc_lines(out, &p.doc, indent);
     push_indent(out, indent);
     let _ = writeln!(out, "prepare {} in {}:", p.name, p.chamber);
     for s in &p.lets {
@@ -245,6 +277,7 @@ fn fmt_prepare(out: &mut String, p: &PrepareDecl, indent: usize) {
 }
 
 fn fmt_observe(out: &mut String, o: &ObserveDecl, indent: usize) {
+    fmt_doc_lines(out, &o.doc, indent);
     push_indent(out, indent);
     let _ = writeln!(out, "observe {}:", o.name);
     for probe in &o.probes {
@@ -391,6 +424,7 @@ fn fmt_pattern(pat: &Pattern) -> String {
         Pattern::Binding(n) => n.clone(),
         Pattern::NullLit => "null".to_string(),
         Pattern::IntLit(n) => n.to_decimal_string(),
+        Pattern::TritScalarLit(n) => format!("{}tr", n.to_decimal_string()),
         Pattern::BoolLit(b) => if *b { "true" } else { "false" }.to_string(),
         Pattern::BytesLit(bs) => fmt_escaped_bytes(bs),
         Pattern::B8Lit(b) => format!("b8({})", b.value()),
@@ -398,6 +432,7 @@ fn fmt_pattern(pat: &Pattern) -> String {
         Pattern::Q4Lit(q) => format!("q4({})", q.value()),
         Pattern::TritLit(t) => format!("{}t", t.value()),
         Pattern::RatioLit(r) => format!("{}/{}r", r.num(), r.den()),
+        Pattern::TritRatioLit(r) => r.render(),
         Pattern::Addr8Lit(a) => a.render(),
         Pattern::SupportLit(sf) => sf.render(),
         Pattern::EnumVariant { path, bindings } => {
@@ -477,9 +512,11 @@ fn fmt_expr_at(e: &Expr, indent: usize) -> String {
     match &e.kind {
         ExprKind::NullLit => "null".to_string(),
         ExprKind::IntLit(n) => n.to_decimal_string(),
+        ExprKind::TritScalarLit(n) => format!("{}tr", n.to_decimal_string()),
         ExprKind::BoolLit(b) => if *b { "true" } else { "false" }.to_string(),
         ExprKind::BytesLit(bs) => fmt_escaped_bytes(bs),
         ExprKind::RatioLit(r) => format!("{}/{}r", r.num(), r.den()),
+        ExprKind::TritRatioLit(r) => r.render(),
         ExprKind::Addr8Lit(a) => a.render(),
         ExprKind::SupportLit(sf) => sf.render(),
         ExprKind::TritLit(tl) => match tl {

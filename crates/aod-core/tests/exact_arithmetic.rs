@@ -373,3 +373,75 @@ fn phase_d2_checked_pow_bigint_oom_guard_and_ratio_signum() {
     assert_eq!(Ratio::from_i64(5, 2).unwrap().signum(), T1::POS);
 }
 
+#[test]
+fn trit_ratio_balanced_ternary_stein_gcd_and_compact_pack() {
+    use aod_core::ratio::TritRatio;
+    use aod_core::trit_int::TritInt;
+
+    // Canonical reduction via balanced-ternary Stein GCD (including powers of 3 and negative den)
+    let a = TritRatio::new(TritInt::from_i64(54), TritInt::from_i64(-81)).unwrap();
+    assert_eq!(a.render(), "-2/3tr");
+    assert_eq!(a.num(), &TritInt::from_i64(-2));
+    assert_eq!(a.den(), &TritInt::from_i64(3));
+    assert_eq!(a.signum(), T1::NEG);
+    assert_eq!(a.abs().render(), "2/3tr");
+    assert_eq!(a.recip().unwrap().render(), "-3/2tr");
+
+    // Exact arithmetic & R02 gap
+    let gap = TritRatio::from_i64(23, 50).unwrap() - TritRatio::from_i64(9, 20).unwrap();
+    assert_eq!(gap, TritRatio::from_i64(1, 100).unwrap());
+    assert_eq!(gap.render(), "1/100tr");
+    assert_eq!(
+        (TritRatio::from_i64(1, 3).unwrap() + TritRatio::from_i64(1, 6).unwrap()).render(),
+        "1/2tr"
+    );
+    assert_eq!(
+        TritRatio::from_i64(2, 3)
+            .unwrap()
+            .checked_div(&TritRatio::from_i64(4, 9).unwrap())
+            .unwrap()
+            .render(),
+        "3/2tr"
+    );
+    assert!(TritRatio::one().checked_div(&TritRatio::zero()).is_err());
+
+    // Compact 1-word [num][11][den] packing round-trip
+    let packed = gap.pack_compact_u64().expect("1/100tr fits in 1 word");
+    assert!(packed < TOP_TAG_MASK);
+    assert_eq!(TritRatio::unpack_compact_u64(packed).unwrap(), gap);
+
+    // Multi-limb BigTrit spill path (> T32_LIMIT)
+    let big_n = TritInt::from_i64(T32_LIMIT) + TritInt::from_i64(100);
+    let big_d = TritInt::from_i64(3);
+    let big_r = TritRatio::new(&big_n * &big_d, TritInt::from_i64(9)).unwrap();
+    assert_eq!(big_r.num(), &big_n);
+    assert_eq!(big_r.den(), &big_d);
+    assert!(big_r.inline_words().is_none());
+    assert_eq!(
+        big_r
+            .checked_pow_trit(&TritInt::from_i64(2))
+            .unwrap()
+            .den(),
+        &TritInt::from_i64(9)
+    );
+    assert_eq!(
+        TritRatio::from_trit(big_n.clone()).to_trit_exact().unwrap(),
+        big_n
+    );
+    assert!(big_r.to_trit_exact().is_err());
+
+    // Regression: inline Stein GCD when va > T32_LIMIT/2 and vb > T32_LIMIT/2 with opposite low trits
+    // (va + vb > T32_LIMIT must divide by 3 prior to fast_pack_t32 without panicking or corrupting).
+    let near_a = TritInt::from_i64(T32_LIMIT - 2);
+    let near_b = TritInt::from_i64(T32_LIMIT - 3);
+    assert_eq!(near_a.gcd(&near_b), TritInt::from_i64(1));
+    let common = TritInt::from_i64(7);
+    let m1 = TritInt::from_i64(((T32_LIMIT / 7) - 1) * 7);
+    let m2 = TritInt::from_i64(((T32_LIMIT / 7) - 2) * 7);
+    assert_eq!(m1.gcd(&m2), common);
+    let red = TritRatio::new(m1, m2).unwrap();
+    assert_eq!(red.num(), &TritInt::from_i64((T32_LIMIT / 7) - 1));
+    assert_eq!(red.den(), &TritInt::from_i64((T32_LIMIT / 7) - 2));
+}
+
+

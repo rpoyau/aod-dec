@@ -51,29 +51,14 @@ pub fn builtin_namespace_items(namespace: &[String]) -> Option<&'static [&'stati
     match namespace[1].as_str() {
         "core" => Some(&[
             "t1",
+            "trit",
+            "trit_ratio",
             "q4",
-            "b8",
-            "b64",
-            "b64_bits",
-            "u64_int",
-            "int",
-            "ratio",
             "bytes",
-            "u16_le_bytes",
-            "u32_le_bytes",
-            "i32_le_bytes",
-            "i64_le_bytes",
-            "b64_le_bytes",
-            "push_byte",
             "concat_bytes",
             "slice_bytes",
             "sha256_bytes",
             "hex_bytes",
-            "pack_ratio",
-            "unpack_ratio",
-            "pack",
-            "unpack",
-            "unpack_t9",
             "num",
             "den",
             "neg",
@@ -167,7 +152,7 @@ pub fn builtin_namespace_items(namespace: &[String]) -> Option<&'static [&'stati
         "sim" => Some(&["boundary_of", "ModelStatus"]),
         "qext" => Some(&[
             "ext_decimal",
-            "qext_from_ratio",
+            "qext_from_trit_ratio",
             "qext_add",
             "qext_sub",
             "qext_mul",
@@ -180,7 +165,17 @@ pub fn builtin_namespace_items(namespace: &[String]) -> Option<&'static [&'stati
             "qext_render_bytes",
             "qext_format_fixed_bytes",
         ]),
-        "sys" => Some(&["cli_args", "read_file_bytes", "write_executable_elf"]),
+        "sys" => Some(&[
+            "cli_args",
+            "read_file_bytes",
+            "write_executable_elf",
+            "octets",
+            "push_octet",
+            "u16_le_bytes",
+            "u32_le_bytes",
+            "i32_le_bytes",
+            "i64_le_bytes",
+        ]),
         _ => None,
     }
 }
@@ -387,6 +382,15 @@ impl ModuleLoader {
                 })?;
                 for sym in items {
                     if !allowed.contains(&sym.as_str()) {
+                        if crate::types::is_hidden_hardware_builtin(sym) {
+                            return Err(Diagnostic::at_line(
+                                DiagnosticCode::HardwarePrimitiveForbidden,
+                                u.line,
+                                format!(
+                                    "hardware primitive '{sym}' is hidden from the Dec language proper; use balanced-ternary 'trit'/'trit_ratio' or 'aod::sys' target serializers"
+                                ),
+                            ));
+                        }
                         return Err(Diagnostic::at_line(
                             DiagnosticCode::ModuleNotFound,
                             u.line,
@@ -410,6 +414,15 @@ impl ModuleLoader {
                     )
                 })?;
                 if !allowed.contains(&sym.as_str()) {
+                    if crate::types::is_hidden_hardware_builtin(sym) {
+                        return Err(Diagnostic::at_line(
+                            DiagnosticCode::HardwarePrimitiveForbidden,
+                            u.line,
+                            format!(
+                                "hardware primitive '{sym}' is hidden from the Dec language proper; use balanced-ternary 'trit'/'trit_ratio' or 'aod::sys' target serializers"
+                            ),
+                        ));
+                    }
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::ModuleNotFound,
                         u.line,

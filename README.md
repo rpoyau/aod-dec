@@ -1,4 +1,4 @@
-# `rpoyau/aod-dec` — Experimental Downstream Reference Engine, Clean-Break Dec Compiler, & Fixed-Point Self-Hosting Toolchain
+# `rpoyau/aod-dec` — Experimental Downstream Reference Engine, Pure Balanced-Ternary Dec Compiler, & Fixed-Point Self-Hosting Toolchain
 
 > **Experimental Reference Engine & Scope Disclosure (`P0-2`):**
 > `rpoyau/aod-dec` is an **experimental downstream reference engine** for
@@ -20,36 +20,42 @@
 ## Architecture (100% `std`-only 4-Crate Rust Workspace)
 
 - **Zero external `crates.io` dependencies** (`cargo test --workspace --offline`).
-- **Zero IEEE-754 floating-point types or literals** anywhere across all 4 crates (`aod-core`, `aod-rt`, `aod-llvm`, `aodc`) or Dec source programs (`ratio` is Dec's exact replacement for floats).
-- **2-Bit Balanced Ternary `int` & Coupled 2-GPR `ratio` ("Trit-Boxed"):**
+- **Zero binary hardware numeric primitives (`int`, `ratio`, `b8`, `b64`, fixed widths, or IEEE-754 floats) exposed in Dec proper:**
   - `null`: distinct ontological null primitive (`null == 0` and `null == false` are compile-time errors).
-  - `t1`: single balanced trit in `{-1t, 0t, +1t}` (`0_H`, `0_D`) returned directly by `<=>`, `sgn`/`signum`, and `superpose_cancel`.
-  - `int`: 1-GPR 8-byte Trit-Boxed `u64` packing up to 32 balanced trits inline (`00 = 0`, `01 = +1`, `10 = -1`, covering `±926,510,094,425,920`) and using the unused `11` top-lane tag (`0xD000... | handle`) to spill transparently to base-$3^{32}$ `BigTrit` limbs.
-  - `ratio`: coupled 2-GPR 16-byte `{ num, den }` pair reduced via Division-Free Balanced-Ternary Stein GCD, plus compact 1-word `[num][11][den]` `pack_ratio` / `unpack_ratio` for `<= 31` combined trits.
-  - `b8`, `b64`, `bytes`: non-arithmetic raw bit/byte containers (`b"..."` byte literals; UTF-8 `str` and `"..."` are eliminated) for binary I/O, SHA-256 (`sha256_bytes`, `hex_bytes`), ELF64 emission, `b64_bits(int)` / `u64_int(b64)`, and 0-cycle `b64(int)` / `int(b64)` 32-trit register views.
+  - **Sole Exposed Numeric Primitives — Pure Balanced-Ternary (`t1`, `trit`, `trit_ratio`):**
+    - `t1`: atomic balanced trit in `{-1t, 0t, +1t}` (`0_H`, `0_D`) returned directly by `<=>`, `sgn`/`signum`, and `superpose_cancel`.
+    - `trit`: exact arbitrary-precision balanced-ternary scalar (`0`, `42`, `-9`, `0x48`, `13tr`, `926510094425920`, canonical plain decimal rendering `42`). All bare integer literals and `tr`-suffixed literals unify on `trit`.
+    - `trit_ratio`: exact canonical balanced-ternary rational (`1/3tr`, `23/50tr`, `p / q` on `trit`, `trit_ratio(p, q)`, canonical plain fraction rendering `1/100`) reduced via Division-Free Balanced-Ternary Stein GCD, supporting `.num`/`num`, `.den`/`den`, `signum`, and one-way `qext_from_trit_ratio` into `quarantine Q_ext`.
+  - **Exact Domain & Aggregate Primitives (`bool`, `q4`, `addr8`, `support`, `window`, `bytes`, `[T; N]`, `[T]`, `map[K, V]`):**
+    - `q4` is the sole type permitting exact mathematical 4-cube bitwise algebra (`&`, `|`, `^`, `~`, `bitnot`, `popcnt`, `popcnt_xor`, `is_hamming1`); `bytes` is an immutable opaque byte buffer (`b"..."`, `sha256_bytes`, `hex_bytes`) whose indexing `raw[i]` yields checked `0..=255` `trit` values.
+  - **Capability-Gated `aod::sys` Target Byte Serializers (`Effect::SysIo`):**
+    - `cli_args`, `read_file_bytes`, `write_executable_elf`, `octets([trit]) -> bytes`, `push_octet(bytes, trit) -> bytes`, `u16_le_bytes`, `u32_le_bytes`, `i32_le_bytes`, `i64_le_bytes` are isolated exclusively under `aod::sys` (forbidden inside `observe` and `quarantine Q_ext`), enabling `self_host/aodc_self.dec` to self-host to static libc-free ELF64 fixed point with zero binary hardware types in Dec.
+  - **Hidden Compiler/JIT Hardware Substrate & Adaptive 2+-Bit Learning:**
+    - Completely under the hood (invisible to Dec source), `aod-core` + `aod-rt` + `aod-llvm` + `codegen.rs` lower `trit` to 1-GPR 2-bit SWAR inline `i64` (packing up to 32 trits for `±926,510,094,425,920` with transparent `0xD000... | handle` `BigTrit` spills) or promoted multi-bit SSA (`trit_ssa_promotion`), lower `trit_ratio` to 2-GPR `%DecRatio` with inline Stein GCD, and run 6 live ORC LLJIT probes + rollback-safe adaptive JIT learning (`aodc probe-hw`, `aodc learn`, `aodc jit --profile`).
 - **Clean-Break Pure-Wave Language, Rank Polymorphism, & 18 AFC Scope Operators:**
-  - Pure indentation-structured `dec` signature-matrix arms with `where` guards, `mux`/`select`/`gate` phase gating, exhaustive `match` (`pat -> expr`), J-style static rank lifting on `[T; N]` / `[T]` (`ShapeMismatch` at compile time on mismatched fixed shapes), struct-field projection `bins.t0`, outer products `+:`, `*:`, adverbs `+/`, `*/`, `min/`, `max/`, `&/`, `|/`, `superpose/`, `+\`, `*\`, `min\`, `max\`, `∂`, `argmin`, `argmax`, mask-sieve `?>`, `|>` stream pipelines, `walk`/`settle`, and all **18 AFC scope, contraction, & exact math operators** (`evolve`, `scan`, `fold_seq`, `map_seq`, `filter_seq`, `tabulate`, `zip_seq`, `count`, `any`, `all`, `sum`, `dot`, `min`, `max`, `abs`, `pow`, `gcd`, `lcm`, plus `num`/`den`/`.num`/`.den`/`signum`/`clamp`) with zero `if`/`for`/`while`/`mut` or `{}` braces.
-- **Strict `unsafe` quarantine:** `#![forbid(unsafe_code)]` on `aod-core` and `aodc` (including `dec_audit.rs` and `fmt.rs`); `unsafe` strictly limited to the 5 C ABI / LLVM 18 / hardware probe files (`aod-rt/src/abi.rs`, `aod-llvm/src/{ffi.rs,aot.rs,jit.rs,hw_probe.rs}`).
+  - Pure indentation-structured `dec` signature-matrix arms with `where` guards, `mux`/`select`/`gate` phase gating, exhaustive `match` (`pat -> expr`), J-style static rank lifting on `[T; N]` / `[T]` (`ShapeMismatch` at compile time on mismatched fixed shapes), struct-field projection `bins.t0`, outer products `+:`, `*:`, adverbs `+/`, `*/`, `min/`, `max/`, `&/`, `|/`, `superpose/`, `+\`, `*\`, `min\`, `max\`, `∂`, `argmin`, `argmax`, mask-sieve `?>`, `|>` stream pipelines, `walk`/`settle`, preserved `##!`/`##` Dec doc comments (`aodc fmt` + `aodc doc`), and all **18 AFC scope, contraction, & exact math operators** (`evolve`, `scan`, `fold_seq`, `map_seq`, `filter_seq`, `tabulate`, `zip_seq`, `count`, `any`, `all`, `sum`, `dot`, `min`, `max`, `abs`, `pow`, `gcd`, `lcm`, plus `num`/`den`/`.num`/`.den`/`signum`/`clamp`) with zero `if`/`for`/`while`/`mut` or `{}` braces.
+- **Strict `unsafe` quarantine:** `#![forbid(unsafe_code)]` on `aod-core` and `aodc` (including `dec_audit.rs`, `fmt.rs`, and `docgen.rs`); `unsafe` strictly limited to the 5 C ABI / LLVM 18 / hardware probe files (`aod-rt/src/abi.rs`, `aod-llvm/src/{ffi.rs,aot.rs,jit.rs,hw_probe.rs}`).
 - **Four acyclic crates (`aod-core` → `aod-rt` → `aod-llvm` → `aodc`):**
-  - [`crates/aod-core`](crates/aod-core): balanced-ternary `BigTrit`/`BigInt` (`checked_pow_bigint` 1M-bit ceiling), Division-Free Ternary Stein GCD `Ratio` + `pack_ratio`, quarantined `qext::QExtRatio`, checked `T1`/`B8`/`B64`/`Q4`/`Addr8`, pure-`std` FIPS 180-4 `Sha256`, strict float-free `JsonValue`, `SupportForm`, `Trace`/`Fusion`/`Coupling` witness primitives, complete M3 `F01`–`F07` `wavelet` & `RecipientLattice`, Manual §4 D.E.C. `ledger`, and Stage 2/Stage 4 exact reference verifiers (`s2_kernel`, `s2_vectors`, `s4_report`).
-  - [`crates/aod-rt`](crates/aod-rt): `rlib` + `staticlib` (`libaod_rt.a`) owning the shared sandbox chamber engine (`ModelStatus`, `final_state_sha256`), Trit-Boxed `0xD000...` spill arena, `RtArena` with `max_entries` cap, copy-on-write container & `seq_buf` helpers, `aod::sys` ELF64 bootstrap I/O, and panic-safe flat C ABI (`#[unsafe(no_mangle)]` + `catch_unwind`).
-  - [`crates/aod-llvm`](crates/aod-llvm): `dlopen`-loaded LLVM 18 C API verifier/optimizer (`LLVMReturnStatusAction = 2`, `default<O0..O3>`), parameterized `CodegenPlan` (including `trit_ssa_promotion`), CPU microarchitecture discovery (`hw_info`), **6 live self-verifying ORC LLJIT micro-probes** (`hw_probe`, including the 2-thread barrier-synchronized FRG double-slit cross-return ring-gate probe `frg_ring_gate` over `E4 RD=9`, `C6 RD=61`, and `C8 RD=137 T_sync=8357`), zero-float paired percentile bootstrap & rollback-safe `RetainedProfile` learner (`learner`, tagged `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`), standalone PIC AOT ELF emitter/linker, and in-process ORC LLJIT session (`OrcJitSession`).
-  - [`crates/aodc`](crates/aodc): Clean-break Pure-Wave Dec frontend, deterministic canonical AST formatter (`src/fmt.rs`, `aodc fmt`), live-walk `00_8` scanner & 6-hook §5.17 native `.dec` auditor (`src/dec_audit.rs`, `aodc audit-dec`, `aod.dec.audit.v1`), all 5 compile-time firewalls, hermetic `DecIR v3` verifier, exact reference VM, Trit-Boxed SWAR & unboxed-`evolve` LLVM 18 IR lowering (`src/codegen.rs`), 4-stage fixed-point self-hosting `bootstrap-verify`, and CLI.
+  - [`crates/aod-core`](crates/aod-core): balanced-ternary `BigTrit`/`TritInt` (`checked_pow_bigint` 1M-bit ceiling), Division-Free Ternary Stein GCD `TritRatio` (plus internal exact `Ratio` for frozen v1 replay & S2/S4 tables), quarantined `qext::QExtRatio`, checked `T1`/`Q4`/`Addr8`, pure-`std` FIPS 180-4 `Sha256`, strict float-free `JsonValue`, `SupportForm`, `Trace`/`Fusion`/`Coupling` witness primitives, complete M3 `F01`–`F07` `wavelet` & `RecipientLattice`, Manual §4 D.E.C. `ledger`, and Stage 2/Stage 4 exact reference verifiers (`s2_kernel`, `s2_vectors`, `s4_report`).
+  - [`crates/aod-rt`](crates/aod-rt): `rlib` + `staticlib` (`libaod_rt.a`) owning the shared sandbox chamber engine (`ModelStatus`, `final_state_sha256`), Trit-Boxed `0xD000...` spill arena, `RtArena` with `max_entries` cap, balanced-ternary `Trit`/`TritRatio` runtime value & C ABI entrypoints, copy-on-write container & `seq_buf` helpers, `aod::sys` ELF64 bootstrap I/O & octet serializers, and panic-safe flat C ABI (`#[unsafe(no_mangle)]` + `catch_unwind`).
+  - [`crates/aod-llvm`](crates/aod-llvm): `dlopen`-loaded LLVM 18 C API verifier/optimizer (`LLVMReturnStatusAction = 2`, `default<O0..O3>`), parameterized `CodegenPlan` (including multi-bit `trit_ssa_promotion`), CPU microarchitecture discovery (`hw_info`), **6 live self-verifying ORC LLJIT micro-probes** (`hw_probe`, including the 2-thread barrier-synchronized FRG double-slit cross-return ring-gate probe `frg_ring_gate` over `E4 RD=9`, `C6 RD=61`, and `C8 RD=137 T_sync=8357`), zero-float paired percentile bootstrap & rollback-safe `RetainedProfile` learner (`learner`, tagged `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`), standalone PIC AOT ELF emitter/linker, and in-process ORC LLJIT session (`OrcJitSession`).
+  - [`crates/aodc`](crates/aodc): Pure balanced-ternary Dec frontend, deterministic canonical AST formatter (`src/fmt.rs`, `aodc fmt`), pure-Rust Typst API reference generator (`src/docgen.rs`, `aodc doc`), live-walk `00_8` scanner & 6-hook §5.17 native `.dec` auditor (`src/dec_audit.rs`, `aodc audit-dec`, `aod.dec.audit.v1`), all 5 compile-time firewalls (including `HardwarePrimitiveForbidden`), hermetic `DecIR v3` verifier, exact reference VM, compiler-internal Trit-Boxed SWAR / multi-bit SSA & unboxed-`evolve` LLVM 18 IR lowering (`src/codegen.rs`), 4-stage fixed-point pure-ternary self-hosting `bootstrap-verify`, and CLI.
 
 ## Compile-Time Firewalls
 
-1. **Transitive Read-Only Observer Firewall (`P1-3`):** `observe` / `tracer` / `sensor` probes and every `dec` function transitively called inside them check under `Effect::ReadOnlyObserver` with `ReadOnly<ChamberView>`. Calling copy-on-write mutators (`set_at`, `array_set`, `list_set`, `push`, `list_push`, `map_put`, `map_remove`) on `ReadOnly<T>`, stripping `ReadOnly<T>` into non-`ReadOnly` parameters/constructors, invoking `aod::sys` I/O, or invoking `simulate` fails with `ObserverMutationForbidden`.
+1. **Transitive Read-Only Observer Firewall (`P1-3`):** `observe` / `tracer` / `sensor` probes and every `dec` function transitively called inside them check under `Effect::ReadOnlyObserver` with `ReadOnly<ChamberView>`. Calling copy-on-write mutators (`set_at`, `array_set`, `list_set`, `push`, `list_push`, `map_put`, `map_remove`) on `ReadOnly<T>`, stripping `ReadOnly<T>` into non-`ReadOnly` parameters/constructors, invoking `aod::sys` I/O or target serializers, or invoking `simulate` fails with `ObserverMutationForbidden`.
 2. **One-Way `quarantine Q_ext` Firewall (`P0-1`):** `ext_decimal(b"...")` resides strictly in `aod::qext` (`Effect::QExt`). `quarantine Q_ext:` is permitted only as a one-way sink inside pure-native `dec main()` (or `quarantine Q_ext` functions), reading only immutable native bindings, formatting strictly as `QExt<bytes>` (`Q_ext(b"...")`), and forbidding escaping `return`, transitive `simulate`, and `QExt<T>` inside native signatures/`struct`/`enum`/`map`.
 3. **Odd-Length `_yro` Firewall:** Odd support lengths without `_yro` (e.g. `1:2:9`) and even lengths with `_yro` (e.g. `3:3:6_yro`) are rejected at compile time.
-4. **Zero Implicit Coercions, Static Shape Agreement, & Zero Floats Firewall:** Float literals (`1.5`, `5.`, `.5`, `1e3`), static shape mismatches (`[int; 3] + [int; 4]`), and implicit mixed-type operations (`int + ratio`, `int + b8`, `int + b64`, `null == 0`) fail at compile time.
+4. **Zero Hardware Primitives, Zero Implicit Coercions, Static Shape Agreement, & Zero Floats Firewall:** Binary hardware types (`int`, `ratio`, `b8`, `b64`, fixed widths `int8`..`u64`, `1/3r`, `b64_bits`, `u64_int`, `pack`/`unpack`, bitwise shifts `<<`/`>>`, and bitwise masks outside `q4`) fail statically with `HardwarePrimitiveForbidden`; float literals (`1.5`, `5.`, `.5`, `1e3`), static shape mismatches (`[trit; 3] + [trit; 4]`), and implicit mixed-type operations (`trit + trit_ratio`, `null == 0`) fail at compile time.
 5. **Exhaustive Unbiased Checking & Hermetic `DecIR v3` Verifier (`P1-2`):** Every item and signature-matrix arm (including unreachable code) is checked, and `aodc exec` hermetically rebuilds and verifies canonical JSON equality (`"schema": "aod.dec.ir.v3"`, `"syntax_discipline": "pure_wave_v2"`) from embedded module sources + SHA-256 digests with zero ambient filesystem reads.
 
 ## CLI Usage
 
 ```bash
-# Typecheck, canonically format, or run the 6-hook §5.17 native auditor on a clean-break Dec file
+# Typecheck, canonically format, generate/verify M4 Typst API docs, or run the 6-hook §5.17 native auditor
 cargo run --bin aodc -- check examples/first_principles/00_primitives.dec
 cargo run --bin aodc -- fmt [--check | --write | -o /tmp/formatted.dec] examples/first_principles/00_primitives.dec
+cargo run --bin aodc -- doc --check -o docs/manual/chapters/07_api_reference.typ stdlib/aod examples/first_principles
 cargo run --bin aodc -- audit-dec [--json] [--report /tmp/audit.json] examples/first_principles/00_primitives.dec
 
 # Execute directly via the exact reference VM
@@ -65,7 +71,7 @@ cargo run --bin aodc -- build -O2 tests/fixtures/v2_bench/unboxed_loop_bench.dec
 # Execute in-process via LLVM 18 ORC LLJIT (optionally with validated retained profile)
 cargo run --bin aodc -- jit -O2 [--profile /tmp/prof.json] tests/fixtures/v2_bench/unboxed_loop_bench.dec
 
-# Verify 4-stage fixed-point self-hosting bootstrap (Stage 0 -> stage1 -> stage2 -> stage3, SHA256(stage2) == SHA256(stage3))
+# Verify 4-stage fixed-point pure-ternary self-hosting bootstrap (Stage 0 -> stage1 -> stage2 -> stage3, SHA256(stage2) == SHA256(stage3))
 cargo run --release --bin aodc -- bootstrap-verify [--json]
 
 # Discover host CPU microarchitecture and run all 6 live self-verifying JIT micro-probes (incl. 2-thread frg_ring_gate)
@@ -116,7 +122,7 @@ cargo run --bin aodc -- test --compat v1 tests/fixtures/v1_examples
 cargo run --bin aodc -- compile --compat v1 tests/fixtures/v1_examples/fusion.dec -o /tmp/fusion.v1.ir.json
 cargo run --bin aodc -- exec /tmp/fusion.v1.ir.json
 
-# Deterministically migrate legacy v1 (2bc927c) or PR #8 (68d6705) sources to Pure-Wave v3
+# Deterministically migrate legacy v1 (2bc927c) or PR #8 (68d6705) sources to pure balanced-ternary Pure-Wave v3
 cargo run --bin aodc -- migrate [--check | --write | -o /tmp/upgraded.dec] legacy_input.dec
 ```
 
@@ -124,11 +130,12 @@ See [`docs/MIGRATION_V1_V2_TO_V3.md`](docs/MIGRATION_V1_V2_TO_V3.md) for the ups
 
 ## Native Dec Standard Library, First-Principles Modules, Manual Fixtures, & Self-Host Compiler
 
-- **`stdlib/aod/`:** Seven pure `.dec` modules resolved via `use stdlib::aod::...` (`--stdlib <dir>` / `AOD_STDLIB_DIR` / automatic repo discovery, hermetically bundled into `DecIR v3`):
-  - `ledger.dec`, `wavelet.dec`, `boundary.dec`, `cells.dec`, `metrology.dec`, `sectors.dec`, `apparatus.dec`.
-- **`examples/first_principles/`:** Seven canonically formatted (`aodc fmt --check`), 6-hook-audited (`aodc audit-dec --json`), 6-mode-verified first-principles modules (`00_primitives.dec`..`05_self_host_compiler_elf64.dec` + `kernel.dec`) paired with [`docs/FIRST_PRINCIPLES_DERIVATION.md`](docs/FIRST_PRINCIPLES_DERIVATION.md).
+- **`stdlib/aod/`:** Eight pure balanced-ternary `.dec` modules resolved via `use stdlib::aod::...` (`--stdlib <dir>` / `AOD_STDLIB_DIR` / automatic repo discovery, hermetically bundled into `DecIR v3`):
+  - `trit.dec`, `ledger.dec`, `wavelet.dec`, `boundary.dec`, `cells.dec`, `metrology.dec`, `sectors.dec`, `apparatus.dec`.
+- **`examples/first_principles/`:** Seven canonically formatted (`aodc fmt --check`), 6-hook-audited (`aodc audit-dec --json`), 6-mode-verified pure balanced-ternary modules (`00_primitives.dec`..`05_self_host_compiler_elf64.dec` + `kernel.dec`) paired with [`docs/FIRST_PRINCIPLES_DERIVATION.md`](docs/FIRST_PRINCIPLES_DERIVATION.md).
+- **`docs/manual/chapters/07_api_reference.typ`:** M4-aligned Typst API reference deterministically generated from `##!` / `##` doc comments across all `stdlib/aod/*.dec` and `examples/first_principles/*.dec` structs, enums, constants, and functions via `aodc doc` (`aodc doc --check` enforced).
 - **`manual_examples/`:** 11 positive fixtures (`01_dec_ledger`..`11_apparatus_opposing_sensors` with verified sibling `.stdout`) and 7 negative controls (`negative_controls/nc01..nc07` with `.expect_error`), verified byte-identical across Exact VM (sequential & `--parallel-observers`), AOT `-O0`/`-O2`, ORC LLJIT `-O0`/`-O2` (sequential & `--parallel-observers`), and hermetic `DecIR v3`.
-- **`self_host/aodc_self.dec`:** Pure clean-break `.dec` compiler emitting standalone static libc-free Linux x86-64 ELF64 executables directly, passing all 6 `aodc audit-dec` hooks and verified to 4-stage fixed-point convergence (`SHA256(stage2) == SHA256(stage3)`) via `aodc bootstrap-verify`.
+- **`self_host/aodc_self.dec`:** Pure balanced-ternary `.dec` self-hosting compiler (zero `int`, zero `ratio`, zero `b8`, zero `b64`, zero `float`; ELF64 target serializers strictly under `aod::sys`) emitting standalone static libc-free Linux x86-64 ELF64 executables directly, passing all 6 `aodc audit-dec` hooks and verified to 4-stage fixed-point convergence (`SHA256(stage2) == SHA256(stage3)`) via `aodc bootstrap-verify`.
 
 ## Provenance & Upstream Bindings
 

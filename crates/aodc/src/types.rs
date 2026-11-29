@@ -17,6 +17,8 @@ pub enum Type {
     Unit,
     Null,
     Int,
+    /// Software-layer arbitrary-precision balanced-ternary scalar (`trit`: 32-trit SWAR `u64` + `BigTrit` spill).
+    Trit,
     Bool,
     T1,
     B8,
@@ -24,6 +26,8 @@ pub enum Type {
     Bytes,
     Q4,
     Ratio,
+    /// Software-layer exact balanced-ternary rational (`trit_ratio`: canonical `{ num: trit, den: trit }`).
+    TritRatio,
     Addr8,
     Support,
     Window,
@@ -57,29 +61,33 @@ impl Type {
         false
     }
 
-    /// Balanced-ternary & exact rational arithmetic types (`t1`, `int`, `ratio`).
+    /// True iff `self` belongs to the hidden binary hardware primitive layer (`b8`, `b64`, `int`, `ratio`)
+    /// that is never exposed in the Dec language proper.
+    pub const fn is_hardware_primitive(&self) -> bool {
+        matches!(self, Type::B8 | Type::B64 | Type::Int | Type::Ratio)
+    }
+
+    /// True iff `self` belongs to the balanced-ternary numeric layer (`t1`, `trit`, `trit_ratio`).
+    pub const fn is_ternary_layer(&self) -> bool {
+        matches!(self, Type::T1 | Type::Trit | Type::TritRatio)
+    }
+
+    /// Exact numeric arithmetic types in the Dec language proper (`t1`, `trit`, `trit_ratio`).
     pub fn is_numeric(&self) -> bool {
-        matches!(self, Type::Int | Type::T1 | Type::Ratio)
+        matches!(self, Type::Trit | Type::T1 | Type::TritRatio)
     }
 
     /// Totally-ordered scalar types supporting `<`, `<=`, `>`, `>=`, `<=>`, `min`, `max`.
     pub fn is_ordered(&self) -> bool {
         matches!(
             self,
-            Type::Int
-                | Type::T1
-                | Type::Ratio
-                | Type::B8
-                | Type::B64
-                | Type::Q4
-                | Type::Bytes
-                | Type::Addr8
+            Type::Trit | Type::T1 | Type::TritRatio | Type::Q4 | Type::Bytes | Type::Addr8
         )
     }
 
-    /// Raw bit-container types supporting `&`, `|`, `^`, `~`, `<<`, `>>`.
+    /// Exact finite 4-cube vertex type (`q4`) supporting hypercube `^`, `&`, `|`, `~`.
     pub fn is_bitwise(&self) -> bool {
-        matches!(self, Type::B8 | Type::B64 | Type::Q4)
+        matches!(self, Type::Q4)
     }
 
     pub fn is_qext(&self) -> bool {
@@ -96,14 +104,12 @@ impl Type {
     pub fn is_map_key(&self) -> bool {
         match self {
             Type::Null
-            | Type::Int
+            | Type::Trit
             | Type::Bool
             | Type::T1
-            | Type::B8
-            | Type::B64
             | Type::Bytes
             | Type::Q4
-            | Type::Ratio
+            | Type::TritRatio
             | Type::Addr8
             | Type::Support
             | Type::Enum { .. } => true,
@@ -161,21 +167,12 @@ impl Type {
             TypeExpr::Unit => Type::Unit,
             TypeExpr::Named(name) => match name.as_str() {
                 "null" | "Null" => Type::Null,
-                "int" => Type::Int,
+                "trit" => Type::Trit,
                 "bool" => Type::Bool,
-                "str" => {
-                    return Err(Diagnostic::at_line(
-                        DiagnosticCode::TypeError,
-                        line,
-                        "type 'str' is eliminated in pure-wave Dec; use 'bytes'",
-                    ));
-                }
                 "t1" => Type::T1,
-                "b8" => Type::B8,
-                "b64" => Type::B64,
                 "bytes" => Type::Bytes,
                 "q4" => Type::Q4,
-                "ratio" => Type::Ratio,
+                "trit_ratio" => Type::TritRatio,
                 "addr8" => Type::Addr8,
                 "support" => Type::Support,
                 "window" => Type::Window,
@@ -191,25 +188,53 @@ impl Type {
                 "cadence_association" => Type::CadenceAssociation,
                 "ChamberView" => Type::ChamberView,
                 "SimResult" => Type::SimResult,
+                "int" => {
+                    return Err(Diagnostic::at_line(
+                        DiagnosticCode::HardwarePrimitiveForbidden,
+                        line,
+                        "binary hardware integer type 'int' is hidden from the Dec language proper; use exact balanced-ternary 'trit'",
+                    ));
+                }
+                "ratio" => {
+                    return Err(Diagnostic::at_line(
+                        DiagnosticCode::HardwarePrimitiveForbidden,
+                        line,
+                        "legacy binary-integer type 'ratio' is hidden from the Dec language proper; use exact balanced-ternary 'trit_ratio'",
+                    ));
+                }
+                "b8" | "b64" => {
+                    return Err(Diagnostic::at_line(
+                        DiagnosticCode::HardwarePrimitiveForbidden,
+                        line,
+                        format!("binary hardware register type '{name}' is hidden from the Dec language proper; use 'trit', 't1', 'q4', or 'bytes'"),
+                    ));
+                }
+                "int8" | "int16" | "int32" | "int64" | "u8" | "u16" | "u32" | "u64" => {
+                    return Err(Diagnostic::at_line(
+                        DiagnosticCode::HardwarePrimitiveForbidden,
+                        line,
+                        format!("binary hardware integer width '{name}' is hidden from the Dec language proper; use exact balanced-ternary 'trit'"),
+                    ));
+                }
+                "str" => {
+                    return Err(Diagnostic::at_line(
+                        DiagnosticCode::TypeError,
+                        line,
+                        "type 'str' is eliminated in pure-wave Dec; use 'bytes'",
+                    ));
+                }
                 "t9" | "t32" => {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
-                        format!("type '{name}' is unified into 2-bit balanced-ternary 'int'; use 'int' (or 'b64' for raw 64-bit view)"),
+                        format!("fixed-width type '{name}' is hidden; use arbitrary-precision balanced-ternary 'trit' (internal bit-packing is chosen by the compiler/JIT learner)"),
                     ));
                 }
                 "float" | "float32" | "float64" => {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::FloatLiteralForbidden,
                         line,
-                        format!("IEEE floating-point type '{name}' is forbidden in Dec; use exact 'ratio'"),
-                    ));
-                }
-                "int8" | "int16" | "int32" | "int64" | "u8" | "u16" | "u32" | "u64" => {
-                    return Err(Diagnostic::at_line(
-                        DiagnosticCode::TypeError,
-                        line,
-                        format!("binary integer width '{name}' is removed; use balanced-ternary 'int' or raw 'b8'/'b64'"),
+                        format!("IEEE floating-point type '{name}' is forbidden in Dec; use exact 'trit_ratio'"),
                     ));
                 }
                 other => {
@@ -273,6 +298,7 @@ impl fmt::Display for Type {
             Type::Unit => write!(f, "()"),
             Type::Null => write!(f, "null"),
             Type::Int => write!(f, "int"),
+            Type::Trit => write!(f, "trit"),
             Type::Bool => write!(f, "bool"),
             Type::T1 => write!(f, "t1"),
             Type::B8 => write!(f, "b8"),
@@ -280,6 +306,7 @@ impl fmt::Display for Type {
             Type::Bytes => write!(f, "bytes"),
             Type::Q4 => write!(f, "q4"),
             Type::Ratio => write!(f, "ratio"),
+            Type::TritRatio => write!(f, "trit_ratio"),
             Type::Addr8 => write!(f, "addr8"),
             Type::Support => write!(f, "support"),
             Type::Window => write!(f, "window"),
@@ -317,6 +344,31 @@ impl fmt::Display for Type {
     }
 }
 
+/// Builtin names belonging to the hidden binary-hardware layer that must never be callable or
+/// importable in the Dec language proper (`HardwarePrimitiveForbidden`).
+pub fn is_hidden_hardware_builtin(name: &str) -> bool {
+    matches!(
+        name,
+        "int"
+            | "ratio"
+            | "b8"
+            | "b64"
+            | "b64_bits"
+            | "u64_int"
+            | "b64_le_bytes"
+            | "push_byte"
+            | "pack_ratio"
+            | "unpack_ratio"
+            | "pack_trit_ratio"
+            | "unpack_trit_ratio"
+            | "pack"
+            | "unpack"
+            | "unpack_t9"
+            | "qext_from_ratio"
+            | "aod::qext::qext_from_ratio"
+    )
+}
+
 #[derive(Clone, Debug)]
 pub struct BuiltinSig {
     pub params: Vec<Type>,
@@ -324,8 +376,9 @@ pub struct BuiltinSig {
     pub effect: Effect,
 }
 
-/// Builtin signature table covering Trit-Boxed `int`/`ratio`, `b8`/`b64`/`bytes`,
-/// exact AOD/M3/support/ledger/witness primitives, quarantined `aod::qext`, and `aod::sys`.
+/// Pure balanced-ternary builtin signature table (zero binary hardware types, zero floats):
+/// exact `t1`/`trit`/`trit_ratio`, AOD/M3/support/ledger/witness primitives, quarantined `aod::qext`,
+/// and capability-gated `aod::sys` bootstrap I/O + target byte serializers.
 pub fn lookup_builtin(canonical_name: &str) -> Vec<BuiltinSig> {
     use Effect::{PureNative, QExt, SysIo};
     let s = |params: Vec<Type>, ret: Type, effect: Effect| BuiltinSig {
@@ -335,154 +388,126 @@ pub fn lookup_builtin(canonical_name: &str) -> Vec<BuiltinSig> {
     };
 
     match canonical_name {
-        // --- Core constructors & exact conversions ---
+        // --- Core pure balanced-ternary & exact domain constructors ---
         "t1" => vec![
-            s(vec![Type::Int], Type::T1, PureNative),
+            s(vec![Type::Trit], Type::T1, PureNative),
             s(vec![Type::T1], Type::T1, PureNative),
         ],
         "q4" => vec![
-            s(vec![Type::Int], Type::Q4, PureNative),
+            s(vec![Type::Trit], Type::Q4, PureNative),
             s(vec![Type::Q4], Type::Q4, PureNative),
         ],
-        "b8" => vec![
-            s(vec![Type::Int], Type::B8, PureNative),
-            s(vec![Type::B8], Type::B8, PureNative),
+        "trit" => vec![
+            s(vec![Type::Trit], Type::Trit, PureNative),
+            s(vec![Type::T1], Type::Trit, PureNative),
+            s(vec![Type::Q4], Type::Trit, PureNative),
+            s(vec![Type::TritRatio], Type::Trit, PureNative),
         ],
-        "b64" => vec![
-            s(vec![Type::Int], Type::B64, PureNative),
-            s(vec![Type::B64], Type::B64, PureNative),
-        ],
-        "b64_bits" => vec![s(vec![Type::Int], Type::B64, PureNative)],
-        "u64_int" => vec![s(vec![Type::B64], Type::Int, PureNative)],
-        "int" => vec![
-            s(vec![Type::Int], Type::Int, PureNative),
-            s(vec![Type::T1], Type::Int, PureNative),
-            s(vec![Type::Q4], Type::Int, PureNative),
-            s(vec![Type::B8], Type::Int, PureNative),
-            s(vec![Type::B64], Type::Int, PureNative),
-            s(vec![Type::Ratio], Type::Int, PureNative),
-        ],
-        "ratio" => vec![
-            s(vec![Type::Int, Type::Int], Type::Ratio, PureNative),
-            s(vec![Type::Int], Type::Ratio, PureNative),
-            s(vec![Type::T1], Type::Ratio, PureNative),
-            s(vec![Type::Ratio], Type::Ratio, PureNative),
+        "trit_ratio" => vec![
+            s(vec![Type::Trit, Type::Trit], Type::TritRatio, PureNative),
+            s(vec![Type::Trit], Type::TritRatio, PureNative),
+            s(vec![Type::T1], Type::TritRatio, PureNative),
+            s(vec![Type::TritRatio], Type::TritRatio, PureNative),
         ],
         "bytes" => vec![
             s(vec![Type::Bytes], Type::Bytes, PureNative),
             s(vec![Type::Addr8], Type::Bytes, PureNative),
-            s(vec![Type::B64], Type::Bytes, PureNative),
-            s(vec![Type::List(Box::new(Type::B8))], Type::Bytes, PureNative),
         ],
-        "u16_le_bytes" | "u32_le_bytes" | "i32_le_bytes" | "i64_le_bytes" => {
-            vec![s(vec![Type::Int], Type::Bytes, PureNative)]
-        }
-        "b64_le_bytes" => vec![s(vec![Type::B64], Type::Bytes, PureNative)],
-        "push_byte" => vec![s(vec![Type::Bytes, Type::B8], Type::Bytes, PureNative)],
         "concat_bytes" => vec![s(vec![Type::Bytes, Type::Bytes], Type::Bytes, PureNative)],
         "slice_bytes" => vec![s(
-            vec![Type::Bytes, Type::Int, Type::Int],
+            vec![Type::Bytes, Type::Trit, Type::Trit],
             Type::Bytes,
             PureNative,
         )],
         "sha256_bytes" => vec![s(vec![Type::Bytes], Type::Bytes, PureNative)],
         "hex_bytes" => vec![s(vec![Type::Bytes], Type::Bytes, PureNative)],
-        "pack_ratio" => vec![s(vec![Type::Ratio], Type::B64, PureNative)],
-        "unpack_ratio" => vec![s(vec![Type::B64], Type::Ratio, PureNative)],
-        "pack" | "unpack" => vec![s(vec![Type::Int], Type::Int, PureNative)],
-        "unpack_t9" => vec![
-            s(vec![Type::Int], Type::Int, PureNative),
-            s(vec![Type::B64], Type::Int, PureNative),
-        ],
 
-        // --- Algebra, ternary, rational, & bit queries ---
-        "num" | "den" => vec![s(vec![Type::Ratio], Type::Int, PureNative)],
+        // --- Algebra, balanced ternary, rational, & Q_4 queries ---
+        "num" | "den" => vec![s(vec![Type::TritRatio], Type::Trit, PureNative)],
         "neg" => vec![
-            s(vec![Type::Int], Type::Int, PureNative),
+            s(vec![Type::Trit], Type::Trit, PureNative),
             s(vec![Type::T1], Type::T1, PureNative),
-            s(vec![Type::Ratio], Type::Ratio, PureNative),
+            s(vec![Type::TritRatio], Type::TritRatio, PureNative),
             s(
-                vec![Type::QExt(Box::new(Type::Ratio))],
-                Type::QExt(Box::new(Type::Ratio)),
+                vec![Type::QExt(Box::new(Type::TritRatio))],
+                Type::QExt(Box::new(Type::TritRatio)),
                 QExt,
             ),
         ],
         "abs" => vec![
-            s(vec![Type::Int], Type::Int, PureNative),
+            s(vec![Type::Trit], Type::Trit, PureNative),
             s(vec![Type::T1], Type::T1, PureNative),
-            s(vec![Type::Ratio], Type::Ratio, PureNative),
+            s(vec![Type::TritRatio], Type::TritRatio, PureNative),
             s(
-                vec![Type::QExt(Box::new(Type::Ratio))],
-                Type::QExt(Box::new(Type::Ratio)),
+                vec![Type::QExt(Box::new(Type::TritRatio))],
+                Type::QExt(Box::new(Type::TritRatio)),
                 QExt,
             ),
         ],
         "sgn" | "signum" => vec![
-            s(vec![Type::Int], Type::T1, PureNative),
-            s(vec![Type::Ratio], Type::T1, PureNative),
+            s(vec![Type::Trit], Type::T1, PureNative),
+            s(vec![Type::TritRatio], Type::T1, PureNative),
             s(vec![Type::T1], Type::T1, PureNative),
         ],
         "min" | "max" => vec![
-            s(vec![Type::Int, Type::Int], Type::Int, PureNative),
+            s(vec![Type::Trit, Type::Trit], Type::Trit, PureNative),
             s(vec![Type::T1, Type::T1], Type::T1, PureNative),
-            s(vec![Type::Ratio, Type::Ratio], Type::Ratio, PureNative),
-            s(vec![Type::B8, Type::B8], Type::B8, PureNative),
-            s(vec![Type::B64, Type::B64], Type::B64, PureNative),
+            s(
+                vec![Type::TritRatio, Type::TritRatio],
+                Type::TritRatio,
+                PureNative,
+            ),
             s(
                 vec![
-                    Type::QExt(Box::new(Type::Ratio)),
-                    Type::QExt(Box::new(Type::Ratio)),
+                    Type::QExt(Box::new(Type::TritRatio)),
+                    Type::QExt(Box::new(Type::TritRatio)),
                 ],
-                Type::QExt(Box::new(Type::Ratio)),
+                Type::QExt(Box::new(Type::TritRatio)),
                 QExt,
             ),
         ],
         "clamp" => vec![
-            s(vec![Type::Int, Type::Int, Type::Int], Type::Int, PureNative),
-            s(vec![Type::B8, Type::B8, Type::B8], Type::B8, PureNative),
-            s(vec![Type::B64, Type::B64, Type::B64], Type::B64, PureNative),
+            s(
+                vec![Type::Trit, Type::Trit, Type::Trit],
+                Type::Trit,
+                PureNative,
+            ),
             s(vec![Type::T1, Type::T1, Type::T1], Type::T1, PureNative),
             s(
-                vec![Type::Ratio, Type::Ratio, Type::Ratio],
-                Type::Ratio,
+                vec![Type::TritRatio, Type::TritRatio, Type::TritRatio],
+                Type::TritRatio,
                 PureNative,
             ),
         ],
         "pow" => vec![
-            s(vec![Type::Int, Type::Int], Type::Int, PureNative),
-            s(vec![Type::Ratio, Type::Int], Type::Ratio, PureNative),
+            s(vec![Type::Trit, Type::Trit], Type::Trit, PureNative),
+            s(
+                vec![Type::TritRatio, Type::Trit],
+                Type::TritRatio,
+                PureNative,
+            ),
         ],
-        "gcd" | "lcm" | "trit_shl" | "trit_shr" => {
-            vec![s(vec![Type::Int, Type::Int], Type::Int, PureNative)]
-        }
+        "gcd" | "lcm" => vec![s(vec![Type::Trit, Type::Trit], Type::Trit, PureNative)],
+        "trit_shl" | "trit_shr" => vec![s(vec![Type::Trit, Type::Trit], Type::Trit, PureNative)],
         "superpose_cancel" => vec![
             s(vec![Type::T1, Type::T1], Type::T1, PureNative),
-            s(vec![Type::Int, Type::Int], Type::Int, PureNative),
+            s(vec![Type::Trit, Type::Trit], Type::Trit, PureNative),
         ],
-        "bitnot" => vec![
-            s(vec![Type::B8], Type::B8, PureNative),
-            s(vec![Type::B64], Type::B64, PureNative),
-            s(vec![Type::Q4], Type::Q4, PureNative),
-        ],
-        "popcnt" => vec![
-            s(vec![Type::B64], Type::Int, PureNative),
-            s(vec![Type::B8], Type::Int, PureNative),
-            s(vec![Type::Q4], Type::Int, PureNative),
-        ],
-        "popcnt_xor" => vec![s(vec![Type::Q4, Type::Q4], Type::Int, PureNative)],
+        "bitnot" => vec![s(vec![Type::Q4], Type::Q4, PureNative)],
+        "popcnt" => vec![s(vec![Type::Q4], Type::Trit, PureNative)],
+        "popcnt_xor" => vec![s(vec![Type::Q4, Type::Q4], Type::Trit, PureNative)],
         "is_hamming1" => vec![s(vec![Type::Q4, Type::Q4], Type::Bool, PureNative)],
-        "verify_sheddic_route" | "audit_sheddic_route" => vec![
-            s(vec![Type::Int, Type::B8], Type::Bool, PureNative),
-            s(vec![Type::Int, Type::Int], Type::Bool, PureNative),
-        ],
+        "verify_sheddic_route" | "audit_sheddic_route" => {
+            vec![s(vec![Type::Trit, Type::Trit], Type::Bool, PureNative)]
+        }
         "verify_frg_cross_return" => vec![s(
-            vec![Type::Int, Type::Int, Type::Int],
+            vec![Type::Trit, Type::Trit, Type::Trit],
             Type::Bool,
             PureNative,
         )],
         "range_seq" => vec![s(
-            vec![Type::Int, Type::Int],
-            Type::List(Box::new(Type::Int)),
+            vec![Type::Trit, Type::Trit],
+            Type::List(Box::new(Type::Trit)),
             PureNative,
         )],
 
@@ -500,9 +525,9 @@ pub fn lookup_builtin(canonical_name: &str) -> Vec<BuiltinSig> {
         "hinge" => vec![s(vec![Type::Trace], Type::Trace, PureNative)],
         "dwell" => vec![s(vec![Type::Trace], Type::Trace, PureNative)],
         "close" => vec![s(vec![Type::Trace], Type::Trace, PureNative)],
-        "phases" => vec![s(vec![Type::Trace], Type::Int, PureNative)],
-        "beats" => vec![s(vec![Type::Trace], Type::Int, PureNative)],
-        "rate" => vec![s(vec![Type::Trace], Type::Ratio, PureNative)],
+        "phases" => vec![s(vec![Type::Trace], Type::Trit, PureNative)],
+        "beats" => vec![s(vec![Type::Trace], Type::Trit, PureNative)],
+        "rate" => vec![s(vec![Type::Trace], Type::TritRatio, PureNative)],
         "fold" => vec![s(
             vec![Type::Trace, Type::Trace, Type::Bytes, Type::Bytes],
             Type::Fusion,
@@ -516,16 +541,16 @@ pub fn lookup_builtin(canonical_name: &str) -> Vec<BuiltinSig> {
             PureNative,
         )],
         "contact" => vec![s(
-            vec![Type::Coupling, Type::Int, Type::Int],
+            vec![Type::Coupling, Type::Trit, Type::Trit],
             Type::Coupling,
             PureNative,
         )],
-        "cadence" => vec![s(vec![Type::Coupling], Type::Ratio, PureNative)],
-        "lag" => vec![s(vec![Type::Coupling], Type::Int, PureNative)],
-        "drift" => vec![s(vec![Type::Coupling], Type::Int, PureNative)],
+        "cadence" => vec![s(vec![Type::Coupling], Type::TritRatio, PureNative)],
+        "lag" => vec![s(vec![Type::Coupling], Type::Trit, PureNative)],
+        "drift" => vec![s(vec![Type::Coupling], Type::Trit, PureNative)],
         "probability" => vec![s(
-            vec![Type::Int, Type::Int, Type::Int, Type::T1],
-            Type::Ratio,
+            vec![Type::Trit, Type::Trit, Type::Trit, Type::T1],
+            Type::TritRatio,
             PureNative,
         )],
 
@@ -534,64 +559,64 @@ pub fn lookup_builtin(canonical_name: &str) -> Vec<BuiltinSig> {
         "support" => vec![
             s(vec![Type::Bytes], Type::Support, PureNative),
             s(
-                vec![Type::Int, Type::Int, Type::Int, Type::Bool],
+                vec![Type::Trit, Type::Trit, Type::Trit, Type::Bool],
                 Type::Support,
                 PureNative,
             ),
         ],
-        "support_pi" => vec![s(vec![Type::Support], Type::Int, PureNative)],
-        "support_rd" => vec![s(vec![Type::Support, Type::Int], Type::Int, PureNative)],
+        "support_pi" => vec![s(vec![Type::Support], Type::Trit, PureNative)],
+        "support_rd" => vec![s(vec![Type::Support, Type::Trit], Type::Trit, PureNative)],
         "support_pressure" => vec![s(
-            vec![Type::Support, Type::Int, Type::Int, Type::Int],
-            Type::Int,
+            vec![Type::Support, Type::Trit, Type::Trit, Type::Trit],
+            Type::Trit,
             PureNative,
         )],
         "support_overhang" => vec![s(
-            vec![Type::Support, Type::Int, Type::Int, Type::Int],
-            Type::Int,
+            vec![Type::Support, Type::Trit, Type::Trit, Type::Trit],
+            Type::Trit,
             PureNative,
         )],
-        "shedding_excess" => vec![s(vec![Type::Int, Type::Int], Type::Int, PureNative)],
+        "shedding_excess" => vec![s(vec![Type::Trit, Type::Trit], Type::Trit, PureNative)],
         "sadar_promote" => vec![s(
-            vec![Type::Int, Type::Int, Type::Ratio],
-            Type::Ratio,
+            vec![Type::Trit, Type::Trit, Type::TritRatio],
+            Type::TritRatio,
             PureNative,
         )],
         "boundary_of" => vec![
             s(vec![Type::Box3], Type::Bytes, PureNative),
             s(
                 vec![Type::Window],
-                Type::Tuple(vec![Type::Int, Type::Int]),
+                Type::Tuple(vec![Type::Trit, Type::Trit]),
                 PureNative,
             ),
             s(
                 vec![Type::Range],
-                Type::Tuple(vec![Type::Int, Type::Int]),
+                Type::Tuple(vec![Type::Trit, Type::Trit]),
                 PureNative,
             ),
             s(vec![Type::SimResult], Type::Bytes, PureNative),
         ],
-        "len" => vec![s(vec![Type::Bytes], Type::Int, PureNative)],
+        "len" => vec![s(vec![Type::Bytes], Type::Trit, PureNative)],
         "window_dedup_count" => vec![s(
             vec![
                 Type::Bytes,
                 Type::Bytes,
-                Type::List(Box::new(Type::Int)),
+                Type::List(Box::new(Type::Trit)),
                 Type::List(Box::new(Type::Window)),
             ],
-            Type::Int,
+            Type::Trit,
             PureNative,
         )],
         "native_cadence_ratio" => vec![s(
             vec![
                 Type::Bytes,
-                Type::Int,
+                Type::Trit,
                 Type::Bytes,
-                Type::Int,
+                Type::Trit,
                 Type::Bool,
-                Type::Int,
+                Type::Trit,
             ],
-            Type::Ratio,
+            Type::TritRatio,
             PureNative,
         )],
         "single_contact_association" => vec![s(
@@ -600,13 +625,13 @@ pub fn lookup_builtin(canonical_name: &str) -> Vec<BuiltinSig> {
                 Type::Bytes,
                 Type::Bytes,
                 Type::Window,
-                Type::Int,
+                Type::Trit,
             ],
             Type::CadenceAssociation,
             PureNative,
         )],
         "recipient_eval_demo" => vec![s(
-            vec![Type::Int, Type::Int, Type::Window],
+            vec![Type::Trit, Type::Trit, Type::Window],
             Type::RecipientOutcome,
             PureNative,
         )],
@@ -614,12 +639,12 @@ pub fn lookup_builtin(canonical_name: &str) -> Vec<BuiltinSig> {
         // --- Strictly quarantined `aod::qext` builtins (NO unwrap to native!) ---
         "aod::qext::ext_decimal" => vec![s(
             vec![Type::Bytes],
-            Type::QExt(Box::new(Type::Ratio)),
+            Type::QExt(Box::new(Type::TritRatio)),
             QExt,
         )],
-        "aod::qext::qext_from_ratio" => vec![s(
-            vec![Type::Ratio],
-            Type::QExt(Box::new(Type::Ratio)),
+        "aod::qext::qext_from_trit_ratio" => vec![s(
+            vec![Type::TritRatio],
+            Type::QExt(Box::new(Type::TritRatio)),
             QExt,
         )],
         "aod::qext::qext_add"
@@ -627,38 +652,48 @@ pub fn lookup_builtin(canonical_name: &str) -> Vec<BuiltinSig> {
         | "aod::qext::qext_mul"
         | "aod::qext::qext_div" => vec![s(
             vec![
-                Type::QExt(Box::new(Type::Ratio)),
-                Type::QExt(Box::new(Type::Ratio)),
+                Type::QExt(Box::new(Type::TritRatio)),
+                Type::QExt(Box::new(Type::TritRatio)),
             ],
-            Type::QExt(Box::new(Type::Ratio)),
+            Type::QExt(Box::new(Type::TritRatio)),
             QExt,
         )],
         "aod::qext::qext_render"
         | "aod::qext::qext_to_bytes_exact"
         | "aod::qext::qext_render_bytes" => vec![s(
-            vec![Type::QExt(Box::new(Type::Ratio))],
+            vec![Type::QExt(Box::new(Type::TritRatio))],
             Type::QExt(Box::new(Type::Bytes)),
             QExt,
         )],
         "aod::qext::qext_round_half_even" => vec![s(
-            vec![Type::QExt(Box::new(Type::Ratio)), Type::Int],
-            Type::QExt(Box::new(Type::Ratio)),
+            vec![Type::QExt(Box::new(Type::TritRatio)), Type::Trit],
+            Type::QExt(Box::new(Type::TritRatio)),
             QExt,
         )],
         "aod::qext::qext_format_fixed"
         | "aod::qext::qext_format_bytes_fixed"
         | "aod::qext::qext_format_fixed_bytes" => vec![s(
-            vec![Type::QExt(Box::new(Type::Ratio)), Type::Int],
+            vec![Type::QExt(Box::new(Type::TritRatio)), Type::Trit],
             Type::QExt(Box::new(Type::Bytes)),
             QExt,
         )],
 
-        // --- Explicit capability-gated `aod::sys` bootstrap I/O (`Effect::SysIo`) ---
+        // --- Explicit capability-gated `aod::sys` bootstrap I/O & ELF64 target byte serializers (`Effect::SysIo`) ---
         "aod::sys::cli_args" => vec![s(Vec::new(), Type::List(Box::new(Type::Bytes)), SysIo)],
         "aod::sys::read_file_bytes" => vec![s(vec![Type::Bytes], Type::Bytes, SysIo)],
         "aod::sys::write_executable_elf" => {
-            vec![s(vec![Type::Bytes, Type::Bytes], Type::Int, SysIo)]
+            vec![s(vec![Type::Bytes, Type::Bytes], Type::Trit, SysIo)]
         }
+        "aod::sys::octets" => vec![s(
+            vec![Type::List(Box::new(Type::Trit))],
+            Type::Bytes,
+            SysIo,
+        )],
+        "aod::sys::push_octet" => vec![s(vec![Type::Bytes, Type::Trit], Type::Bytes, SysIo)],
+        "aod::sys::u16_le_bytes"
+        | "aod::sys::u32_le_bytes"
+        | "aod::sys::i32_le_bytes"
+        | "aod::sys::i64_le_bytes" => vec![s(vec![Type::Trit], Type::Bytes, SysIo)],
 
         _ => Vec::new(),
     }
@@ -668,7 +703,9 @@ pub fn lookup_builtin(canonical_name: &str) -> Vec<BuiltinSig> {
 pub fn is_reserved_builtin_name(name: &str) -> bool {
     matches!(
         name,
-        "t1" | "q4"
+        "t1" | "trit"
+            | "trit_ratio"
+            | "q4"
             | "b8"
             | "b64"
             | "int"

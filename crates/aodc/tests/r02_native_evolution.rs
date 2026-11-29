@@ -130,47 +130,47 @@ fn assert_6mode_trap(src: &str, fuel: usize, tmp: &Path, stem: &str) {
 }
 
 #[test]
-fn ac01_ac02_dec_blocks_register_patterns_contextual_t1_and_struct_overloads() {
+fn ac01_ac02_dec_blocks_domain_patterns_contextual_t1_and_struct_overloads() {
     let tmp = temp_dir("ac01_ac02");
     let opts = LoadOptions::default();
 
     let src = r#"
 use aod::core:
-    t1, q4, b8, b64, b64_bits
+    t1, q4
 
 struct Vec2:
-    x: int
-    y: int
+    x: trit
+    y: trit
 
-# Custom non-colliding `dec Vec2:` constructor overloads alongside canonical `Vec2(int, int)`!
+# Custom non-colliding `dec Vec2:` constructor overloads alongside canonical `Vec2(trit, trit)`!
 dec Vec2:
     () -> Vec2:
         return Vec2(0, 0)
-    (diag: int) -> Vec2:
+    (diag: trit) -> Vec2:
         return Vec2(diag, diag)
-    ((a, b): (int, int)) -> Vec2:
+    ((a, b): (trit, trit)) -> Vec2:
         return Vec2(a * 2, b * 2)
 
 # Contextual `t1` bare integer patterns `(-1)`, `(0)`, `(1)` inferred from sibling typed arm!
 dec classify_t1:
-    (-1) -> int:
+    (-1) -> trit:
         return -10
-    (0) -> int:
+    (0) -> trit:
         return 0
-    (1) -> int:
+    (1) -> trit:
         return 10
-    (_: t1) -> int:
+    (_: t1) -> trit:
         return 99
 
-# Register pattern literals: `b8(...)`, `b64(...)`, `b64_bits(...)`, `q4(...)`
-dec reg_dispatch:
-    (b8(0), b64(-9841), b64_bits(0xFF), q4(15)) -> int:
+# Pure balanced-ternary & 4-cube `q4(...)` pattern literals
+dec domain_dispatch:
+    (0, -9841, 0xFF, q4(15)) -> trit:
         return 777
-    (_: b8, _: b64, _: b64, _: q4) -> int:
+    (_: trit, _: trit, _: trit, _: q4) -> trit:
         return -1
 
 dec main:
-    () -> int:
+    () -> trit:
         let v0 = Vec2()
         let v1 = Vec2(5)
         let v2 = Vec2(3, 4)
@@ -184,12 +184,12 @@ dec main:
         assert classify_t1(0t) == 0
         assert classify_t1(1t) == 10
 
-        assert reg_dispatch(b8(0), b64(-9841), b64_bits(0xFF), q4(15)) == 777
-        assert reg_dispatch(b8(1), b64(-9841), b64_bits(0xFF), q4(15)) == -1
+        assert domain_dispatch(0, -9841, 0xFF, q4(15)) == 777
+        assert domain_dispatch(1, -9841, 0xFF, q4(15)) == -1
 
         # LetTuple destructuring with wildcard and optional element annotations
-        let (ax: int, _) = (v3.x, v3.y)
-        let (bx, by): (int, int) = (v1.x, v2.y)
+        let (ax: trit, _) = (v3.x, v3.y)
+        let (bx, by): (trit, trit) = (v1.x, v2.y)
         assert ax + bx + by == 21
         emit ax + bx + by
         return 0
@@ -200,7 +200,7 @@ dec main:
 
     // Hostile controls (`P0-1`):
     // 1. Contextual `t1` out-of-bounds `(-2)` rejected with InvalidTritLiteral
-    let bad_t1_pat = "use aod::core:\n    t1\ndec f:\n    (-2) -> int:\n        return 0\n    (_: t1) -> int:\n        return 1\ndec main:\n    () -> int:\n        return 0\n";
+    let bad_t1_pat = "use aod::core:\n    t1\ndec f:\n    (-2) -> trit:\n        return 0\n    (_: t1) -> trit:\n        return 1\ndec main:\n    () -> trit:\n        return 0\n";
     assert_eq!(
         check_source_with_options(bad_t1_pat, &opts)
             .unwrap_err()
@@ -208,8 +208,8 @@ dec main:
         DiagnosticCode::InvalidTritLiteral
     );
 
-    // 2. Colliding `dec Vec2: (a: int, b: int) -> Vec2:` with canonical `struct Vec2` rejected!
-    let collide_struct = "struct Vec2:\n    x: int\n    y: int\ndec Vec2:\n    (a: int, b: int) -> Vec2:\n        return Vec2(a, b)\ndec main:\n    () -> int:\n        return 0\n";
+    // 2. Colliding `dec Vec2: (a: trit, b: trit) -> Vec2:` with canonical `struct Vec2` rejected!
+    let collide_struct = "struct Vec2:\n    x: trit\n    y: trit\ndec Vec2:\n    (a: trit, b: trit) -> Vec2:\n        return Vec2(a, b)\ndec main:\n    () -> trit:\n        return 0\n";
     assert_eq!(
         check_source_with_options(collide_struct, &opts)
             .unwrap_err()
@@ -218,7 +218,7 @@ dec main:
     );
 
     // 3. Procedural observer without `ReadOnly<ChamberView>` rejected with ObserverMutationForbidden (`P0-1`)
-    let non_ro_obs = "observe Obs:\n    tracer tr:\n        (v: ChamberView) -> null:\n            return null\ndec main:\n    () -> int:\n        return 0\n";
+    let non_ro_obs = "observe Obs:\n    tracer tr:\n        (v: ChamberView) -> null:\n            return null\ndec main:\n    () -> trit:\n        return 0\n";
     assert_eq!(
         check_source_with_options(non_ro_obs, &opts)
             .unwrap_err()
@@ -236,39 +236,39 @@ fn ac04_ac05_all_10_afc_higher_order_operators_env_builtins_and_boundary_windows
 
     let src = r#"
 use aod::core:
-    b8, abs, evolve, scan, fold_seq, map_seq, filter_seq, tabulate, zip_seq, count, any, all
+    abs, evolve, scan, fold_seq, map_seq, filter_seq, tabulate, zip_seq, count, any, all
 
 use aod::qext:
     ext_decimal, qext_add, qext_render_bytes
 
 dec step_env:
-    (acc: int, k: int, bias: int) -> int:
+    (acc: trit, k: trit, bias: trit) -> trit:
         return acc + k * bias
 
 dec keep_above:
-    (x: int, thresh: int) -> bool:
+    (x: trit, thresh: trit) -> bool:
         return x > thresh
 
 dec tab_with_scale:
-    (k: int, scale: int) -> int:
+    (k: trit, scale: trit) -> trit:
         return k * scale
 
 dec is_ascii_upper:
-    (b: b8) -> bool:
-        return b >= b8(65) and b <= b8(90)
+    (b: trit) -> bool:
+        return b >= 65 and b <= 90
 
 dec trap_if_seen:
-    (x: int) -> bool:
+    (x: trit) -> bool:
         assert x != 999
         return x == 2
 
 quarantine Q_ext QPred:
     dec q_gt_two:
-        (x: QExt<ratio>) -> QExt<bool>:
+        (x: QExt<trit_ratio>) -> QExt<bool>:
             return x > ext_decimal(b"2.0")
 
 dec main:
-    () -> int:
+    () -> trit:
         # 1. `evolve` and `scan` over `range` AND half-open `window`, including `T32_LIMIT` & `i64::MAX` boundaries!
         let ev_rng = evolve(10, 1..4, step_env, 2)
         assert ev_rng == 22
@@ -290,7 +290,7 @@ dec main:
         let zipped = zip_seq(filt, [100, 200])
         assert zipped == [(5, 100), (7, 200)]
 
-        # 3. `count`, `any`, `all` over `bytes` and `[int]`, including short-circuit proof!
+        # 3. `count`, `any`, `all` over `bytes` and `[trit]`, including short-circuit proof!
         assert count(b"AoD_v3_R02", is_ascii_upper) == 3
         assert any([1, 2, 999], trap_if_seen)
         assert not all([2, 3, 999], trap_if_seen)
@@ -312,25 +312,25 @@ dec main:
 
     // Hostile runtime & compile-time controls:
     assert_6mode_trap(
-        "use aod::core:\n    zip_seq\ndec main:\n    () -> int:\n        let _z = zip_seq([1, 2], [1, 2, 3])\n        return 0\n",
+        "use aod::core:\n    zip_seq\ndec main:\n    () -> trit:\n        let _z = zip_seq([1, 2], [1, 2, 3])\n        return 0\n",
         10_000,
         &tmp,
         "zip_mismatch",
     );
     assert_6mode_trap(
-        "use aod::core:\n    tabulate\ndec id:\n    (k: int) -> int:\n        return k\ndec main:\n    () -> int:\n        let _t = tabulate(0..10000, id)\n        return 0\n",
+        "use aod::core:\n    tabulate\ndec id:\n    (k: trit) -> trit:\n        return k\ndec main:\n    () -> trit:\n        let _t = tabulate(0..10000, id)\n        return 0\n",
         25,
         &tmp,
         "tabulate_fuel",
     );
     assert_6mode_trap(
-        "use aod::core:\n    tabulate, pow\ndec id:\n    (k: int) -> int:\n        return k\ndec main:\n    () -> int:\n        let _t = tabulate(0..pow(10, 30), id)\n        return 0\n",
+        "use aod::core:\n    tabulate, pow\ndec id:\n    (k: trit) -> trit:\n        return k\ndec main:\n    () -> trit:\n        let _t = tabulate(0..pow(10, 30), id)\n        return 0\n",
         DEFAULT_FUEL,
         &tmp,
         "tabulate_prealloc_cap",
     );
 
-    let zip_arr_mismatch = "use aod::core:\n    zip_seq\ndec main:\n    () -> int:\n        let a: [int; 2] = [1, 2]\n        let b: [int; 3] = [1, 2, 3]\n        let _z = zip_seq(a, b)\n        return 0\n";
+    let zip_arr_mismatch = "use aod::core:\n    zip_seq\ndec main:\n    () -> trit:\n        let a: [trit; 2] = [1, 2]\n        let b: [trit; 3] = [1, 2, 3]\n        let _z = zip_seq(a, b)\n        return 0\n";
     assert_eq!(
         check_source_with_options(zip_arr_mismatch, &opts)
             .unwrap_err()
@@ -338,13 +338,13 @@ dec main:
         DiagnosticCode::TypeError
     );
 
-    let ro_leak = "use aod::core:\n    map_seq, list_set\ndec mut_step:\n    (xs: [int]) -> [int]:\n        return list_set(xs, 0, 99)\ndec bad:\n    (ro: ReadOnly<[[int]]>) -> [[int]]:\n        return map_seq(ro, mut_step)\ndec main:\n    () -> int:\n        return 0\n";
+    let ro_leak = "use aod::core:\n    map_seq, list_set\ndec mut_step:\n    (xs: [trit]) -> [trit]:\n        return list_set(xs, 0, 99)\ndec bad:\n    (ro: ReadOnly<[[trit]]>) -> [[trit]]:\n        return map_seq(ro, mut_step)\ndec main:\n    () -> trit:\n        return 0\n";
     assert_eq!(
         check_source_with_options(ro_leak, &opts).unwrap_err().code,
         DiagnosticCode::ObserverMutationForbidden
     );
 
-    let qext_leak = "use aod::core::map_seq\nquarantine Q_ext QMod:\n    dec qf:\n        (x: int) -> int:\n            return x + 1\ndec main:\n    () -> int:\n        let _ys = map_seq([1, 2], QMod::qf)\n        return 0\n";
+    let qext_leak = "use aod::core::map_seq\nquarantine Q_ext QMod:\n    dec qf:\n        (x: trit) -> trit:\n            return x + 1\ndec main:\n    () -> trit:\n        let _ys = map_seq([1, 2], QMod::qf)\n        return 0\n";
     assert_eq!(
         check_source_with_options(qext_leak, &opts)
             .unwrap_err()
@@ -356,12 +356,12 @@ dec main:
 }
 
 #[test]
-fn ac06_ac07_ac08_pure_containers_contraction_b8_t1_qext_and_math_extensions() {
+fn ac06_ac07_ac08_pure_containers_contraction_bytes_t1_qext_and_math_extensions() {
     let tmp = temp_dir("ac06_ac08");
 
     let src = r#"
 use aod::core:
-    t1, b8, ratio, len, contains
+    t1, trit_ratio, len, contains
     map_put, map_remove, map_get_or, map_keys, map_entries
     list_set, list_push, concat_seq, slice_seq
     sum, dot, num, den, signum, clamp, abs, min, max, gcd, lcm, pow
@@ -370,9 +370,9 @@ use aod::qext:
     ext_decimal, qext_render_bytes, qext_format_fixed_bytes
 
 dec main:
-    () -> int:
+    () -> trit:
         # 1. All 9 pure persistent map & list helpers (original bindings remain untouched!)
-        let m0: map[int, int] = map[(2, 20), (1, 10)]
+        let m0: map[trit, trit] = map[(2, 20), (1, 10)]
         let m1 = map_put(m0, 3, 30)
         let m2 = map_remove(m1, 2)
         assert len(m0) == 2 and not contains(m0, 3)
@@ -389,13 +389,13 @@ dec main:
         assert xs2 == [10, 99, 30, 40]
         assert xs4 == [20, 30, 40]
 
-        # 2. Contractions on `b8` (including `bytes`) and `t1`, plus `r.num`/`r.den`, `num`/`den`, `signum`, `clamp`, and Trit-Boxed `int` math!
-        assert sum(b"\x0a\x14\x1e") == b8(60)
-        assert dot([b8(2), b8(3)], [b8(4), b8(5)]) == b8(23)
+        # 2. Contractions on `bytes` (yielding `trit`) and `t1`, plus `r.num`/`r.den`, `num`/`den`, `signum`, `clamp`, and Trit-Boxed `trit` math!
+        assert sum(b"\x0a\x14\x1e") == 60
+        assert dot(b"\x02\x03", b"\x04\x05") == 23
         assert sum([1t, t1(-1), 0t, 1t]) == 1t
         assert dot([1t, t1(-1), 1t], [1t, 1t, 0t]) == 0t
 
-        let rat = -14/21r
+        let rat = -14/21tr
         assert (rat.num, rat.den) == (-2, 3)
         assert (num(rat), den(rat)) == (-2, 3)
         assert signum(rat) == -1t and signum(0) == 0t and signum(99) == 1t
@@ -433,12 +433,8 @@ dec main:
             "use aod::core:\n    sum\ndec main:\n    () -> t1:\n        return sum([1t, 1t])\n",
         ),
         (
-            "sum_b8_ovf",
-            "use aod::core:\n    b8, sum\ndec main:\n    () -> b8:\n        return sum([b8(200), b8(100)])\n",
-        ),
-        (
-            "dot_b8_ovf",
-            "use aod::core:\n    b8, dot\ndec main:\n    () -> b8:\n        return dot([b8(20)], [b8(20)])\n",
+            "dot_len_mismatch",
+            "use aod::core:\n    dot\ndec main:\n    () -> trit:\n        return dot([1, 2], [1, 2, 3])\n",
         ),
     ] {
         assert_6mode_trap(bad_src, DEFAULT_FUEL, &tmp, stem);
@@ -448,11 +444,11 @@ dec main:
 }
 
 #[test]
-fn ac13_audit_dec_constant_folding_over_register_casts_and_cli_fail_json() {
+fn ac13_audit_dec_constant_folding_over_trit_casts_and_cli_fail_json() {
     let tmp = temp_dir("ac13_audit");
 
     // 1. Clean-break frontend unconditionally rejects `Dec`, `mut`, `while`, `str`
-    let legacy_src = "Dec main() -> int:\n    mut i = 0\n    let s: str = \"ok\"\n    while i < 2:\n        i = i + 1\n    return i\n";
+    let legacy_src = "Dec main() -> trit:\n    mut i = 0\n    let s: str = \"ok\"\n    while i < 2:\n        i = i + 1\n    return i\n";
     assert!(check_source(legacy_src).is_err());
 
     // 2. `aodc audit-dec --json` on banned construct emits valid `aod.dec.audit.v1` JSON (`status: "FAIL"`) and exits 1!
@@ -475,18 +471,18 @@ fn ac13_audit_dec_constant_folding_over_register_casts_and_cli_fail_json() {
         Some("FAIL")
     );
 
-    // 3. `audit-dec` constant folding over register casts `b8(...)`, `b64(...)`, `int(...)` (`AC-13`)!
+    // 3. `audit-dec` constant folding over pure `trit(...)` casts (`AC-13`)!
     let reg_audit_ok = r#"
 use aod::core:
-    int, b8, b64, verify_sheddic_route, verify_frg_cross_return
+    trit, verify_sheddic_route, verify_frg_cross_return
 
-const XS: int = int(b64(3))
-const ENC: b8 = b8(4)
-const T0: int = int(b64(10))
-const CX: int = int(b8(5))
+const XS: trit = trit(3)
+const ENC: trit = trit(4)
+const T0: trit = trit(10)
+const CX: trit = trit(5)
 
 dec main:
-    () -> int:
+    () -> trit:
         assert verify_sheddic_route(XS, ENC)
         assert verify_frg_cross_return(T0, T0 + CX, CX)
         return 0
@@ -496,13 +492,13 @@ dec main:
 
     let reg_audit_forged = r#"
 use aod::core:
-    int, b8, b64, verify_frg_cross_return
+    trit, verify_frg_cross_return
 
-const T0: int = int(b64(10))
-const CX: int = int(b8(4))
+const T0: trit = trit(10)
+const CX: trit = trit(4)
 
 dec main:
-    () -> int:
+    () -> trit:
         assert verify_frg_cross_return(T0, 15, CX)
         return 0
 "#;

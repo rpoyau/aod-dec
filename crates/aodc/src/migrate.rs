@@ -347,7 +347,7 @@ fn try_lex_support_or_ratio_or_number(
                     .chars()
                     .filter(|&c| c != '_')
                     .collect();
-                return Ok((MigTok::RatioLit(format!("{num_s}/{den_s}r")), j + 1));
+                return Ok((MigTok::RatioLit(format!("{num_s}/{den_s}tr")), j + 1));
             }
         }
     }
@@ -388,7 +388,7 @@ fn try_lex_support_or_ratio_or_number(
                 .chars()
                 .filter(|&c| c != '_')
                 .collect();
-            return Ok((MigTok::RatioLit(format!("{num_s}/1r")), i + 1));
+            return Ok((MigTok::RatioLit(format!("{num_s}/1tr")), i + 1));
         }
     }
 
@@ -1064,8 +1064,10 @@ impl MigType {
             Self::Named(n) => {
                 let mapped = match n.as_str() {
                     "str" => "bytes",
-                    "u8" => "b8",
-                    "int8" | "int16" | "int32" | "int64" | "t9" | "t32" => "int",
+                    "u8" | "b8" | "int" | "int8" | "int16" | "int32" | "int64" | "t9" | "t32" => {
+                        "trit"
+                    }
+                    "ratio" => "trit_ratio",
                     other => other,
                 };
                 Self::Named(mapped.to_string())
@@ -3411,10 +3413,10 @@ impl LowerCtx {
         var_types: &BTreeMap<String, MigType>,
     ) -> Option<MigType> {
         match expr {
-            MigExpr::IntLit(_) => Some(MigType::Named("int".to_string())),
+            MigExpr::IntLit(_) => Some(MigType::Named("trit".to_string())),
             MigExpr::BoolLit(_) => Some(MigType::Named("bool".to_string())),
             MigExpr::BytesLit(_) | MigExpr::StrLit(_) => Some(MigType::Named("bytes".to_string())),
-            MigExpr::RatioLit(_) => Some(MigType::Named("ratio".to_string())),
+            MigExpr::RatioLit(_) => Some(MigType::Named("trit_ratio".to_string())),
             MigExpr::TritLit(_) => Some(MigType::Named("t1".to_string())),
             MigExpr::Addr8Lit(_) => Some(MigType::Named("addr8".to_string())),
             MigExpr::SupportLit(_) => Some(MigType::Named("support".to_string())),
@@ -3448,29 +3450,28 @@ impl LowerCtx {
                 "<=>" => Some(MigType::Named("t1".to_string())),
                 "/" => match self.infer_expr_type(left, var_types) {
                     Some(MigType::QExt(inner)) => Some(MigType::QExt(inner)),
-                    _ => Some(MigType::Named("ratio".to_string())),
+                    _ => Some(MigType::Named("trit_ratio".to_string())),
                 },
                 _ => self.infer_expr_type(left, var_types),
             },
             MigExpr::Conditional { then_expr, .. } => self.infer_expr_type(then_expr, var_types),
             MigExpr::Index { base, .. } => match self.infer_expr_type(base, var_types)? {
                 MigType::List(inner) | MigType::Array(inner, _) => Some(*inner),
-                MigType::Named(ref s) if s == "bytes" => Some(MigType::Named("b8".to_string())),
+                MigType::Named(ref s) if s == "bytes" => Some(MigType::Named("trit".to_string())),
                 _ => None,
             },
             MigExpr::Call { callee, args } => {
                 if let MigExpr::Ident(cname) = callee.as_ref() {
                     match cname.as_str() {
-                        "int" | "u64_int" | "t32" | "t9" | "int8" | "int16" | "int32" | "int64"
-                        | "len" | "phases" | "beats" | "lag" | "drift" | "num" | "den" | "pack" => {
-                            return Some(MigType::Named("int".to_string()));
+                        "int" | "trit" | "u64_int" | "t32" | "t9" | "int8" | "int16" | "int32"
+                        | "int64" | "u8" | "b8" | "len" | "phases" | "beats" | "lag" | "drift"
+                        | "num" | "den" | "pack" => {
+                            return Some(MigType::Named("trit".to_string()));
                         }
-                        "u8" | "b8" => return Some(MigType::Named("b8".to_string())),
-                        "b64" | "b64_bits" => return Some(MigType::Named("b64".to_string())),
                         "t1" => return Some(MigType::Named("t1".to_string())),
                         "q4" => return Some(MigType::Named("q4".to_string())),
-                        "ratio" | "rate" | "cadence" | "probability" => {
-                            return Some(MigType::Named("ratio".to_string()));
+                        "ratio" | "trit_ratio" | "rate" | "cadence" | "probability" => {
+                            return Some(MigType::Named("trit_ratio".to_string()));
                         }
                         "trace" | "step" | "hinge" | "dwell" | "close" | "outer" | "fuse" => {
                             return Some(MigType::Named("trace".to_string()));
@@ -3487,9 +3488,9 @@ impl LowerCtx {
                         "set_at" | "list_set" | "array_set" if args.len() == 3 => {
                             return self.infer_expr_type(&args[0].1, var_types);
                         }
-                        "ext_decimal" | "qext_from_ratio" => {
+                        "ext_decimal" | "qext_from_ratio" | "qext_from_trit_ratio" => {
                             return Some(MigType::QExt(Box::new(MigType::Named(
-                                "ratio".to_string(),
+                                "trit_ratio".to_string(),
                             ))));
                         }
                         "qext_render" | "qext_format_fixed" => {
@@ -3516,13 +3517,17 @@ impl LowerCtx {
 
 fn infer_const_expr_type(expr: &MigExpr) -> Option<MigType> {
     match expr {
-        MigExpr::IntLit(_) => Some(MigType::Named("int".to_string())),
-        MigExpr::RatioLit(_) => Some(MigType::Named("ratio".to_string())),
+        MigExpr::IntLit(_) => Some(MigType::Named("trit".to_string())),
+        MigExpr::RatioLit(_) => Some(MigType::Named("trit_ratio".to_string())),
         MigExpr::BoolLit(_) => Some(MigType::Named("bool".to_string())),
         MigExpr::BytesLit(_) | MigExpr::StrLit(_) => Some(MigType::Named("bytes".to_string())),
         MigExpr::Call { callee, .. } => match callee.as_ref() {
-            MigExpr::Ident(n) if n == "ext_decimal" || n == "qext_from_ratio" => {
-                Some(MigType::QExt(Box::new(MigType::Named("ratio".to_string()))))
+            MigExpr::Ident(n)
+                if n == "ext_decimal" || n == "qext_from_ratio" || n == "qext_from_trit_ratio" =>
+            {
+                Some(MigType::QExt(Box::new(MigType::Named(
+                    "trit_ratio".to_string(),
+                ))))
             }
             _ => None,
         },
@@ -4105,7 +4110,8 @@ fn lower_expr(
                 }
 
                 match cname.as_str() {
-                    "t32" | "t9" | "int8" | "int16" | "int32" | "int64"
+                    "int" | "t32" | "t9" | "int8" | "int16" | "int32" | "int64" | "u8" | "b8"
+                    | "b64" | "b64_bits" | "u64_int" | "pack" | "unpack" | "unpack_t9"
                         if lowered_args.len() == 1 =>
                     {
                         let inner = lowered_args.remove(0).1;
@@ -4117,18 +4123,30 @@ fn lower_expr(
                                 inner
                             }
                             other => {
-                                ctx.used_calls.insert("int".to_string());
+                                ctx.used_calls.insert("trit".to_string());
                                 MigExpr::Call {
-                                    callee: Box::new(MigExpr::Ident("int".to_string())),
+                                    callee: Box::new(MigExpr::Ident("trit".to_string())),
                                     args: vec![(None, other)],
                                 }
                             }
                         };
                     }
-                    "u8" if lowered_args.len() == 1 => {
-                        ctx.used_calls.insert("b8".to_string());
+                    "pack_ratio" | "unpack_ratio" | "pack_trit_ratio" | "unpack_trit_ratio"
+                        if lowered_args.len() == 1 =>
+                    {
+                        return lowered_args.remove(0).1;
+                    }
+                    "ratio" if matches!(lowered_args.len(), 1 | 2) => {
+                        ctx.used_calls.insert("trit_ratio".to_string());
                         return MigExpr::Call {
-                            callee: Box::new(MigExpr::Ident("b8".to_string())),
+                            callee: Box::new(MigExpr::Ident("trit_ratio".to_string())),
+                            args: lowered_args,
+                        };
+                    }
+                    "qext_from_ratio" if lowered_args.len() == 1 => {
+                        ctx.used_calls.insert("qext_from_trit_ratio".to_string());
+                        return MigExpr::Call {
+                            callee: Box::new(MigExpr::Ident("qext_from_trit_ratio".to_string())),
                             args: lowered_args,
                         };
                     }
@@ -4314,7 +4332,7 @@ fn lower_for_stmt(
     } else {
         let seq_ty = ctx
             .infer_expr_type(iter, &ssa.var_types)
-            .unwrap_or_else(|| MigType::List(Box::new(MigType::Named("int".to_string()))));
+            .unwrap_or_else(|| MigType::List(Box::new(MigType::Named("trit".to_string()))));
         let tmp_seq_name = ssa.fresh_for("loop_seq");
         ssa.used_names.insert(tmp_seq_name.clone());
         ssa.map.insert(tmp_seq_name.clone(), tmp_seq_name.clone());
@@ -4342,7 +4360,7 @@ fn lower_for_stmt(
     ctx.used_calls.insert("evolve".to_string());
 
     let state_types: Vec<MigType> = if state_vars.is_empty() {
-        vec![MigType::Named("int".to_string())]
+        vec![MigType::Named("trit".to_string())]
     } else {
         state_vars
             .iter()
@@ -4350,17 +4368,17 @@ fn lower_for_stmt(
                 ssa.var_types
                     .get(sv)
                     .cloned()
-                    .unwrap_or_else(|| MigType::Named("int".to_string()))
+                    .unwrap_or_else(|| MigType::Named("trit".to_string()))
             })
             .collect()
     };
 
     let mut step_ssa = ArmSsa::new(ssa.is_v1_origin);
     let state_param = if state_vars.is_empty() {
-        let dummy = step_ssa.bind_initial("_st", Some(MigType::Named("int".to_string())));
+        let dummy = step_ssa.bind_initial("_st", Some(MigType::Named("trit".to_string())));
         MigArmParam::TypedVar {
             name: dummy,
-            ty: MigType::Named("int".to_string()),
+            ty: MigType::Named("trit".to_string()),
         }
     } else if state_vars.len() == 1 {
         let p = step_ssa.bind_initial(&state_vars[0], Some(state_types[0].clone()));
@@ -4381,13 +4399,13 @@ fn lower_for_stmt(
     };
 
     let idx_param_name = if seq_iter_tmp_let.is_some() {
-        step_ssa.bind_initial("loop_idx", Some(MigType::Named("int".to_string())))
+        step_ssa.bind_initial("loop_idx", Some(MigType::Named("trit".to_string())))
     } else {
-        step_ssa.bind_initial(var, Some(MigType::Named("int".to_string())))
+        step_ssa.bind_initial(var, Some(MigType::Named("trit".to_string())))
     };
     let idx_param = MigArmParam::TypedVar {
         name: idx_param_name.clone(),
-        ty: MigType::Named("int".to_string()),
+        ty: MigType::Named("trit".to_string()),
     };
 
     let mut step_params = vec![state_param, idx_param];
@@ -4400,7 +4418,7 @@ fn lower_for_stmt(
                 ssa.var_types
                     .get(ev)
                     .cloned()
-                    .unwrap_or_else(|| MigType::Named("int".to_string()))
+                    .unwrap_or_else(|| MigType::Named("trit".to_string()))
             })
             .collect();
         if env_vars.len() == 1 {
@@ -4440,7 +4458,7 @@ fn lower_for_stmt(
     if let Some((ref seq_name, ref seq_ty, _)) = seq_iter_tmp_let {
         let elem_ty = match seq_ty {
             MigType::List(inner) | MigType::Array(inner, _) => (**inner).clone(),
-            _ => MigType::Named("int".to_string()),
+            _ => MigType::Named("trit".to_string()),
         };
         let seq_in_step = step_ssa
             .map
@@ -4465,7 +4483,7 @@ fn lower_for_stmt(
 
     let (step_ret_ty, step_ret_expr) = if state_vars.is_empty() {
         (
-            MigType::Named("int".to_string()),
+            MigType::Named("trit".to_string()),
             MigExpr::IntLit("0".to_string()),
         )
     } else if state_vars.len() == 1 {
@@ -5058,8 +5076,15 @@ fn lower_dec_fn(func: &MigFn, ctx: &mut LowerCtx) -> Vec<MigFn> {
 fn migrate_import_symbol_name(path: &[String], sym: &str) -> String {
     if path.len() == 2 && path[0] == "aod" && path[1] == "core" {
         match sym {
-            "u8" => "b8".to_string(),
-            "t9" | "t32" | "int8" | "int16" | "int32" | "int64" => "int".to_string(),
+            "u8" | "b8" | "int" | "t9" | "t32" | "int8" | "int16" | "int32" | "int64" => {
+                "trit".to_string()
+            }
+            "ratio" => "trit_ratio".to_string(),
+            other => other.to_string(),
+        }
+    } else if path.len() == 2 && path[0] == "aod" && path[1] == "qext" {
+        match sym {
+            "qext_from_ratio" => "qext_from_trit_ratio".to_string(),
             other => other.to_string(),
         }
     } else {
@@ -5075,11 +5100,10 @@ fn builtin_owner_namespace(call_key: &str) -> Option<(&'static str, &str)> {
             Some(("aod::witness", call_key))
         }
         "probability" | "sadar_promote" | "shedding_excess" => Some(("aod::ledger", call_key)),
-        "t1" | "q4" | "b8" | "b64" | "b64_bits" | "u64_int" | "int" | "ratio" | "bytes"
-        | "pack" | "unpack" | "num" | "den" | "neg" | "abs" | "is_hamming1" | "popcnt_xor"
-        | "select" | "evolve" | "set_at" | "list_set" | "len" | "min" | "max" | "mux" | "walk" => {
-            Some(("aod::core", call_key))
-        }
+        "qext_from_trit_ratio" => Some(("aod::qext", call_key)),
+        "t1" | "q4" | "trit" | "trit_ratio" | "bytes" | "num" | "den" | "neg" | "abs"
+        | "is_hamming1" | "popcnt_xor" | "select" | "evolve" | "set_at" | "list_set" | "len"
+        | "min" | "max" | "mux" | "walk" => Some(("aod::core", call_key)),
         _ => None,
     }
 }

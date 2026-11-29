@@ -47,7 +47,7 @@ observe OuterShellSensor:
         let reading = read_passive_snapshot(view)
         assert reading.shedding_count >= 0
 
-dec main() -> int:
+dec main() -> trit:
     let r0 = simulate Opposing336Shells over 12 ticks
     let r1 = simulate Opposing336Shells over 12 ticks with CoreTracer
     let r2 = simulate Opposing336Shells over 12 ticks with CoreTracer, InnerShellSensor

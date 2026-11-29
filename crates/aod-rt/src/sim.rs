@@ -1683,23 +1683,23 @@ mod tests {
 
         assert_eq!(
             rt.op_field_get(res_h, "active_carrier_count").unwrap(),
-            RtValue::Int(BigInt::from_i64(1))
+            RtValue::Trit(BigInt::from_i64(1))
         );
         assert_eq!(
             rt.op_field_get(res_h, "resonance_count").unwrap(),
-            RtValue::Int(BigInt::from_i64(1))
+            RtValue::Trit(BigInt::from_i64(1))
         );
         assert_eq!(
             rt.op_field_get(res_h, "fusion_count").unwrap(),
-            RtValue::Int(BigInt::from_i64(1))
+            RtValue::Trit(BigInt::from_i64(1))
         );
         assert_eq!(
             rt.op_field_get(res_h, "expired_contact_count").unwrap(),
-            RtValue::Int(BigInt::from_i64(0))
+            RtValue::Trit(BigInt::from_i64(0))
         );
         assert_eq!(
             rt.op_field_get(res_h, "moving_flux_total").unwrap(),
-            RtValue::Int(BigInt::zero())
+            RtValue::Trit(BigInt::zero())
         );
         if let RtValue::Bytes(bs) = rt.op_field_get(res_h, "state_json").unwrap() {
             let parsed = parse_strict_json(std::str::from_utf8(&bs).unwrap()).unwrap();
@@ -1714,7 +1714,7 @@ mod tests {
         let snap_h = rt.arena.insert(snap_v).unwrap();
         assert_eq!(
             rt.op_field_get(snap_h, "fusion_count").unwrap(),
-            RtValue::Int(BigInt::from_i64(1))
+            RtValue::Trit(BigInt::from_i64(1))
         );
         assert!(matches!(
             rt.op_field_get(snap_h, "shedding_witnesses_json").unwrap(),

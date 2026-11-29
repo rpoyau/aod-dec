@@ -10,6 +10,7 @@ pub mod checker;
 pub mod codegen;
 pub mod dec_audit;
 pub mod diagnostics;
+pub mod docgen;
 pub mod eval;
 pub mod fmt;
 pub mod ir;
@@ -50,6 +51,10 @@ pub use aod_llvm::{
 pub use crate::dec_audit::{
     audit_dec_source_with_options, failed_read_audit_report, lex_live_walk, verify_frg_identity,
     verify_sheddic_route, DecAuditReport, HookAuditResult, LiveWalkSummary, DEC_AUDIT_SCHEMA,
+};
+pub use crate::docgen::{
+    collect_dec_doc_entries, generate_typst_docs_for_paths, render_typst_api_reference,
+    DocGenOptions, DocModuleEntry,
 };
 pub use crate::fmt::{format_file, format_program, format_source};
 pub use crate::manual_data::{
@@ -758,21 +763,21 @@ impl Drop for BootstrapTmpGuard {
 
 const DEFAULT_SELF_HOST_SAMPLE_DEC: &str = "\
 struct Pair:
-    lhs: int
-    rhs: int
+    lhs: trit
+    rhs: trit
 
 dec classify:
-    (x: int) where x > 0 -> int:
+    (x: trit) where x > 0 -> trit:
         x * 3
-    (0: int) -> int:
+    (0: trit) -> trit:
         108
-    (x: int) -> int:
+    (x: trit) -> trit:
         -x + 7
 
-dec step_sum(acc: int) -> int:
+dec step_sum(acc: trit) -> trit:
     acc + 9
 
-dec main() -> int:
+dec main() -> trit:
     let anchor_ok = 00_8
     let p = Pair(14, -5)
     let c1 = classify(p.lhs)

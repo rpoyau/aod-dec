@@ -790,13 +790,13 @@ impl<'a> Checker<'a> {
             }
             if let Some(ref bs) = ch.boundary_step {
                 let bs_ty = self.check_expr(bs, &scopes, &ctx)?;
-                let expect_tup = Type::Tuple(vec![Type::Int, Type::Int, Type::Int]);
+                let expect_tup = Type::Tuple(vec![Type::Trit, Type::Trit, Type::Trit]);
                 if bs_ty != expect_tup {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         bs.line,
                         format!(
-                            "chamber {} boundary_step must be (int, int, int), got {bs_ty}",
+                            "chamber {} boundary_step must be (trit, trit, trit), got {bs_ty}",
                             ch.name
                         ),
                     ));
@@ -804,12 +804,12 @@ impl<'a> Checker<'a> {
             }
             if let Some(ref ttl) = ch.contact_ttl {
                 let ttl_ty = self.check_expr(ttl, &scopes, &ctx)?;
-                if ttl_ty != Type::Int {
+                if ttl_ty != Type::Trit {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         ttl.line,
                         format!(
-                            "chamber {} contact_ttl must be int, got {ttl_ty}",
+                            "chamber {} contact_ttl must be trit, got {ttl_ty}",
                             ch.name
                         ),
                     ));
@@ -864,11 +864,11 @@ impl<'a> Checker<'a> {
             }
             for clk in &prep.clocks {
                 let ty = self.check_expr(&clk.period, &scopes, &ctx)?;
-                if ty != Type::Int {
+                if ty != Type::Trit {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         clk.line,
-                        format!("clock {} period must be int, got {ty}", clk.name),
+                        format!("clock {} period must be trit, got {ty}", clk.name),
                     ));
                 }
             }
@@ -882,27 +882,27 @@ impl<'a> Checker<'a> {
                     ));
                 }
                 let p_ty = self.check_expr(&inj.pos, &scopes, &ctx)?;
-                if p_ty != Type::Tuple(vec![Type::Int, Type::Int, Type::Int]) {
+                if p_ty != Type::Tuple(vec![Type::Trit, Type::Trit, Type::Trit]) {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         inj.line,
-                        format!("inject position must be (int, int, int), got {p_ty}"),
+                        format!("inject position must be (trit, trit, trit), got {p_ty}"),
                     ));
                 }
                 let o_ty = self.check_expr(&inj.orient, &scopes, &ctx)?;
-                if o_ty != Type::Int && o_ty != Type::T1 {
+                if o_ty != Type::Trit && o_ty != Type::T1 {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         inj.line,
-                        format!("inject orient must be int or t1, got {o_ty}"),
+                        format!("inject orient must be trit or t1, got {o_ty}"),
                     ));
                 }
                 let sh_ty = self.check_expr(&inj.shells, &scopes, &ctx)?;
-                if sh_ty != Type::Int {
+                if sh_ty != Type::Trit {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         inj.line,
-                        format!("inject shells must be int, got {sh_ty}"),
+                        format!("inject shells must be trit, got {sh_ty}"),
                     ));
                 }
             }
@@ -1042,8 +1042,8 @@ impl<'a> Checker<'a> {
             }
             for (i, p) in arm.params.iter().enumerate() {
                 if hints[i].is_none() {
-                    if let DecArmParam::Pattern(Pattern::IntLit(_)) = p {
-                        hints[i] = Some(Type::Int);
+                    if let DecArmParam::Pattern(Pattern::IntLit(_) | Pattern::TritScalarLit(_)) = p {
+                        hints[i] = Some(Type::Trit);
                     }
                 }
             }
@@ -1075,10 +1075,10 @@ impl<'a> Checker<'a> {
                             })?;
                             Type::T1
                         } else {
-                            Type::Int
+                            Type::Trit
                         }
                     } else {
-                        Type::Int
+                        Type::Trit
                     }
                 }
                 DecArmParam::Pattern(pat) => self
@@ -1099,14 +1099,19 @@ impl<'a> Checker<'a> {
         match pat {
             Pattern::Wildcard | Pattern::Binding(_) => Ok(None),
             Pattern::NullLit => Ok(Some(Type::Null)),
-            Pattern::IntLit(_) => Ok(Some(Type::Int)),
+            Pattern::IntLit(_) | Pattern::TritScalarLit(_) => Ok(Some(Type::Trit)),
             Pattern::BoolLit(_) => Ok(Some(Type::Bool)),
             Pattern::BytesLit(_) => Ok(Some(Type::Bytes)),
-            Pattern::B8Lit(_) => Ok(Some(Type::B8)),
-            Pattern::B64Lit(_) => Ok(Some(Type::B64)),
+            Pattern::B8Lit(_) | Pattern::B64Lit(_) | Pattern::RatioLit(_) => {
+                Err(Diagnostic::at_line(
+                    DiagnosticCode::HardwarePrimitiveForbidden,
+                    line,
+                    "binary hardware pattern literal is hidden from the Dec language proper; use 'trit' or 'trit_ratio'",
+                ))
+            }
             Pattern::Q4Lit(_) => Ok(Some(Type::Q4)),
             Pattern::TritLit(_) => Ok(Some(Type::T1)),
-            Pattern::RatioLit(_) => Ok(Some(Type::Ratio)),
+            Pattern::TritRatioLit(_) => Ok(Some(Type::TritRatio)),
             Pattern::Addr8Lit(_) => Ok(Some(Type::Addr8)),
             Pattern::SupportLit(_) => Ok(Some(Type::Support)),
             Pattern::EnumVariant { path, .. } => {
@@ -1165,7 +1170,7 @@ impl<'a> Checker<'a> {
                 } else if arm_tys[idx] != Type::Unknown {
                     arm_tys[idx].clone()
                 } else {
-                    slot_hints[idx].clone().unwrap_or(Type::Int)
+                    slot_hints[idx].clone().unwrap_or(Type::Trit)
                 };
                 if arm_tys[idx].is_read_only() {
                     resolved_ty = resolved_ty.wrap_read_only();
@@ -1341,11 +1346,11 @@ impl<'a> Checker<'a> {
                     })?;
                     return Ok(());
                 }
-                if *target != Type::Int {
+                if *target != Type::Trit {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
-                        format!("integer pattern does not match {target}"),
+                        format!("trit literal pattern does not match {target}"),
                     ));
                 }
                 Ok(())
@@ -1370,25 +1375,12 @@ impl<'a> Checker<'a> {
                 }
                 Ok(())
             }
-            Pattern::B8Lit(_) => {
-                if *target != Type::B8 {
-                    return Err(Diagnostic::at_line(
-                        DiagnosticCode::TypeError,
-                        line,
-                        format!("b8 pattern does not match {target}"),
-                    ));
-                }
-                Ok(())
-            }
-            Pattern::B64Lit(_) => {
-                if *target != Type::B64 {
-                    return Err(Diagnostic::at_line(
-                        DiagnosticCode::TypeError,
-                        line,
-                        format!("b64 pattern does not match {target}"),
-                    ));
-                }
-                Ok(())
+            Pattern::B8Lit(_) | Pattern::B64Lit(_) | Pattern::RatioLit(_) => {
+                Err(Diagnostic::at_line(
+                    DiagnosticCode::HardwarePrimitiveForbidden,
+                    line,
+                    "binary hardware pattern literal is hidden from the Dec language proper; use 'trit' or 'trit_ratio'",
+                ))
             }
             Pattern::Q4Lit(_) => {
                 if *target != Type::Q4 {
@@ -1405,17 +1397,27 @@ impl<'a> Checker<'a> {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
+                        format!("t1 pattern does not match {target}"),
+                    ));
+                }
+                Ok(())
+            }
+            Pattern::TritScalarLit(_) => {
+                if *target != Type::Trit {
+                    return Err(Diagnostic::at_line(
+                        DiagnosticCode::TypeError,
+                        line,
                         format!("trit pattern does not match {target}"),
                     ));
                 }
                 Ok(())
             }
-            Pattern::RatioLit(_) => {
-                if *target != Type::Ratio {
+            Pattern::TritRatioLit(_) => {
+                if *target != Type::TritRatio {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
-                        format!("ratio pattern does not match {target}"),
+                        format!("trit_ratio pattern does not match {target}"),
                     ));
                 }
                 Ok(())
@@ -1856,10 +1858,15 @@ impl<'a> Checker<'a> {
     ) -> DecResult<Type> {
         match &expr.kind {
             ExprKind::NullLit => Ok(Type::Null),
-            ExprKind::IntLit(_) => Ok(Type::Int),
+            ExprKind::IntLit(_) | ExprKind::TritScalarLit(_) => Ok(Type::Trit),
             ExprKind::BoolLit(_) => Ok(Type::Bool),
             ExprKind::BytesLit(_) => Ok(Type::Bytes),
-            ExprKind::RatioLit(_) => Ok(Type::Ratio),
+            ExprKind::RatioLit(_) => Err(Diagnostic::at_line(
+                DiagnosticCode::HardwarePrimitiveForbidden,
+                expr.line,
+                "legacy 'ratio' literal is hidden from the Dec language proper; use 'trit_ratio' (`...tr`)",
+            )),
+            ExprKind::TritRatioLit(_) => Ok(Type::TritRatio),
             ExprKind::Addr8Lit(_) => Ok(Type::Addr8),
             ExprKind::SupportLit(_) => Ok(Type::Support),
             ExprKind::TritLit(_) => Ok(Type::T1),
@@ -2095,11 +2102,11 @@ impl<'a> Checker<'a> {
             ExprKind::WindowLit { start, end } => {
                 let s_ty = self.check_expr(start, scopes, ctx)?;
                 let e_ty = self.check_expr(end, scopes, ctx)?;
-                if s_ty != Type::Int || e_ty != Type::Int {
+                if s_ty != Type::Trit || e_ty != Type::Trit {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         expr.line,
-                        format!("window (u, v] endpoints must be int, got ({s_ty}, {e_ty}]"),
+                        format!("window (u, v] endpoints must be trit, got ({s_ty}, {e_ty}]"),
                     ));
                 }
                 Ok(Type::Window)
@@ -2107,11 +2114,11 @@ impl<'a> Checker<'a> {
             ExprKind::Range { start, end } => {
                 let s_ty = self.check_expr(start, scopes, ctx)?;
                 let e_ty = self.check_expr(end, scopes, ctx)?;
-                if s_ty != Type::Int || e_ty != Type::Int {
+                if s_ty != Type::Trit || e_ty != Type::Trit {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         expr.line,
-                        format!("range a..b endpoints must be int, got {s_ty}..{e_ty}"),
+                        format!("range a..b endpoints must be trit, got {s_ty}..{e_ty}"),
                     ));
                 }
                 Ok(Type::Range)
@@ -2166,11 +2173,11 @@ impl<'a> Checker<'a> {
                     ));
                 }
                 let t_ty = self.check_expr(ticks, scopes, ctx)?;
-                if t_ty != Type::Int {
+                if t_ty != Type::Trit {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         expr.line,
-                        format!("simulate tick count must be int, got {t_ty}"),
+                        format!("simulate tick count must be trit, got {t_ty}"),
                     ));
                 }
                 for obs in observers {
@@ -2217,24 +2224,24 @@ impl<'a> Checker<'a> {
                 let is_ro = base_ty.is_read_only();
                 match base_ty.unwrap_read_only() {
                     Type::Array(elem, _) | Type::List(elem) => {
-                        if *idx_ty.unwrap_read_only() != Type::Int {
+                        if *idx_ty.unwrap_read_only() != Type::Trit {
                             return Err(Diagnostic::at_line(
                                 DiagnosticCode::TypeError,
                                 expr.line,
-                                format!("sequence index must be int, got {idx_ty}"),
+                                format!("sequence index must be trit, got {idx_ty}"),
                             ));
                         }
                         Ok(wrap_ro_if_needed((**elem).clone(), is_ro))
                     }
                     Type::Bytes => {
-                        if *idx_ty.unwrap_read_only() != Type::Int {
+                        if *idx_ty.unwrap_read_only() != Type::Trit {
                             return Err(Diagnostic::at_line(
                                 DiagnosticCode::TypeError,
                                 expr.line,
-                                format!("bytes index must be int, got {idx_ty}"),
+                                format!("bytes index must be trit, got {idx_ty}"),
                             ));
                         }
-                        Ok(Type::B8)
+                        Ok(Type::Trit)
                     }
                     Type::Map(k_ty, v_ty) => {
                         if !types_compatible_with_annotation(idx_ty.unwrap_read_only(), k_ty) {
@@ -2268,7 +2275,7 @@ impl<'a> Checker<'a> {
         if op == UnaryOp::Boundary {
             return match inner {
                 Type::Box3 | Type::SimResult => Ok(Type::Bytes),
-                Type::Window | Type::Range => Ok(Type::Tuple(vec![Type::Int, Type::Int])),
+                Type::Window | Type::Range => Ok(Type::Tuple(vec![Type::Trit, Type::Trit])),
                 Type::Array(elem, n) if elem.unwrap_read_only().is_numeric() => {
                     if *n < 2 {
                         return Err(Diagnostic::at_line(
@@ -2322,7 +2329,7 @@ impl<'a> Checker<'a> {
                     if inner.is_numeric() {
                         Ok(inner.clone())
                     } else if ctx.effect == Effect::QExt
-                        && *inner == Type::QExt(Box::new(Type::Ratio))
+                        && *inner == Type::QExt(Box::new(Type::TritRatio))
                     {
                         Ok(inner.clone())
                     } else {
@@ -2338,9 +2345,11 @@ impl<'a> Checker<'a> {
                         Ok(inner.clone())
                     } else {
                         Err(Diagnostic::at_line(
-                            DiagnosticCode::TypeError,
+                            DiagnosticCode::HardwarePrimitiveForbidden,
                             line,
-                            format!("bitwise `~` requires b8, b64, or q4, got {ty}"),
+                            format!(
+                                "bitwise `~` is restricted to 4-cube vertex `q4` (hidden on {ty}; binary register bit-twiddling is not exposed in Dec)"
+                            ),
                         ))
                     }
                 }
@@ -2359,7 +2368,7 @@ impl<'a> Checker<'a> {
         let (elem_ty, fixed_len) = match ty.unwrap_read_only() {
             Type::Array(e, n) => (e.unwrap_read_only().clone(), Some(*n)),
             Type::List(e) => (e.unwrap_read_only().clone(), None),
-            Type::Range => (Type::Int, None),
+            Type::Range => (Type::Trit, None),
             other => {
                 return Err(Diagnostic::at_line(
                     DiagnosticCode::TypeError,
@@ -2380,12 +2389,13 @@ impl<'a> Checker<'a> {
 
         let reduced = match op {
             AdverbOp::FoldAdd | AdverbOp::ScanAdd => {
-                if matches!(elem_ty, Type::Int | Type::Ratio)
-                    || (ctx.effect == Effect::QExt && elem_ty == Type::QExt(Box::new(Type::Ratio)))
+                if matches!(elem_ty, Type::Trit | Type::TritRatio)
+                    || (ctx.effect == Effect::QExt
+                        && elem_ty == Type::QExt(Box::new(Type::TritRatio)))
                 {
                     elem_ty
                 } else if let Type::Array(sub, m) = &elem_ty {
-                    if matches!(sub.as_ref(), Type::Int | Type::Ratio) {
+                    if matches!(sub.as_ref(), Type::Trit | Type::TritRatio) {
                         Type::Array(sub.clone(), *m)
                     } else {
                         return Err(Diagnostic::at_line(
@@ -2398,13 +2408,14 @@ impl<'a> Checker<'a> {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
-                        format!("additive fold/scan requires int or ratio elements, got {elem_ty}"),
+                        format!("additive fold/scan requires trit or trit_ratio elements, got {elem_ty}"),
                     ));
                 }
             }
             AdverbOp::FoldMul | AdverbOp::ScanMul => {
                 if elem_ty.is_numeric()
-                    || (ctx.effect == Effect::QExt && elem_ty == Type::QExt(Box::new(Type::Ratio)))
+                    || (ctx.effect == Effect::QExt
+                        && elem_ty == Type::QExt(Box::new(Type::TritRatio)))
                 {
                     elem_ty
                 } else {
@@ -2417,7 +2428,8 @@ impl<'a> Checker<'a> {
             }
             AdverbOp::FoldMin | AdverbOp::FoldMax | AdverbOp::ScanMin | AdverbOp::ScanMax => {
                 if elem_ty.is_ordered()
-                    || (ctx.effect == Effect::QExt && elem_ty == Type::QExt(Box::new(Type::Ratio)))
+                    || (ctx.effect == Effect::QExt
+                        && elem_ty == Type::QExt(Box::new(Type::TritRatio)))
                 {
                     elem_ty
                 } else {
@@ -2435,18 +2447,18 @@ impl<'a> Checker<'a> {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
-                        format!("&/ and |/ require bool or bit elements, got {elem_ty}"),
+                        format!("&/ and |/ require bool or q4 elements, got {elem_ty}"),
                     ));
                 }
             }
             AdverbOp::FoldSuperpose => {
-                if matches!(elem_ty, Type::T1 | Type::Int) {
+                if matches!(elem_ty, Type::T1 | Type::Trit) {
                     elem_ty
                 } else {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
-                        format!("superpose/ requires t1 or int elements, got {elem_ty}"),
+                        format!("superpose/ requires t1 or trit elements, got {elem_ty}"),
                     ));
                 }
             }
@@ -2482,7 +2494,7 @@ impl<'a> Checker<'a> {
             let (elem_ty, x_len) = match r_inner {
                 Type::Array(e, n) => ((**e).clone(), Some(*n)),
                 Type::List(e) => ((**e).clone(), None),
-                Type::Range => (Type::Int, None),
+                Type::Range => (Type::Trit, None),
                 other => {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
@@ -2590,21 +2602,20 @@ impl<'a> Checker<'a> {
         // 5a. Ternary phase-gating `x * role` (`role: t1`)
         if op == BinaryOp::Mul {
             match (l_inner, r_inner) {
-                (Type::Int, Type::T1) | (Type::T1, Type::Int) => return Ok(Type::Int),
-                (Type::Ratio, Type::T1) | (Type::T1, Type::Ratio) => return Ok(Type::Ratio),
+                (Type::Trit, Type::T1) | (Type::T1, Type::Trit) => return Ok(Type::Trit),
+                (Type::TritRatio, Type::T1) | (Type::T1, Type::TritRatio) => {
+                    return Ok(Type::TritRatio)
+                }
                 _ => {}
             }
         }
-        // 5b. Bit shifts `(b8 | b64 | q4) << int`
+        // 5b. Binary bit shifts (`<<`, `>>`) are hidden from the Dec language proper!
         if matches!(op, BinaryOp::Shl | BinaryOp::Shr) {
-            if l_inner.is_bitwise() && *r_inner == Type::Int {
-                return Ok(l_inner.clone());
-            }
             return Err(Diagnostic::at_line(
-                DiagnosticCode::TypeError,
+                DiagnosticCode::HardwarePrimitiveForbidden,
                 line,
                 format!(
-                    "bit shift requires (b8 | b64 | q4, int), got ({l_inner}, {r_inner})"
+                    "binary hardware bit shift `{op:?}` is hidden from the Dec language proper; use balanced-ternary `trit_shl`/`trit_shr` or exact arithmetic"
                 ),
             ));
         }
@@ -2613,9 +2624,7 @@ impl<'a> Checker<'a> {
             return Err(Diagnostic::at_line(
                 DiagnosticCode::ImplicitCoercionForbidden,
                 line,
-                format!(
-                    "implicit numeric/type coercion is forbidden: {lt} {op:?} {rt}"
-                ),
+                format!("implicit numeric/type coercion is forbidden: {lt} {op:?} {rt}"),
             ));
         }
 
@@ -2651,7 +2660,9 @@ impl<'a> Checker<'a> {
             BinaryOp::Lt | BinaryOp::LtEq | BinaryOp::Gt | BinaryOp::GtEq => {
                 if ty.is_ordered() {
                     Ok(Type::Bool)
-                } else if ctx.effect == Effect::QExt && ty == Type::QExt(Box::new(Type::Ratio)) {
+                } else if ctx.effect == Effect::QExt
+                    && ty == Type::QExt(Box::new(Type::TritRatio))
+                {
                     Ok(Type::QExt(Box::new(Type::Bool)))
                 } else {
                     Err(Diagnostic::at_line(
@@ -2675,7 +2686,9 @@ impl<'a> Checker<'a> {
             BinaryOp::Min | BinaryOp::Max => {
                 if ty.is_ordered() {
                     Ok(ty)
-                } else if ctx.effect == Effect::QExt && ty == Type::QExt(Box::new(Type::Ratio)) {
+                } else if ctx.effect == Effect::QExt
+                    && ty == Type::QExt(Box::new(Type::TritRatio))
+                {
                     Ok(ty)
                 } else {
                     Err(Diagnostic::at_line(
@@ -2688,37 +2701,41 @@ impl<'a> Checker<'a> {
             BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul => {
                 if ty.is_numeric() {
                     Ok(ty)
-                } else if ctx.effect == Effect::QExt && ty == Type::QExt(Box::new(Type::Ratio)) {
+                } else if ctx.effect == Effect::QExt
+                    && ty == Type::QExt(Box::new(Type::TritRatio))
+                {
                     Ok(ty)
                 } else {
                     Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
-                        format!("arithmetic requires t1, int, or ratio, got {ty}"),
+                        format!("arithmetic requires t1, trit, or trit_ratio, got {ty}"),
                     ))
                 }
             }
             BinaryOp::Div => {
-                if ty.is_numeric() {
-                    Ok(Type::Ratio)
-                } else if ctx.effect == Effect::QExt && ty == Type::QExt(Box::new(Type::Ratio)) {
-                    Ok(Type::QExt(Box::new(Type::Ratio)))
+                if matches!(ty, Type::Trit | Type::TritRatio | Type::T1) {
+                    Ok(Type::TritRatio)
+                } else if ctx.effect == Effect::QExt
+                    && ty == Type::QExt(Box::new(Type::TritRatio))
+                {
+                    Ok(Type::QExt(Box::new(Type::TritRatio)))
                 } else {
                     Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
-                        format!("division requires t1, int, or ratio, got {ty}"),
+                        format!("division requires t1, trit, or trit_ratio, got {ty}"),
                     ))
                 }
             }
             BinaryOp::FloorDiv | BinaryOp::Mod => {
-                if ty == Type::Int {
-                    Ok(Type::Int)
+                if ty == Type::Trit {
+                    Ok(ty)
                 } else {
                     Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
-                        format!("quotient/remainder require int, got {ty}"),
+                        format!("quotient/remainder require trit, got {ty}"),
                     ))
                 }
             }
@@ -2727,10 +2744,10 @@ impl<'a> Checker<'a> {
                     Ok(ty)
                 } else {
                     Err(Diagnostic::at_line(
-                        DiagnosticCode::TypeError,
+                        DiagnosticCode::HardwarePrimitiveForbidden,
                         line,
                         format!(
-                            "bitwise ops apply to b8, b64, or q4 (not balanced-ternary {ty}; use b64(x) or b64_bits(x))"
+                            "bitwise operator `{op:?}` is restricted to 4-cube vertex `q4` (binary bit-twiddling on {ty} is hidden from the Dec language proper)"
                         ),
                     ))
                 }
@@ -2754,9 +2771,9 @@ impl<'a> Checker<'a> {
             PipeStage::Boundary => self.check_unary_ty(UnaryOp::Boundary, in_ty, line, ctx),
             PipeStage::Section { op, rhs } => {
                 let r_ty = self.check_expr(rhs, scopes, ctx)?;
-                // Normalize Range input to `[int]` if piped into arithmetic/comparison section
+                // Normalize Range input to `[trit]` if piped into arithmetic/comparison section
                 let norm_in = if *in_ty.unwrap_read_only() == Type::Range {
-                    Type::List(Box::new(Type::Int))
+                    Type::List(Box::new(Type::Trit))
                 } else {
                     in_ty.clone()
                 };
@@ -3118,7 +3135,7 @@ impl<'a> Checker<'a> {
     ) -> DecResult<(Type, Type)> {
         let is_ro = seq_ty.is_read_only();
         match seq_ty.unwrap_read_only() {
-            Type::Bytes => Ok((Type::B8, Type::B8)),
+            Type::Bytes => Ok((Type::Trit, Type::Trit)),
             Type::Array(e, _) | Type::List(e) => {
                 let raw = if **e == Type::Unknown {
                     hint.map(|h| h.unwrap_read_only().clone())
@@ -3194,11 +3211,11 @@ impl<'a> Checker<'a> {
                         (s0, &args[1], &args[2])
                     };
                     let cnt_ty = self.check_expr(count_expr, scopes, ctx)?;
-                    if *cnt_ty.unwrap_read_only() != Type::Int {
+                    if *cnt_ty.unwrap_read_only() != Type::Trit {
                         return Err(Diagnostic::at_line(
                             DiagnosticCode::TypeError,
                             line,
-                            format!("{cname} count/fuel must be int, got {cnt_ty}"),
+                            format!("{cname} count/fuel must be trit, got {cnt_ty}"),
                         ));
                     }
                     let state_ty = self.check_step_combinator_fn(
@@ -3293,7 +3310,7 @@ impl<'a> Checker<'a> {
                     }
                     let mut last_err = None;
                     for cand_s in candidates {
-                        let mut cb_args = vec![cand_s.clone(), Type::Int];
+                        let mut cb_args = vec![cand_s.clone(), Type::Trit];
                         if let Some(ref et) = env_ty {
                             cb_args.push(et.clone());
                         }
@@ -3364,7 +3381,7 @@ impl<'a> Checker<'a> {
                     let passed_elem = if op == "scan"
                         && matches!(src_ty.unwrap_read_only(), Type::Range | Type::Window)
                     {
-                        Type::Int
+                        Type::Trit
                     } else {
                         let elem_hint = self.unique_ho_param_hint(&step_cb, cb_arity, 1);
                         self.extract_afc_seq_elem(op, &src_ty, elem_hint, line)?.1
@@ -3525,7 +3542,7 @@ impl<'a> Checker<'a> {
                     }
                     let env_ty =
                         self.check_opt_env_expr("tabulate", env_expr, line, scopes, ctx)?;
-                    let mut cb_args = vec![Type::Int];
+                    let mut cb_args = vec![Type::Trit];
                     if let Some(et) = env_ty {
                         cb_args.push(et);
                     }
@@ -3568,7 +3585,7 @@ impl<'a> Checker<'a> {
                         return Err(Diagnostic::at_line(
                             DiagnosticCode::QExtLeakageForbidden,
                             line,
-                            "count cannot convert QExt sequence into native int",
+                            "count cannot convert QExt sequence into native trit",
                         ));
                     }
                     let elem_hint = self.unique_ho_param_hint(&pred_cb, cb_arity, 0);
@@ -3579,7 +3596,7 @@ impl<'a> Checker<'a> {
                         return Err(Diagnostic::at_line(
                             DiagnosticCode::QExtLeakageForbidden,
                             line,
-                            "count cannot accept QExt env to produce native int",
+                            "count cannot accept QExt env to produce native trit",
                         ));
                     }
                     let mut cb_args = vec![passed_elem];
@@ -3592,7 +3609,7 @@ impl<'a> Checker<'a> {
                         return Err(Diagnostic::at_line(
                             DiagnosticCode::QExtLeakageForbidden,
                             line,
-                            "count predicate cannot return QExt<bool> to produce native int",
+                            "count predicate cannot return QExt<bool> to produce native trit",
                         ));
                     }
                     if *pred_ret.unwrap_read_only() != Type::Bool {
@@ -3602,7 +3619,7 @@ impl<'a> Checker<'a> {
                             format!("count predicate must return bool, got {pred_ret}"),
                         ));
                     }
-                    return Ok(Type::Int);
+                    return Ok(Type::Trit);
                 }
                 (op @ ("any" | "all"), _) => {
                     if total_arity != 2 && total_arity != 3 {
@@ -3897,11 +3914,11 @@ impl<'a> Checker<'a> {
                         format!("{name} requires ordered elements, got {elem}"),
                     ));
                 }
-                return Ok(Some(Type::Int));
+                return Ok(Some(Type::Trit));
             }
             ("len", [xs]) => match xs.unwrap_read_only() {
                 Type::Bytes | Type::Array(_, _) | Type::List(_) | Type::Map(_, _) => {
-                    return Ok(Some(Type::Int));
+                    return Ok(Some(Type::Trit));
                 }
                 _ => {}
             },
@@ -3928,9 +3945,23 @@ impl<'a> Checker<'a> {
                 }
                 _ => {}
             },
-            ("bytes", [arg]) => {
-                if let Type::Array(elem, _) = arg.unwrap_read_only() {
-                    if **elem == Type::B8 {
+            ("aod::sys::octets", [arg]) => {
+                if ctx.effect == Effect::ReadOnlyObserver {
+                    return Err(Diagnostic::at_line(
+                        DiagnosticCode::ObserverMutationForbidden,
+                        line,
+                        "aod::sys::octets is forbidden inside read-only observer context",
+                    ));
+                }
+                if ctx.effect == Effect::QExt {
+                    return Err(Diagnostic::at_line(
+                        DiagnosticCode::QExtLeakageForbidden,
+                        line,
+                        "aod::sys::octets is forbidden inside quarantine Q_ext",
+                    ));
+                }
+                if let Type::Array(elem, _) | Type::List(elem) = arg.unwrap_read_only() {
+                    if **elem == Type::Trit || **elem == Type::Unknown {
                         return Ok(Some(Type::Bytes));
                     }
                 }
@@ -3960,7 +3991,7 @@ impl<'a> Checker<'a> {
             }
             ("sum", [seq_ty]) => {
                 let elem_ty = match seq_ty.unwrap_read_only() {
-                    Type::Bytes => Type::B8,
+                    Type::Bytes => Type::Trit,
                     Type::List(elem) | Type::Array(elem, _) => (**elem).unwrap_read_only().clone(),
                     other => {
                         return Err(Diagnostic::at_line(
@@ -3977,20 +4008,20 @@ impl<'a> Checker<'a> {
                         "sum(...) on empty list requires an explicit element type annotation",
                     ));
                 }
-                if elem_ty == Type::QExt(Box::new(Type::Ratio)) {
+                if elem_ty == Type::QExt(Box::new(Type::TritRatio)) {
                     if ctx.effect != Effect::QExt {
                         return Err(Diagnostic::at_line(
                             DiagnosticCode::QExtLeakageForbidden,
                             line,
-                            "sum(QExt<ratio>) requires quarantine Q_ext context",
+                            "sum(QExt<trit_ratio>) requires quarantine Q_ext context",
                         ));
                     }
-                } else if !matches!(elem_ty, Type::Int | Type::B8 | Type::T1 | Type::Ratio) {
+                } else if !matches!(elem_ty, Type::Trit | Type::T1 | Type::TritRatio) {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
                         format!(
-                            "sum(...) requires sequence of int, b8, t1, or ratio, got {elem_ty}"
+                            "sum(...) requires sequence of trit, t1, or trit_ratio, got {elem_ty}"
                         ),
                     ));
                 }
@@ -4017,7 +4048,7 @@ impl<'a> Checker<'a> {
                 }
                 let extract_elem = |t: &Type| -> DecResult<Type> {
                     match t {
-                        Type::Bytes => Ok(Type::B8),
+                        Type::Bytes => Ok(Type::Trit),
                         Type::List(e) | Type::Array(e, _) => Ok((**e).unwrap_read_only().clone()),
                         other => Err(Diagnostic::at_line(
                             DiagnosticCode::TypeError,
@@ -4035,19 +4066,19 @@ impl<'a> Checker<'a> {
                         format!("dot(a, b) requires matching element types, got {ea} vs {eb}"),
                     ));
                 }
-                if ea == Type::QExt(Box::new(Type::Ratio)) {
+                if ea == Type::QExt(Box::new(Type::TritRatio)) {
                     if ctx.effect != Effect::QExt {
                         return Err(Diagnostic::at_line(
                             DiagnosticCode::QExtLeakageForbidden,
                             line,
-                            "dot(QExt<ratio>, QExt<ratio>) requires quarantine Q_ext context",
+                            "dot(QExt<trit_ratio>, QExt<trit_ratio>) requires quarantine Q_ext context",
                         ));
                     }
-                } else if !matches!(ea, Type::Int | Type::B8 | Type::T1 | Type::Ratio) {
+                } else if !matches!(ea, Type::Trit | Type::T1 | Type::TritRatio) {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
-                        format!("dot(a, b) requires elements of int, b8, t1, or ratio, got {ea}"),
+                        format!("dot(a, b) requires elements of trit, t1, or trit_ratio, got {ea}"),
                     ));
                 }
                 return Ok(Some(ea));
@@ -4133,11 +4164,11 @@ impl<'a> Checker<'a> {
                 return Ok(Some(if is_ro { out.wrap_read_only() } else { out }));
             }
             ("slice" | "slice_seq", [xs, start, end]) => {
-                if *start.unwrap_read_only() != Type::Int || *end.unwrap_read_only() != Type::Int {
+                if *start.unwrap_read_only() != Type::Trit || *end.unwrap_read_only() != Type::Trit {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
-                        format!("{name}(xs, start, end) requires int bounds"),
+                        format!("{name}(xs, start, end) requires trit bounds"),
                     ));
                 }
                 if name == "slice_seq" && contains_unknown(xs) {
@@ -4169,11 +4200,11 @@ impl<'a> Checker<'a> {
                         format!("cannot call {name} on read-only sequence {xs}"),
                     ));
                 }
-                if *idx.unwrap_read_only() != Type::Int {
+                if *idx.unwrap_read_only() != Type::Trit {
                     return Err(Diagnostic::at_line(
                         DiagnosticCode::TypeError,
                         line,
-                        format!("{name} index must be int, got {idx}"),
+                        format!("{name} index must be trit, got {idx}"),
                     ));
                 }
                 return match (name, xs) {
@@ -4384,7 +4415,7 @@ impl<'a> Checker<'a> {
         for cand_s in candidates {
             let try_two = self.dispatch_call_target(
                 &target,
-                &[cand_s.clone(), Type::Int],
+                &[cand_s.clone(), Type::Trit],
                 line,
                 ctx,
             );
@@ -4612,6 +4643,14 @@ impl<'a> Checker<'a> {
                             ));
                         }
                         Ok(CallTarget::UserFn(e))
+                    } else if crate::types::is_hidden_hardware_builtin(name) {
+                        Err(Diagnostic::at_line(
+                            DiagnosticCode::HardwarePrimitiveForbidden,
+                            line,
+                            format!(
+                                "hardware primitive '{name}' is hidden from the Dec language proper; use balanced-ternary 'trit'/'trit_ratio' or 'aod::sys' target serializers"
+                            ),
+                        ))
                     } else {
                         Err(Diagnostic::at_line(
                             DiagnosticCode::TypeError,
@@ -4628,6 +4667,15 @@ impl<'a> Checker<'a> {
                     if let Some(allowed) = builtin_namespace_items(ns) {
                         if allowed.contains(&sym.as_str()) {
                             Ok(CallTarget::Builtin(canonical_builtin_name(ns, sym)))
+                        } else if crate::types::is_hidden_hardware_builtin(sym) {
+                            Err(Diagnostic::at_line(
+                                DiagnosticCode::HardwarePrimitiveForbidden,
+                                line,
+                                format!(
+                                    "hardware primitive '{}' is hidden from the Dec language proper",
+                                    segs.join("::")
+                                ),
+                            ))
                         } else {
                             Err(Diagnostic::at_line(
                                 DiagnosticCode::TypeError,
@@ -4664,6 +4712,14 @@ impl<'a> Checker<'a> {
                                 .is_some_and(|list| list.contains(&sym.as_str()))
                             {
                                 Ok(CallTarget::Builtin(canonical_builtin_name(&ns_vec, sym)))
+                            } else if crate::types::is_hidden_hardware_builtin(sym) {
+                                Err(Diagnostic::at_line(
+                                    DiagnosticCode::HardwarePrimitiveForbidden,
+                                    line,
+                                    format!(
+                                        "hardware primitive '{mod_key}::{sym}' is hidden from the Dec language proper"
+                                    ),
+                                ))
                             } else {
                                 Err(Diagnostic::at_line(
                                     DiagnosticCode::TypeError,
@@ -4741,6 +4797,7 @@ impl<'a> Checker<'a> {
                     DiagnosticCode::QExtLeakageForbidden
                         | DiagnosticCode::ObserverMutationForbidden
                         | DiagnosticCode::SysIoForbidden
+                        | DiagnosticCode::HardwarePrimitiveForbidden
                         | DiagnosticCode::ShapeMismatch
                 ) {
                     return Err(direct_err);
@@ -4761,7 +4818,7 @@ impl<'a> Checker<'a> {
                             }
                         }
                         Type::Range => {
-                            if let Ok(out) = self.dispatch_call_target(target, &[Type::Int], line, ctx) {
+                            if let Ok(out) = self.dispatch_call_target(target, &[Type::Trit], line, ctx) {
                                 return Ok(Type::List(Box::new(out)));
                             }
                         }
@@ -5115,7 +5172,7 @@ fn extract_seq_elem_and_len(
     match seq_ty.unwrap_read_only() {
         Type::Array(e, n) => Ok((wrap_ro_if_needed((**e).clone(), is_ro), Some(*n))),
         Type::List(e) => Ok((wrap_ro_if_needed((**e).clone(), is_ro), None)),
-        Type::Range => Ok((Type::Int, None)),
+        Type::Range => Ok((Type::Trit, None)),
         other => Err(Diagnostic::at_line(
             DiagnosticCode::TypeError,
             line,
@@ -5542,7 +5599,7 @@ pub fn resolve_builtin_field_type(base: &Type, field: &str, line: usize) -> DecR
         | (Type::SimResult, "resonance_count")
         | (Type::SimResult, "expired_contact_count")
         | (Type::SimResult, "fusion_count")
-        | (Type::SimResult, "moving_flux_total") => Ok(Type::Int),
+        | (Type::SimResult, "moving_flux_total") => Ok(Type::Trit),
         (Type::SimResult, "final_snapshot") => Ok(Type::ReadOnly(Box::new(Type::ChamberView))),
 
         (
@@ -5561,9 +5618,9 @@ pub fn resolve_builtin_field_type(base: &Type, field: &str, line: usize) -> DecR
         | (Type::ChamberView, "clock_count")
         | (Type::ChamberView, "resonance_count")
         | (Type::ChamberView, "expired_contact_count")
-        | (Type::ChamberView, "fusion_count") => Ok(Type::Int),
+        | (Type::ChamberView, "fusion_count") => Ok(Type::Trit),
         (Type::ChamberView, "carriers") => {
-            Ok(Type::ReadOnly(Box::new(Type::List(Box::new(Type::Int)))))
+            Ok(Type::ReadOnly(Box::new(Type::List(Box::new(Type::Trit)))))
         }
 
         (Type::RecipientOutcome, "stage") => Ok(Type::Enum {
@@ -5572,7 +5629,7 @@ pub fn resolve_builtin_field_type(base: &Type, field: &str, line: usize) -> DecR
         }),
         (Type::RecipientOutcome, "stage_bytes") => Ok(Type::Bytes),
         (Type::RecipientOutcome, "closure_phase_delta")
-        | (Type::RecipientOutcome, "reclosure_bip_delta") => Ok(Type::Int),
+        | (Type::RecipientOutcome, "reclosure_bip_delta") => Ok(Type::Trit),
         (Type::RecipientOutcome, "blocks_later_seating") => Ok(Type::Bool),
 
         (Type::CadenceAssociation, "is_cadence_ratio") => Ok(Type::Bool),
@@ -5583,8 +5640,8 @@ pub fn resolve_builtin_field_type(base: &Type, field: &str, line: usize) -> DecR
 
         (Type::Support, "is_yro") | (Type::Support, "is_closure_certificate") => Ok(Type::Bool),
         (Type::Addr8, "is_first_anchor") => Ok(Type::Bool),
-        (Type::Window, "start") | (Type::Window, "end") | (Type::Window, "len") => Ok(Type::Int),
-        (Type::Ratio, "num") | (Type::Ratio, "den") => Ok(Type::Int),
+        (Type::Window, "start") | (Type::Window, "end") | (Type::Window, "len") => Ok(Type::Trit),
+        (Type::TritRatio, "num") | (Type::TritRatio, "den") => Ok(Type::Trit),
         _ => Err(Diagnostic::at_line(
             DiagnosticCode::TypeError,
             line,

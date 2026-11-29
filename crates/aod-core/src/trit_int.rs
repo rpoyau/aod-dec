@@ -1298,7 +1298,10 @@ impl TritInt {
                     std::mem::swap(&mut a, &mut b);
                 }
                 let next_val = if (a & 3) == (b & 3) { va - vb } else { va + vb };
-                let mut next_w = fast_pack_t32(next_val.abs());
+                debug_assert!(next_val > 0 && next_val % 3 == 0);
+                // Because va > vb > 0 and neither is divisible by 3, next_val is strictly
+                // divisible by 3 and next_val / 3 < (2/3) * T32_LIMIT < T32_LIMIT.
+                let mut next_w = fast_pack_t32(next_val / 3);
                 let tz = next_w.trailing_zeros() >> 1;
                 next_w >>= 2 * tz;
                 a = next_w;

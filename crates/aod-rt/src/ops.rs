@@ -5,7 +5,7 @@ use std::path::Path;
 use aod_core::bigint::BigInt;
 use aod_core::ledger::{probability, SadarPromotion};
 use aod_core::qext::{parse_decimal_exact, QExtRatio};
-use aod_core::ratio::Ratio;
+use aod_core::ratio::{Ratio, TritRatio};
 use aod_core::sha256::Sha256;
 use aod_core::support::SupportForm;
 use aod_core::ternary::{Addr8, B64, B8, Q4, T1};
@@ -102,8 +102,8 @@ impl RtState {
                 TAG_SPILL_PREFIX => {
                     let handle = word & TAG_PAYLOAD_MASK;
                     match self.arena.get(handle)? {
-                        RtValue::Int(n) => Ok(n.clone()),
-                        other => Err(format!("expected spilled int handle, got {}", other.render())),
+                        RtValue::Int(n) | RtValue::Trit(n) => Ok(n.clone()),
+                        other => Err(format!("expected spilled int/trit handle, got {}", other.render())),
                     }
                 }
                 w if word == TAG_NULL_SENTINEL || w == TAG_NULL_SENTINEL => {
@@ -130,6 +130,19 @@ impl RtState {
         }
     }
 
+    /// Encode a software-layer balanced-ternary `TritInt` into a 1-GPR Trit-Boxed `u64` word.
+    pub fn pack_dec_trit(&mut self, n: TritInt) -> Result<u64, String> {
+        if let Some(w) = n.inline_word() {
+            Ok(w)
+        } else {
+            let h = self.arena.insert(RtValue::Trit(n))?;
+            if h > TAG_PAYLOAD_MASK {
+                return Err("arena handle exceeded 60-bit 0b11 tag payload".to_string());
+            }
+            Ok(TAG_SPILL_PREFIX | h)
+        }
+    }
+
     /// Decode 2-GPR `DecRatio` words `(num, den)` (`(num | den) < 0xC000...` inline, `0xD000...` spill).
     pub fn unpack_dec_ratio(&self, num: u64, den: u64) -> Result<Ratio, String> {
         if num < TOP_TAG_MASK && den < TOP_TAG_MASK && den != 0 {
@@ -138,11 +151,30 @@ impl RtState {
             let handle = num & TAG_PAYLOAD_MASK;
             match self.arena.get(handle)? {
                 RtValue::Ratio(r) => Ok(r.clone()),
+                RtValue::TritRatio(tr) => Ok(tr.to_ratio()),
                 other => Err(format!("expected spilled ratio handle, got {}", other.render())),
             }
         } else {
             Err(format!(
                 "invalid DecRatio words (num=0x{num:016x}, den=0x{den:016x})"
+            ))
+        }
+    }
+
+    /// Decode 2-GPR `DecRatio` words into a canonical software-layer `TritRatio`.
+    pub fn unpack_dec_trit_ratio(&self, num: u64, den: u64) -> Result<TritRatio, String> {
+        if num < TOP_TAG_MASK && den < TOP_TAG_MASK && den != 0 {
+            TritRatio::from_inline_words_reduced(num, den).map_err(|e| e.to_string())
+        } else if (num & SUBTAG_MASK) == TAG_SPILL_PREFIX && den == 0 {
+            let handle = num & TAG_PAYLOAD_MASK;
+            match self.arena.get(handle)? {
+                RtValue::TritRatio(tr) => Ok(tr.clone()),
+                RtValue::Ratio(r) => Ok(TritRatio::from_ratio(r.clone())),
+                other => Err(format!("expected spilled trit_ratio handle, got {}", other.render())),
+            }
+        } else {
+            Err(format!(
+                "invalid DecRatio words for trit_ratio (num=0x{num:016x}, den=0x{den:016x})"
             ))
         }
     }
@@ -153,6 +185,19 @@ impl RtState {
             Ok((nw, dw))
         } else {
             let h = self.arena.insert(RtValue::Ratio(r))?;
+            if h > TAG_PAYLOAD_MASK {
+                return Err("arena handle exceeded 60-bit 0b11 tag payload".to_string());
+            }
+            Ok((TAG_SPILL_PREFIX | h, 0))
+        }
+    }
+
+    /// Encode a canonical `TritRatio` into 2-GPR `(num, den)` words.
+    pub fn pack_dec_trit_ratio(&mut self, r: TritRatio) -> Result<(u64, u64), String> {
+        if let Some((nw, dw)) = r.inline_words() {
+            Ok((nw, dw))
+        } else {
+            let h = self.arena.insert(RtValue::TritRatio(r))?;
             if h > TAG_PAYLOAD_MASK {
                 return Err("arena handle exceeded 60-bit 0b11 tag payload".to_string());
             }
@@ -200,7 +245,10 @@ impl RtState {
     pub fn get_any_seq_values(&self, handle: u64) -> Result<Vec<RtValue>, String> {
         match self.arena.get(handle)? {
             RtValue::Array(xs) | RtValue::List(xs) => Ok((**xs).clone()),
-            RtValue::Bytes(bs) => Ok(bs.iter().map(|&b| RtValue::B8(B8(b))).collect()),
+            RtValue::Bytes(bs) => Ok(bs
+                .iter()
+                .map(|&b| RtValue::Trit(BigInt::from_u64(b as u64)))
+                .collect()),
             other => Err(format!(
                 "expected list, array, or bytes handle, got {}",
                 other.render()
@@ -293,7 +341,7 @@ impl RtState {
                 if i < 0 || (i as usize) >= bs.len() {
                     return Err(format!("bytes index {i} out of bounds"));
                 }
-                Ok(RtValue::B8(B8(bs[i as usize])))
+                Ok(RtValue::Trit(BigInt::from_u64(bs[i as usize] as u64)))
             }
             other => Err(format!("indexing unsupported on {}", other.render())),
         }
@@ -534,6 +582,12 @@ impl RtState {
                         }
                         (RtValue::Ratio(r), "num") => projected.push(RtValue::Int(r.num().clone())),
                         (RtValue::Ratio(r), "den") => projected.push(RtValue::Int(r.den().clone())),
+                        (RtValue::TritRatio(r), "num") => {
+                            projected.push(RtValue::Trit(r.num().clone()))
+                        }
+                        (RtValue::TritRatio(r), "den") => {
+                            projected.push(RtValue::Trit(r.den().clone()))
+                        }
                         (other, _) => {
                             return Err(format!(
                                 "cannot project field .{f} on array element {}",
@@ -558,6 +612,12 @@ impl RtState {
                         }
                         (RtValue::Ratio(r), "num") => projected.push(RtValue::Int(r.num().clone())),
                         (RtValue::Ratio(r), "den") => projected.push(RtValue::Int(r.den().clone())),
+                        (RtValue::TritRatio(r), "num") => {
+                            projected.push(RtValue::Trit(r.num().clone()))
+                        }
+                        (RtValue::TritRatio(r), "den") => {
+                            projected.push(RtValue::Trit(r.den().clone()))
+                        }
                         (other, _) => {
                             return Err(format!(
                                 "cannot project field .{f} on slice element {}",
@@ -606,41 +666,41 @@ impl RtState {
             (RtValue::Box3(b), "boundary_bytes") => Ok(RtValue::Bytes(std::sync::Arc::new(
                 b.boundary_descriptor().into_bytes(),
             ))),
-            (RtValue::SimResult(s), "ticks") => Ok(RtValue::Int(BigInt::from_u64(s.ticks))),
+            (RtValue::SimResult(s), "ticks") => Ok(RtValue::Trit(BigInt::from_u64(s.ticks))),
             (RtValue::SimResult(s), "carrier_count") => {
-                Ok(RtValue::Int(BigInt::from_u64(s.carrier_count as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(s.carrier_count as u64)))
             }
             (RtValue::SimResult(s), "active_carrier_count") => {
-                Ok(RtValue::Int(BigInt::from_u64(s.active_carrier_count as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(s.active_carrier_count as u64)))
             }
             (RtValue::SimResult(s), "shedding_event_count") => {
-                Ok(RtValue::Int(BigInt::from_u64(s.shedding_event_count as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(s.shedding_event_count as u64)))
             }
             (RtValue::SimResult(s), "wavelet_event_count") => {
-                Ok(RtValue::Int(BigInt::from_u64(s.wavelet_event_count as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(s.wavelet_event_count as u64)))
             }
             (RtValue::SimResult(s), "boundary_crossings") => {
-                Ok(RtValue::Int(BigInt::from_u64(s.boundary_crossings)))
+                Ok(RtValue::Trit(BigInt::from_u64(s.boundary_crossings)))
             }
             (RtValue::SimResult(s), "resonance_count") => {
-                Ok(RtValue::Int(BigInt::from_u64(s.resonance_count as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(s.resonance_count as u64)))
             }
             (RtValue::SimResult(s), "expired_contact_count") => {
-                Ok(RtValue::Int(BigInt::from_u64(s.expired_contact_count as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(s.expired_contact_count as u64)))
             }
             (RtValue::SimResult(s), "fusion_count") => {
-                Ok(RtValue::Int(BigInt::from_u64(s.fusion_count as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(s.fusion_count as u64)))
             }
             (RtValue::SimResult(s), "moving_flux_total") => {
-                Ok(RtValue::Int(s.moving_flux_total))
+                Ok(RtValue::Trit(s.moving_flux_total))
             }
             (RtValue::SimResult(s), "total_returns") => {
-                Ok(RtValue::Int(BigInt::from_u64(s.blind_motif_spectrum.total_returns)))
+                Ok(RtValue::Trit(BigInt::from_u64(s.blind_motif_spectrum.total_returns)))
             }
             (RtValue::SimResult(s), "total_hinges") => {
-                Ok(RtValue::Int(BigInt::from_u64(s.blind_motif_spectrum.total_hinges)))
+                Ok(RtValue::Trit(BigInt::from_u64(s.blind_motif_spectrum.total_hinges)))
             }
-            (RtValue::SimResult(s), "total_shedding_events") => Ok(RtValue::Int(BigInt::from_u64(
+            (RtValue::SimResult(s), "total_shedding_events") => Ok(RtValue::Trit(BigInt::from_u64(
                 s.blind_motif_spectrum.total_shedding_events,
             ))),
             (RtValue::SimResult(s), "final_snapshot") => {
@@ -669,38 +729,38 @@ impl RtState {
             ) => Ok(RtValue::Bytes(std::sync::Arc::new(
                 snap.shedding_witnesses_json.into_bytes(),
             ))),
-            (RtValue::ChamberView(snap), "tick") => Ok(RtValue::Int(BigInt::from_u64(snap.tick))),
+            (RtValue::ChamberView(snap), "tick") => Ok(RtValue::Trit(BigInt::from_u64(snap.tick))),
             (RtValue::ChamberView(snap), "carrier_count") => {
-                Ok(RtValue::Int(BigInt::from_u64(snap.carriers.len() as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(snap.carriers.len() as u64)))
             }
-            (RtValue::ChamberView(snap), "active_carrier_count") => Ok(RtValue::Int(
+            (RtValue::ChamberView(snap), "active_carrier_count") => Ok(RtValue::Trit(
                 BigInt::from_u64(snap.active_carrier_count as u64),
             )),
             (RtValue::ChamberView(snap), "boundary_crossings") => {
-                Ok(RtValue::Int(BigInt::from_u64(snap.boundary_crossings)))
+                Ok(RtValue::Trit(BigInt::from_u64(snap.boundary_crossings)))
             }
             (RtValue::ChamberView(snap), "resonance_count") => {
-                Ok(RtValue::Int(BigInt::from_u64(snap.resonance_count as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(snap.resonance_count as u64)))
             }
-            (RtValue::ChamberView(snap), "expired_contact_count") => Ok(RtValue::Int(
+            (RtValue::ChamberView(snap), "expired_contact_count") => Ok(RtValue::Trit(
                 BigInt::from_u64(snap.expired_contact_count as u64),
             )),
             (RtValue::ChamberView(snap), "fusion_count") => {
-                Ok(RtValue::Int(BigInt::from_u64(snap.fusion_count as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(snap.fusion_count as u64)))
             }
-            (RtValue::ChamberView(snap), "shedding_count") => Ok(RtValue::Int(BigInt::from_u64(
+            (RtValue::ChamberView(snap), "shedding_count") => Ok(RtValue::Trit(BigInt::from_u64(
                 snap.shedding_events_this_tick.len() as u64,
             ))),
-            (RtValue::ChamberView(snap), "wavelet_count") => Ok(RtValue::Int(BigInt::from_u64(
+            (RtValue::ChamberView(snap), "wavelet_count") => Ok(RtValue::Trit(BigInt::from_u64(
                 snap.wavelet_events_this_tick.len() as u64,
             ))),
             (RtValue::ChamberView(snap), "clock_count") => {
-                Ok(RtValue::Int(BigInt::from_u64(snap.clocks.len() as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(snap.clocks.len() as u64)))
             }
             (RtValue::ChamberView(snap), "carriers") => Ok(RtValue::List(std::sync::Arc::new(
                 snap.carriers
                     .iter()
-                    .map(|c| RtValue::Int(BigInt::from_u64(c.id)))
+                    .map(|c| RtValue::Trit(BigInt::from_u64(c.id)))
                     .collect(),
             ))),
 
@@ -718,10 +778,10 @@ impl RtState {
                 std::sync::Arc::new(recipient_stage_name(o.stage).as_bytes().to_vec()),
             )),
             (RtValue::RecipientOutcome(o), "closure_phase_delta") => {
-                Ok(RtValue::Int(BigInt::from_u64(o.closure_phase_delta as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(o.closure_phase_delta as u64)))
             }
             (RtValue::RecipientOutcome(o), "reclosure_bip_delta") => {
-                Ok(RtValue::Int(BigInt::from_u64(o.reclosure_bip_delta as u64)))
+                Ok(RtValue::Trit(BigInt::from_u64(o.reclosure_bip_delta as u64)))
             }
             (RtValue::RecipientOutcome(o), "blocks_later_seating") => {
                 Ok(RtValue::Bool(o.blocks_later_seating))
@@ -742,13 +802,15 @@ impl RtState {
                 Ok(RtValue::Bool(s.is_closure_certificate()))
             }
             (RtValue::Addr8(a), "is_first_anchor") => Ok(RtValue::Bool(a.is_first_anchor())),
-            (RtValue::Window(u, _), "start") => Ok(RtValue::Int(BigInt::from_i64(u))),
-            (RtValue::Window(_, v), "end") => Ok(RtValue::Int(BigInt::from_i64(v))),
+            (RtValue::Window(u, _), "start") => Ok(RtValue::Trit(BigInt::from_i64(u))),
+            (RtValue::Window(_, v), "end") => Ok(RtValue::Trit(BigInt::from_i64(v))),
             (RtValue::Window(u, v), "len") => {
-                Ok(RtValue::Int(BigInt::from_i128((v as i128) - (u as i128))))
+                Ok(RtValue::Trit(BigInt::from_i128((v as i128) - (u as i128))))
             }
             (RtValue::Ratio(r), "num") => Ok(RtValue::Int(r.num().clone())),
             (RtValue::Ratio(r), "den") => Ok(RtValue::Int(r.den().clone())),
+            (RtValue::TritRatio(r), "num") => Ok(RtValue::Trit(r.num().clone())),
+            (RtValue::TritRatio(r), "den") => Ok(RtValue::Trit(r.den().clone())),
             (other, f) => Err(format!("no field .{f} on {}", other.render())),
         }
     }
@@ -763,8 +825,8 @@ impl RtState {
                 s.final_snapshot.space.boundary_descriptor().into_bytes(),
             )),
             RtValue::Window(u, v) | RtValue::Range(u, v) => RtValue::Tuple(vec![
-                RtValue::Int(BigInt::from_i64(u)),
-                RtValue::Int(BigInt::from_i64(v)),
+                RtValue::Trit(BigInt::from_i64(u)),
+                RtValue::Trit(BigInt::from_i64(v)),
             ]),
             RtValue::Array(xs) => {
                 let diff = finite_diff_values(&xs)?;
@@ -803,10 +865,10 @@ impl RtState {
                 let mut v = Vec::with_capacity(items.len());
                 for it in items.iter() {
                     match it {
-                        RtValue::Int(n) => {
+                        RtValue::Int(n) | RtValue::Trit(n) => {
                             v.push(n.to_i64().ok_or_else(|| "cut out of i64 range".to_string())?)
                         }
-                        other => return Err(format!("expected int cut, got {}", other.render())),
+                        other => return Err(format!("expected trit cut, got {}", other.render())),
                     }
                 }
                 v
@@ -1274,7 +1336,9 @@ fn finite_diff_values(xs: &[RtValue]) -> Result<Vec<RtValue>, String> {
     for w in xs.windows(2) {
         let d = match (&w[0], &w[1]) {
             (RtValue::Int(a), RtValue::Int(b)) => RtValue::Int(b - a),
+            (RtValue::Trit(a), RtValue::Trit(b)) => RtValue::Trit(b - a),
             (RtValue::Ratio(a), RtValue::Ratio(b)) => RtValue::Ratio(b - a),
+            (RtValue::TritRatio(a), RtValue::TritRatio(b)) => RtValue::TritRatio(b - a),
             (RtValue::T1(a), RtValue::T1(b)) => {
                 RtValue::T1(b.checked_sub(*a).map_err(|e| e.to_string())?)
             }

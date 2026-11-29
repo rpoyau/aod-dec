@@ -167,30 +167,30 @@ use aod::core:
     t1
 
 struct Packet:
-    code: int
+    code: trit
     role: t1
 
 enum Mode:
     Idle
-    Burst(int)
-    Pair(int, t1)
+    Burst(trit)
+    Pair(trit, t1)
 
 dec eval_mode:
-    (Mode::Idle) -> int:
+    (Mode::Idle) -> trit:
         return 0
-    (Mode::Burst(n)) where n > 10 -> int:
+    (Mode::Burst(n)) where n > 10 -> trit:
         return n * 2
-    (Mode::Burst(n)) -> int:
+    (Mode::Burst(n)) -> trit:
         return n + 1
-    (Mode::Pair(k, 1t)) -> int:
+    (Mode::Pair(k, 1t)) -> trit:
         return k + 100
-    (Mode::Pair(k, _)) -> int:
+    (Mode::Pair(k, _)) -> trit:
         return k - 100
 
 dec scale:
-    (x: int) -> int:
+    (x: trit) -> trit:
         return x * 2
-    (x: int, k: int) -> int:
+    (x: trit, k: trit) -> trit:
         return x * k
 
 chamber TinyLab:
@@ -206,11 +206,11 @@ observe TypedObs:
             assert view.carrier_count == 1
             return null
     sensor sn:
-        (view: ReadOnly<ChamberView>) -> int:
+        (view: ReadOnly<ChamberView>) -> trit:
             return view.tick + view.carrier_count
 
 dec main:
-    () -> int:
+    () -> trit:
         let pkt = Packet(7, 1t)
         assert pkt.code == 7 and pkt.role == 1t
         assert eval_mode(Mode::Idle) == 0
@@ -230,10 +230,10 @@ dec main:
     // Hostile: non-bool `where` guard rejected with TypeError
     let int_where = r#"
 dec bad:
-    (x: int) where x + 1 -> int:
+    (x: trit) where x + 1 -> trit:
         return x
 dec main:
-    () -> int:
+    () -> trit:
         return 0
 "#;
     assert_eq!(
@@ -250,11 +250,11 @@ enum Two:
     B
 
 dec bad_arm:
-    (Two::A) -> int:
+    (Two::A) -> trit:
         return 1
 
 dec main:
-    () -> int:
+    () -> trit:
         return 0
 "#;
     assert_eq!(
@@ -274,15 +274,15 @@ fn ac02_ac03_indented_use_and_brace_free_map_literals() {
         tmp.join("helper_mod.dec"),
         r#"
 struct PairBox:
-    left: int
-    right: int
+    left: trit
+    right: trit
 
 dec sum_pair:
-    (p: PairBox) -> int:
+    (p: PairBox) -> trit:
         return p.left + p.right
 
 dec triple:
-    (x: int) -> int:
+    (x: trit) -> trit:
         return x * 3
 "#,
     )
@@ -292,7 +292,7 @@ dec triple:
 use aod::core:
     len
     contains
-    b8
+    q4
     map_remove
     map_get_or
 
@@ -301,32 +301,32 @@ use helper_mod:
     triple
 
 dec main:
-    () -> int:
+    () -> trit:
         let pb = PairBox(4, 9)
         assert sum_pair(pb) == 13
         assert triple(5) == 15
 
-        let empty_m: map[b8, bytes] = map[]
-        assert len(empty_m) == 0 and not contains(empty_m, b8(1))
+        let empty_m: map[q4, bytes] = map[]
+        assert len(empty_m) == 0 and not contains(empty_m, q4(1))
 
-        let m0 = map[(b8(3), b"three"), (b8(1), b"one"), (b8(2), b"two"), (b8(9), b"drop")]
-        let m = map_remove(m0, b8(9))
-        assert len(m0) == 4 and len(m) == 3 and contains(m, b8(2))
-        assert map_get_or(m, b8(1), b"missing") == b"one"
-        assert map_get_or(m, b8(9), b"missing") == b"missing"
-        assert m[b8(1)] == b"one"
+        let m0 = map[(q4(3), b"three"), (q4(1), b"one"), (q4(2), b"two"), (q4(9), b"drop")]
+        let m = map_remove(m0, q4(9))
+        assert len(m0) == 4 and len(m) == 3 and contains(m, q4(2))
+        assert map_get_or(m, q4(1), b"missing") == b"one"
+        assert map_get_or(m, q4(9), b"missing") == b"missing"
+        assert m[q4(1)] == b"one"
         assert map[(10, 99), (20, 88)][10] == 99
         emit m
         return sum_pair(pb) + triple(5)
 "#;
     let entry_path = tmp.join("entry.dec");
     fs::write(&entry_path, entry).unwrap();
-    let expected = "{b8(0x01): b\"one\", b8(0x02): b\"two\", b8(0x03): b\"three\"}\n28\n";
+    let expected = "{q4(1): b\"one\", q4(2): b\"two\", q4(3): b\"three\"}\n28\n";
     assert_6mode_with_opts(&entry_path, expected, &opts, &tmp, "indented_use_and_map");
 
     // Hostile negative controls:
     // 1. Empty `use aod::core:` block
-    let empty_use = "use aod::core:\n\ndec main:\n    () -> int:\n        return 0\n";
+    let empty_use = "use aod::core:\n\ndec main:\n    () -> trit:\n        return 0\n";
     assert_eq!(
         check_source_with_options(empty_use, &opts)
             .unwrap_err()
@@ -335,7 +335,7 @@ dec main:
     );
 
     // 2. Unannotated empty `map[]`
-    let unannot_map = "dec main:\n    () -> int:\n        let _m = map[]\n        return 0\n";
+    let unannot_map = "dec main:\n    () -> trit:\n        let _m = map[]\n        return 0\n";
     assert_eq!(
         check_source_with_options(unannot_map, &opts)
             .unwrap_err()
@@ -344,7 +344,7 @@ dec main:
     );
 
     // 3. Malformed `map[1, 2]` without `(k, v)` or `k: v` pairs
-    let bad_pair_map = "dec main:\n    () -> int:\n        let _m = map[1, 2]\n        return 0\n";
+    let bad_pair_map = "dec main:\n    () -> trit:\n        let _m = map[1, 2]\n        return 0\n";
     assert_eq!(
         check_source_with_options(bad_pair_map, &opts)
             .unwrap_err()
@@ -368,46 +368,46 @@ use aod::qext:
 
 quarantine Q_ext QCalc:
     dec q_step:
-        (acc: QExt<ratio>, _: int) -> QExt<ratio>:
+        (acc: QExt<trit_ratio>, _: trit) -> QExt<trit_ratio>:
             return qext_add(acc, ext_decimal(b"0.25"))
 
     dec run_q_evolve:
-        (n: int) -> QExt<bytes>:
+        (n: trit) -> QExt<bytes>:
             let total = evolve(ext_decimal(b"1.00"), 0..n, q_step)
             return qext_to_bytes_exact(total)
 
 dec fib_step:
-    ((a, b): (int, int), _: int) -> (int, int):
+    ((a, b): (trit, trit), _: trit) -> (trit, trit):
         return (b, a + b)
 
-dec add_int:
-    (s: int, x: int) -> int:
+dec add_trit:
+    (s: trit, x: trit) -> trit:
         return s + x
 
-dec bump_int:
-    (x: int) -> int:
+dec bump_trit:
+    (x: trit) -> trit:
         return x + 1
 
 dec main:
-    () -> int:
+    () -> trit:
         let f0 = evolve((0, 1), 0..0, fib_step)
         let f10 = evolve((0, 1), 0..10, fib_step)
         assert f0 == (0, 1) and f10 == (55, 89)
 
-        let arr: [int; 4] = [1, 3, 5, 7]
-        let sc = scan(0, arr, add_int)
+        let arr: [trit; 4] = [1, 3, 5, 7]
+        let sc = scan(0, arr, add_trit)
         assert sc == [1, 4, 9, 16]
-        assert fold_seq(0, arr, add_int) == 16
+        assert fold_seq(0, arr, add_trit) == 16
 
-        let t_arr: [int; 3] = [-1, 0, 4]
-        let bumped: [int] = map_seq(t_arr, bump_int)
+        let t_arr: [trit; 3] = [-1, 0, 4]
+        let bumped: [trit] = map_seq(t_arr, bump_trit)
         assert sum(bumped) == 6
         assert dot([-1, 0, 4], bumped) == 20
 
-        let empty_ints: [int] = []
-        let empty_r: [ratio] = []
-        assert (sum(empty_ints), sum(empty_r)) == (0, 0/1r)
-        assert dot(empty_ints, empty_ints) == 0
+        let empty_trits: [trit] = []
+        let empty_r: [trit_ratio] = []
+        assert (sum(empty_trits), sum(empty_r)) == (0, 0/1tr)
+        assert dot(empty_trits, empty_trits) == 0
 
         # BigTrit spill (> T32_LIMIT & > i64::MAX) in sum and dot
         let big = pow(2, 80)
@@ -417,7 +417,7 @@ dec main:
         quarantine Q_ext:
             emit QCalc::run_q_evolve(6)
 
-        assert fold_seq(0, sc, add_int) == 30
+        assert fold_seq(0, sc, add_trit) == 30
         return 89
 "#;
     let src_path = tmp.join("scope_ops.dec");
@@ -435,13 +435,13 @@ dec main:
 use aod::core:
     evolve
 
-dec step_int:
-    (s: int, t: int) -> int:
+dec step_trit:
+    (s: trit, t: trit) -> trit:
         return s + t
 
 dec main:
-    () -> int:
-        return evolve(0, 0..1000, step_int)
+    () -> trit:
+        return evolve(0, 0..1000, step_trit)
 "#;
     let ev_path = tmp.join("ev_unboxed.dec");
     fs::write(&ev_path, ev_only).unwrap();
@@ -456,14 +456,14 @@ dec main:
     );
 
     // Hostile compile-time controls:
-    // 1. `dot` on mismatched static `[int; 2]` vs `[int; 3]`
+    // 1. `dot` on mismatched static `[trit; 2]` vs `[trit; 3]`
     let bad_dot_arr = r#"
 use aod::core:
     dot
 dec main:
-    () -> int:
-        let a: [int; 2] = [1, 2]
-        let b: [int; 3] = [1, 2, 3]
+    () -> trit:
+        let a: [trit; 2] = [1, 2]
+        let b: [trit; 3] = [1, 2, 3]
         return dot(a, b)
 "#;
     assert_eq!(
@@ -479,10 +479,10 @@ use aod::core:
     evolve
 quarantine Q_ext QMod:
     dec qstep:
-        (s: int, t: int) -> int:
+        (s: trit, t: trit) -> trit:
             return s + t
 dec main:
-    () -> int:
+    () -> trit:
         return evolve(0, 0..5, QMod::qstep)
 "#;
     assert_eq!(
@@ -492,18 +492,18 @@ dec main:
         DiagnosticCode::QExtLeakageForbidden
     );
 
-    // 3a. Passing `ReadOnly<[int]>` into non-ReadOnly `evolve` step function -> ObserverMutationForbidden!
+    // 3a. Passing `ReadOnly<[trit]>` into non-ReadOnly `evolve` step function -> ObserverMutationForbidden!
     let ro_strip_evolve = r#"
 use aod::core:
     evolve
 dec non_ro_step:
-    (xs: [int], _: int) -> [int]:
+    (xs: [trit], _: trit) -> [trit]:
         return xs
 dec z_caller:
-    (ro_xs: ReadOnly<[int]>) -> ReadOnly<[int]>:
+    (ro_xs: ReadOnly<[trit]>) -> ReadOnly<[trit]>:
         return evolve(ro_xs, 0..2, non_ro_step)
 dec main:
-    () -> int:
+    () -> trit:
         return 0
 "#;
     assert_eq!(
@@ -519,7 +519,7 @@ use aod::core:
     len, list_set, evolve
 
 dec mutating_carriers_step:
-    (xs: [int], t: int) -> [int]:
+    (xs: [trit], t: trit) -> [trit]:
         return list_set(xs, 0, t)
 
 observe BadObs:
@@ -530,7 +530,7 @@ observe BadObs:
             return null
 
 dec main:
-    () -> int:
+    () -> trit:
         return 0
 "#;
     assert_eq!(
@@ -540,21 +540,21 @@ dec main:
 
     // Hostile 6-mode runtime traps:
     assert_6mode_runtime_trap(
-        "use aod::core:\n    evolve\ndec st:\n    (s: int, t: int) -> int:\n        return s + t\ndec mk_w:\n    (x: int) -> window:\n        return (x, x]\ndec main:\n    () -> int:\n        return evolve(0, mk_w(5), st)\n",
+        "use aod::core:\n    evolve\ndec st:\n    (s: trit, t: trit) -> trit:\n        return s + t\ndec mk_w:\n    (x: trit) -> window:\n        return (x, x]\ndec main:\n    () -> trit:\n        return evolve(0, mk_w(5), st)\n",
         &opts,
         10_000,
         &tmp,
         "bad_win_evolve",
     );
     assert_6mode_runtime_trap(
-        "use aod::core:\n    evolve\ndec st:\n    (s: int, t: int) -> int:\n        return s + t\ndec main:\n    () -> int:\n        return evolve(0, 0..10000, st)\n",
+        "use aod::core:\n    evolve\ndec st:\n    (s: trit, t: trit) -> trit:\n        return s + t\ndec main:\n    () -> trit:\n        return evolve(0, 0..10000, st)\n",
         &opts,
         40,
         &tmp,
         "fuel_evolve",
     );
     assert_6mode_runtime_trap(
-        "use aod::core:\n    dot\ndec main:\n    () -> int:\n        return dot([1, 2], [1, 2, 3])\n",
+        "use aod::core:\n    dot\ndec main:\n    () -> trit:\n        return dot([1, 2], [1, 2, 3])\n",
         &opts,
         10_000,
         &tmp,
@@ -573,13 +573,13 @@ fn ac06_ac07_bytes_overloads_and_qext_bytes_quarantine() {
 use aod::core:
     select
 use aod::qext:
-    ext_decimal, qext_div, qext_from_ratio, qext_to_bytes_exact, qext_format_bytes_fixed
+    ext_decimal, qext_div, qext_from_trit_ratio, qext_to_bytes_exact, qext_format_bytes_fixed
 
 dec main:
-    () -> int:
+    () -> trit:
         quarantine Q_ext:
             let q1 = qext_div(ext_decimal(b"1.0"), ext_decimal(b"8.0"))
-            let q2 = qext_from_ratio(1/8r)
+            let q2 = qext_from_trit_ratio(1/8tr)
             let eq_b = qext_to_bytes_exact(q1) == qext_to_bytes_exact(q2)
             let chosen = select(eq_b, qext_format_bytes_fixed(q1, 4), qext_to_bytes_exact(q1))
             emit qext_to_bytes_exact(q1)
@@ -605,7 +605,7 @@ dec leak:
     () -> QExt<bytes>:
         return qext_to_bytes_exact(ext_decimal(b"1.5"))
 dec main:
-    () -> int:
+    () -> trit:
         return 0
 "#;
     assert_eq!(
@@ -620,7 +620,7 @@ use aod::core:
 use aod::qext:
     ext_decimal, qext_to_bytes_exact
 dec main:
-    () -> int:
+    () -> trit:
         quarantine Q_ext:
             let qb = qext_to_bytes_exact(ext_decimal(b"1.5"))
             let _ = sha256_bytes(qb)
@@ -636,7 +636,7 @@ dec main:
 use aod::qext:
     qext_to_bytes_exact
 dec main:
-    () -> int:
+    () -> trit:
         let _ = qext_to_bytes_exact(1)
         return 0
 "#;
@@ -663,7 +663,7 @@ dec main:
         "bad_utf8_support",
     );
     assert_6mode_runtime_trap(
-        "use aod::qext:\n    ext_decimal, qext_to_bytes_exact\ndec main:\n    () -> int:\n        quarantine Q_ext:\n            emit qext_to_bytes_exact(ext_decimal(b\"\\x80\"))\n        return 0\n",
+        "use aod::qext:\n    ext_decimal, qext_to_bytes_exact\ndec main:\n    () -> trit:\n        quarantine Q_ext:\n            emit qext_to_bytes_exact(ext_decimal(b\"\\x80\"))\n        return 0\n",
         &opts,
         10_000,
         &tmp,
@@ -681,27 +681,27 @@ fn ac08_exact_scalar_and_rational_intrinsics_and_pow_bit_ceiling() {
     // Includes BigTrit spill (`-2^63`, `2^100`, `3^50`) on `num`, `den`, `abs`, `signum`, `gcd`, `lcm`, `pow`!
     let src = r#"
 use aod::core:
-    t1, b8, b64_bits, ratio
+    t1, trit_ratio
     num, den, abs, signum, min, max, clamp, gcd, lcm, pow
 
 dec main:
-    () -> int:
+    () -> trit:
         let i64_min = -pow(2, 63)
         assert abs(i64_min) == pow(2, 63)
         assert signum(i64_min) == t1(-1)
         assert signum(pow(2, 100)) == 1t
 
-        let big_r = ratio(-pow(3, 50), pow(2, 80))
+        let big_r = trit_ratio(-pow(3, 50), pow(2, 80))
         assert num(big_r) == -pow(3, 50)
         assert den(big_r) == pow(2, 80)
-        assert abs(big_r) == ratio(pow(3, 50), pow(2, 80))
+        assert abs(big_r) == trit_ratio(pow(3, 50), pow(2, 80))
         assert signum(big_r) == t1(-1)
 
         assert gcd(0, 0) == 0 and lcm(0, 99) == 0
         assert gcd(pow(2, 70) * 15, pow(2, 70) * 21) == pow(2, 70) * 3
         assert min(-5, 2) == -5 and max(-9, -2) == -2
-        assert clamp(b8(200), b8(10), b8(100)) == b8(100)
-        assert clamp(b64_bits(1), b64_bits(5), b64_bits(9)) == b64_bits(5)
+        assert clamp(200, 10, 100) == 100
+        assert clamp(1/3tr, 1/2tr, 1/1tr) == 1/2tr
         assert clamp(t1(-1), 0t, 1t) == 0t
         return 1
 "#;
@@ -711,28 +711,28 @@ dec main:
 
     // Hostile runtime traps across all 6 modes:
     assert_6mode_runtime_trap(
-        "use aod::core:\n    clamp\ndec main:\n    () -> int:\n        return clamp(5, 10, 2)\n",
+        "use aod::core:\n    clamp\ndec main:\n    () -> trit:\n        return clamp(5, 10, 2)\n",
         &opts,
         10_000,
         &tmp,
         "clamp_bad_bounds",
     );
     assert_6mode_runtime_trap(
-        "use aod::core:\n    pow\ndec main:\n    () -> int:\n        return pow(2, -1)\n",
+        "use aod::core:\n    pow\ndec main:\n    () -> trit:\n        return pow(2, -1)\n",
         &opts,
         10_000,
         &tmp,
         "pow_neg_int",
     );
     assert_6mode_runtime_trap(
-        "use aod::core:\n    pow\ndec main:\n    () -> ratio:\n        return pow(0/1r, -1)\n",
+        "use aod::core:\n    pow\ndec main:\n    () -> trit_ratio:\n        return pow(0/1tr, -1)\n",
         &opts,
         10_000,
         &tmp,
         "pow_zero_ratio_neg",
     );
     assert_6mode_runtime_trap(
-        "use aod::core:\n    pow\ndec main:\n    () -> int:\n        return pow(2, 65537)\n",
+        "use aod::core:\n    pow\ndec main:\n    () -> trit:\n        return pow(2, 65537)\n",
         &opts,
         10_000,
         &tmp,
@@ -742,7 +742,7 @@ dec main:
     // P1-6 OOM guard: chained `pow(pow(10, 65536), 65536)` MUST trap immediately (zero OOM!)
     let t0 = Instant::now();
     assert_6mode_runtime_trap(
-        "use aod::core:\n    pow\ndec main:\n    () -> int:\n        return pow(pow(10, 65536), 65536)\n",
+        "use aod::core:\n    pow\ndec main:\n    () -> trit:\n        return pow(pow(10, 65536), 65536)\n",
         &opts,
         10_000,
         &tmp,
@@ -768,15 +768,15 @@ fn ac09_ac10_fmt_idempotence_symlink_guards_and_hermetic_ir_tamper_defense() {
     // 1. `format_source` & `format_program` idempotence, `[T; N]` canonical formatting, and `0_H`/`0_D` preservation
     let messy_src = r#"
 use aod::core:
-    t1
+    t1, trit
 
 dec check_trits:
-    (a: array[t1, 2]) -> int:
+    (a: array[t1, 2]) -> trit:
         assert a[0] == 0_H and a[1] == 0_D
-        return int(a[0]) + int(a[1])
+        return trit(a[0]) + trit(a[1])
 
 dec main:
-    () -> int:
+    () -> trit:
         return   check_trits([0_H,   0_D])
 "#;
     let f1 = format_source(messy_src).expect("format_source failed");
@@ -828,7 +828,7 @@ dec main:
     #[cfg(unix)]
     {
         let victim = tmp.join("victim.dec");
-        let sentinel = "# DO NOT CLOBBER VICTIM\ndec main:\n    () -> int:\n        return 99\n";
+        let sentinel = "# DO NOT CLOBBER VICTIM\ndec main:\n    () -> trit:\n        return 99\n";
         fs::write(&victim, sentinel).unwrap();
 
         let sym_in_place = tmp.join("sym_write.dec");
@@ -890,13 +890,13 @@ dec main:
     let imp_entry = tmp.join("pure_entry.dec");
     fs::write(
         &imp_entry,
-        "use dirty_dep:\n    helper\ndec main:\n    () -> int:\n        return helper(3)\n",
+        "use dirty_dep:\n    helper\ndec main:\n    () -> trit:\n        return helper(3)\n",
     )
     .unwrap();
     assert!(check_file_with_options(&imp_entry, &opts).is_err());
 
     // 4. Hermetic DecIR v3 `syntax_discipline: "pure_wave_v2"` tamper defense!
-    let valid_pure = "dec main:\n    () -> int:\n        return 7\n";
+    let valid_pure = "dec main:\n    () -> trit:\n        return 7\n";
     let valid_pure_path = tmp.join("valid_pure.dec");
     fs::write(&valid_pure_path, valid_pure).unwrap();
     let ir_json_str = compile_file_to_ir_with_options(&valid_pure_path, &opts).unwrap();

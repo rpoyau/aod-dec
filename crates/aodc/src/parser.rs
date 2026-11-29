@@ -1,5 +1,5 @@
 use aod_core::bigint::BigInt;
-use aod_core::ternary::{B64, B8, Q4, T1};
+use aod_core::ternary::{Q4, T1};
 
 use crate::ast::{
     AxisDir, BinaryOp, ChamberDecl, ClockDecl, ConstDecl, DecArm, DecArmParam,
@@ -162,17 +162,57 @@ impl Parser {
         }
     }
 
+    fn collect_module_docs(&mut self, out: &mut Vec<String>) {
+        loop {
+            self.skip_newlines();
+            if let TokenKind::ModuleDoc(text) = &self.peek().kind {
+                out.push(text.clone());
+                self.advance();
+                self.skip_newlines();
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn collect_doc_comments(&mut self) -> Vec<String> {
+        let mut docs = Vec::new();
+        loop {
+            self.skip_newlines();
+            if let TokenKind::DocComment(text) = &self.peek().kind {
+                docs.push(text.clone());
+                self.advance();
+                self.skip_newlines();
+            } else {
+                break;
+            }
+        }
+        docs
+    }
+
     fn parse_program(&mut self) -> DecResult<Program> {
+        let mut doc = Vec::new();
         let mut items = Vec::new();
         self.skip_newlines();
         while !self.check(&TokenKind::Eof) {
-            items.push(self.parse_top_item(false)?);
+            self.collect_module_docs(&mut doc);
+            if self.check(&TokenKind::Eof) {
+                break;
+            }
+            let item_doc = self.collect_doc_comments();
+            if self.check(&TokenKind::Eof) {
+                break;
+            }
+            if matches!(self.peek().kind, TokenKind::ModuleDoc(_)) {
+                continue;
+            }
+            items.push(self.parse_top_item(false, item_doc)?);
             self.skip_newlines();
         }
-        Ok(Program { items })
+        Ok(Program { doc, items })
     }
 
-    fn parse_top_item(&mut self, in_quarantine_mod: bool) -> DecResult<Item> {
+    fn parse_top_item(&mut self, in_quarantine_mod: bool, doc: Vec<String>) -> DecResult<Item> {
         let line = self.line();
         match &self.peek().kind {
             TokenKind::Use => {
@@ -185,7 +225,7 @@ impl Parser {
                 }
                 Ok(Item::Use(self.parse_use()?))
             }
-            TokenKind::Const => Ok(Item::Const(self.parse_const()?)),
+            TokenKind::Const => Ok(Item::Const(self.parse_const(doc)?)),
             TokenKind::Struct => {
                 if in_quarantine_mod {
                     return Err(Diagnostic::at_line(
@@ -194,7 +234,7 @@ impl Parser {
                         "struct declarations are not supported inside quarantine Q_ext modules",
                     ));
                 }
-                Ok(Item::Struct(self.parse_struct()?))
+                Ok(Item::Struct(self.parse_struct(doc)?))
             }
             TokenKind::Enum => {
                 if in_quarantine_mod {
@@ -204,9 +244,9 @@ impl Parser {
                         "enum declarations are not supported inside quarantine Q_ext modules",
                     ));
                 }
-                Ok(Item::Enum(self.parse_enum()?))
+                Ok(Item::Enum(self.parse_enum(doc)?))
             }
-            TokenKind::Dec => Ok(Item::DecFn(self.parse_dec_fn()?)),
+            TokenKind::Dec => Ok(Item::DecFn(self.parse_dec_fn(doc)?)),
             TokenKind::Chamber => {
                 if in_quarantine_mod {
                     return Err(Diagnostic::at_line(
@@ -215,7 +255,7 @@ impl Parser {
                         "chamber cannot be declared inside quarantine Q_ext",
                     ));
                 }
-                Ok(Item::Chamber(self.parse_chamber()?))
+                Ok(Item::Chamber(self.parse_chamber(doc)?))
             }
             TokenKind::Prepare => {
                 if in_quarantine_mod {
@@ -225,7 +265,7 @@ impl Parser {
                         "prepare cannot be declared inside quarantine Q_ext",
                     ));
                 }
-                Ok(Item::Prepare(self.parse_prepare()?))
+                Ok(Item::Prepare(self.parse_prepare(doc)?))
             }
             TokenKind::Observe => {
                 if in_quarantine_mod {
@@ -235,7 +275,7 @@ impl Parser {
                         "observe cannot be declared inside quarantine Q_ext",
                     ));
                 }
-                Ok(Item::Observe(self.parse_observe()?))
+                Ok(Item::Observe(self.parse_observe(doc)?))
             }
             TokenKind::Quarantine => {
                 if in_quarantine_mod {
@@ -245,7 +285,7 @@ impl Parser {
                         "nested quarantine modules are unsupported",
                     ));
                 }
-                Ok(Item::QuarantineMod(self.parse_quarantine_mod()?))
+                Ok(Item::QuarantineMod(self.parse_quarantine_mod(doc)?))
             }
             other => Err(Diagnostic::at(
                 DiagnosticCode::ParseError,
@@ -311,7 +351,7 @@ impl Parser {
         }
     }
 
-    fn parse_const(&mut self) -> DecResult<ConstDecl> {
+    fn parse_const(&mut self, doc: Vec<String>) -> DecResult<ConstDecl> {
         let line = self.line();
         self.expect(&TokenKind::Const, "'const'")?;
         let name = self.expect_ident("const name")?;
@@ -325,6 +365,7 @@ impl Parser {
         let value = self.parse_expr()?;
         self.expect_line_end()?;
         Ok(ConstDecl {
+            doc,
             name,
             ty,
             value,
@@ -332,7 +373,7 @@ impl Parser {
         })
     }
 
-    fn parse_struct(&mut self) -> DecResult<StructDecl> {
+    fn parse_struct(&mut self, doc: Vec<String>) -> DecResult<StructDecl> {
         let line = self.line();
         self.expect(&TokenKind::Struct, "'struct'")?;
         let name = self.expect_ident("struct name")?;
@@ -341,19 +382,33 @@ impl Parser {
         self.expect(&TokenKind::Indent, "indented struct fields")?;
         self.skip_newlines();
         let mut fields = Vec::new();
+        let mut field_docs = std::collections::BTreeMap::new();
         while !self.check(&TokenKind::Dedent) && !self.check(&TokenKind::Eof) {
+            let fdoc = self.collect_doc_comments();
+            if self.check(&TokenKind::Dedent) || self.check(&TokenKind::Eof) {
+                break;
+            }
             let fname = self.expect_ident("struct field name")?;
             self.expect(&TokenKind::Colon, "':' after field name")?;
             let fty = self.parse_type_expr()?;
+            if !fdoc.is_empty() {
+                field_docs.insert(fname.clone(), fdoc);
+            }
             fields.push((fname, fty));
             self.expect_line_end()?;
             self.skip_newlines();
         }
         self.expect(&TokenKind::Dedent, "dedent after struct")?;
-        Ok(StructDecl { name, fields, line })
+        Ok(StructDecl {
+            doc,
+            name,
+            fields,
+            field_docs,
+            line,
+        })
     }
 
-    fn parse_enum(&mut self) -> DecResult<EnumDecl> {
+    fn parse_enum(&mut self, doc: Vec<String>) -> DecResult<EnumDecl> {
         let line = self.line();
         self.expect(&TokenKind::Enum, "'enum'")?;
         let name = self.expect_ident("enum name")?;
@@ -363,7 +418,11 @@ impl Parser {
         self.skip_newlines();
         let mut variants = Vec::new();
         while !self.check(&TokenKind::Dedent) && !self.check(&TokenKind::Eof) {
-            variants.push(self.parse_enum_variant()?);
+            let vdoc = self.collect_doc_comments();
+            if self.check(&TokenKind::Dedent) || self.check(&TokenKind::Eof) {
+                break;
+            }
+            variants.push(self.parse_enum_variant(vdoc)?);
             self.expect_line_end()?;
             self.skip_newlines();
         }
@@ -376,13 +435,14 @@ impl Parser {
             ));
         }
         Ok(EnumDecl {
+            doc,
             name,
             variants,
             line,
         })
     }
 
-    fn parse_enum_variant(&mut self) -> DecResult<EnumVariantDecl> {
+    fn parse_enum_variant(&mut self, doc: Vec<String>) -> DecResult<EnumVariantDecl> {
         let line = self.line();
         let name = self.expect_ident("enum variant name")?;
         let mut payloads = Vec::new();
@@ -402,6 +462,7 @@ impl Parser {
             self.expect(&TokenKind::RParen, "')'")?;
         }
         Ok(EnumVariantDecl {
+            doc,
             name,
             payloads,
             line,
@@ -517,7 +578,7 @@ impl Parser {
         }
     }
 
-    fn parse_dec_fn(&mut self) -> DecResult<DecFnDecl> {
+    fn parse_dec_fn(&mut self, doc: Vec<String>) -> DecResult<DecFnDecl> {
         let line = self.line();
         self.expect(&TokenKind::Dec, "'dec'")?;
         let name = self.expect_ident("function name")?;
@@ -530,6 +591,10 @@ impl Parser {
             self.skip_newlines();
             let mut arms = Vec::new();
             while !self.check(&TokenKind::Dedent) && !self.check(&TokenKind::Eof) {
+                let _ = self.collect_doc_comments();
+                if self.check(&TokenKind::Dedent) || self.check(&TokenKind::Eof) {
+                    break;
+                }
                 arms.push(self.parse_dec_arm()?);
                 self.skip_newlines();
             }
@@ -541,13 +606,19 @@ impl Parser {
                     format!("dec {name}: has no signature arms"),
                 ));
             }
-            return Ok(DecFnDecl { name, arms, line });
+            return Ok(DecFnDecl {
+                doc,
+                name,
+                arms,
+                line,
+            });
         }
 
         // 2. Concise single-arm shorthand: `dec <name>(params) [where g] -> Ret:`
         if self.check(&TokenKind::LParen) {
             let arm = self.parse_dec_arm()?;
             return Ok(DecFnDecl {
+                doc,
                 name,
                 arms: vec![arm],
                 line,
@@ -676,9 +747,17 @@ impl Parser {
                 self.advance();
                 Ok(Pattern::IntLit(n))
             }
+            TokenKind::TritScalarLit(n) => {
+                self.advance();
+                Ok(Pattern::TritScalarLit(n))
+            }
             TokenKind::RatioLit(r) => {
                 self.advance();
                 Ok(Pattern::RatioLit(r))
+            }
+            TokenKind::TritRatioLit(r) => {
+                self.advance();
+                Ok(Pattern::TritRatioLit(r))
             }
             TokenKind::Addr8Lit(a) => {
                 self.advance();
@@ -701,9 +780,17 @@ impl Parser {
                         self.advance();
                         Ok(Pattern::IntLit(if neg { -n } else { n }))
                     }
+                    TokenKind::TritScalarLit(n) => {
+                        self.advance();
+                        Ok(Pattern::TritScalarLit(if neg { -n } else { n }))
+                    }
                     TokenKind::RatioLit(r) => {
                         self.advance();
                         Ok(Pattern::RatioLit(if neg { -r } else { r }))
+                    }
+                    TokenKind::TritRatioLit(r) => {
+                        self.advance();
+                        Ok(Pattern::TritRatioLit(if neg { -r } else { r }))
                     }
                     TokenKind::TritLit(tl) => {
                         self.advance();
@@ -738,7 +825,7 @@ impl Parser {
                 self.advance();
                 if matches!(
                     first.as_str(),
-                    "b8" | "b64" | "b64_bits" | "t1" | "q4"
+                    "b8" | "b64" | "b64_bits" | "t1" | "trit" | "q4"
                 ) && self.check(&TokenKind::LParen)
                 {
                     self.advance();
@@ -761,7 +848,7 @@ impl Parser {
                     }
                     let arg_tok = self.peek().clone();
                     let raw_int = match arg_tok.kind {
-                        TokenKind::IntLit(n) => {
+                        TokenKind::IntLit(n) | TokenKind::TritScalarLit(n) => {
                             self.advance();
                             if neg { -n } else { n }
                         }
@@ -777,28 +864,13 @@ impl Parser {
                     };
                     self.expect(&TokenKind::RParen, "')' after register pattern literal")?;
                     return match first.as_str() {
-                        "b8" => {
-                            let u = raw_int.to_u64().filter(|&v| v <= 255).ok_or_else(|| {
-                                Diagnostic::at_line(
-                                    DiagnosticCode::TypeError,
-                                    line,
-                                    format!("b8 pattern literal outside 0..=255: {raw_int}"),
-                                )
-                            })?;
-                            Ok(Pattern::B8Lit(B8(u as u8)))
-                        }
-                        "b64" => {
-                            let b = B64::from_trit_int(&raw_int).map_err(|e| {
-                                Diagnostic::at_line(DiagnosticCode::TypeError, line, e.to_string())
-                            })?;
-                            Ok(Pattern::B64Lit(b))
-                        }
-                        "b64_bits" => {
-                            let b = B64::from_unsigned_int(&raw_int).map_err(|e| {
-                                Diagnostic::at_line(DiagnosticCode::TypeError, line, e.to_string())
-                            })?;
-                            Ok(Pattern::B64Lit(b))
-                        }
+                        "b8" | "b64" | "b64_bits" => Err(Diagnostic::at_line(
+                            DiagnosticCode::HardwarePrimitiveForbidden,
+                            line,
+                            format!(
+                                "binary hardware pattern '{first}(...)' is hidden from the Dec language proper; use 'trit', 't1', or 'q4'"
+                            ),
+                        )),
                         "t1" => {
                             let t = T1::from_bigint(&raw_int).map_err(|e| {
                                 Diagnostic::at_line(
@@ -809,6 +881,7 @@ impl Parser {
                             })?;
                             Ok(Pattern::TritLit(t))
                         }
+                        "trit" => Ok(Pattern::TritScalarLit(raw_int)),
                         "q4" => {
                             let q = Q4::from_bigint(&raw_int).map_err(|e| {
                                 Diagnostic::at_line(DiagnosticCode::TypeError, line, e.to_string())
@@ -854,7 +927,7 @@ impl Parser {
         }
     }
 
-    fn parse_chamber(&mut self) -> DecResult<ChamberDecl> {
+    fn parse_chamber(&mut self, doc: Vec<String>) -> DecResult<ChamberDecl> {
         let line = self.line();
         self.expect(&TokenKind::Chamber, "'chamber'")?;
         let name = self.expect_ident("chamber name")?;
@@ -957,6 +1030,7 @@ impl Parser {
             )
         })?;
         Ok(ChamberDecl {
+            doc,
             name,
             space,
             walls,
@@ -968,7 +1042,7 @@ impl Parser {
         })
     }
 
-    fn parse_prepare(&mut self) -> DecResult<PrepareDecl> {
+    fn parse_prepare(&mut self, doc: Vec<String>) -> DecResult<PrepareDecl> {
         let line = self.line();
         self.expect(&TokenKind::Prepare, "'prepare'")?;
         let name = self.expect_ident("prepare name")?;
@@ -1022,6 +1096,7 @@ impl Parser {
         }
         self.expect(&TokenKind::Dedent, "dedent after prepare")?;
         Ok(PrepareDecl {
+            doc,
             name,
             chamber,
             lets,
@@ -1120,7 +1195,7 @@ impl Parser {
         }
     }
 
-    fn parse_observe(&mut self) -> DecResult<ObserveDecl> {
+    fn parse_observe(&mut self, doc: Vec<String>) -> DecResult<ObserveDecl> {
         let line = self.line();
         self.expect(&TokenKind::Observe, "'observe'")?;
         let name = self.expect_ident("observe name")?;
@@ -1281,13 +1356,18 @@ impl Parser {
                 self.skip_newlines();
             }
             self.expect(&TokenKind::Dedent, "dedent after observe")?;
-            Ok(ObserveDecl { name, probes, line })
+            Ok(ObserveDecl {
+                doc,
+                name,
+                probes,
+                line,
+            })
         })();
         self.in_observe = prev_in_observe;
         res
     }
 
-    fn parse_quarantine_mod(&mut self) -> DecResult<QuarantineModDecl> {
+    fn parse_quarantine_mod(&mut self, doc: Vec<String>) -> DecResult<QuarantineModDecl> {
         let line = self.line();
         self.expect(&TokenKind::Quarantine, "'quarantine'")?;
         let tag = self.expect_ident("'Q_ext'")?;
@@ -1305,17 +1385,34 @@ impl Parser {
         self.skip_newlines();
         let mut items = Vec::new();
         while !self.check(&TokenKind::Dedent) && !self.check(&TokenKind::Eof) {
-            items.push(self.parse_top_item(true)?);
+            let item_doc = self.collect_doc_comments();
+            if self.check(&TokenKind::Dedent) || self.check(&TokenKind::Eof) {
+                break;
+            }
+            items.push(self.parse_top_item(true, item_doc)?);
             self.skip_newlines();
         }
         self.expect(&TokenKind::Dedent, "dedent after quarantine module")?;
-        Ok(QuarantineModDecl { name, items, line })
+        Ok(QuarantineModDecl {
+            doc,
+            name,
+            items,
+            line,
+        })
     }
 
     fn parse_block_stmts_already_indented(&mut self) -> DecResult<Vec<Stmt>> {
         let mut stmts = Vec::new();
         self.skip_newlines();
         while !self.check(&TokenKind::Dedent) && !self.check(&TokenKind::Eof) {
+            if matches!(
+                self.peek().kind,
+                TokenKind::DocComment(_) | TokenKind::ModuleDoc(_)
+            ) {
+                self.advance();
+                self.skip_newlines();
+                continue;
+            }
             stmts.push(self.parse_stmt()?);
             self.skip_newlines();
         }
@@ -2117,10 +2214,24 @@ impl Parser {
                     line,
                 })
             }
+            TokenKind::TritScalarLit(n) => {
+                self.advance();
+                Ok(Expr {
+                    kind: ExprKind::TritScalarLit(n),
+                    line,
+                })
+            }
             TokenKind::RatioLit(r) => {
                 self.advance();
                 Ok(Expr {
                     kind: ExprKind::RatioLit(r),
+                    line,
+                })
+            }
+            TokenKind::TritRatioLit(r) => {
+                self.advance();
+                Ok(Expr {
+                    kind: ExprKind::TritRatioLit(r),
                     line,
                 })
             }

@@ -1,19 +1,22 @@
 use aod_core::bigint::BigInt;
 use aod_core::error::CoreError;
-use aod_core::ratio::Ratio;
+use aod_core::ratio::{Ratio, TritRatio};
 use aod_core::support::SupportForm;
 use aod_core::ternary::Addr8;
+use aod_core::trit_int::TritInt;
 
 use crate::ast::{AdverbOp, TritLiteral};
 use crate::diagnostics::{DecResult, Diagnostic, DiagnosticCode};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TokenKind {
-    // Layout
+    // Layout & preserved documentation
     Indent,
     Dedent,
     Newline,
     Eof,
+    ModuleDoc(String),
+    DocComment(String),
 
     // Hard keywords (contextual words like over/ticks/with/space/walls/clock/inject/etc. remain Ident!)
     Dec,
@@ -44,8 +47,10 @@ pub enum TokenKind {
     // Identifiers & literals
     Ident(String),
     IntLit(BigInt),
+    TritScalarLit(TritInt),
     BytesLit(Vec<u8>),
     RatioLit(Ratio),
+    TritRatioLit(TritRatio),
     Addr8Lit(Addr8),
     SupportLit(SupportForm),
     TritLit(TritLiteral),
@@ -201,8 +206,30 @@ pub fn tokenize(source: &str) -> DecResult<Vec<Token>> {
             }
         }
 
-        // Skip blank or comment-only lines
-        if pos >= chars.len() || chars[pos] == '#' {
+        // Skip blank lines and ordinary `#` comments; preserve `##!` module docs and `##` item docs.
+        if pos >= chars.len() {
+            continue;
+        }
+        let doc_token = if delim_depth == 0 && chars[pos] == '#' {
+            if chars.get(pos + 1) == Some(&'#') {
+                if chars.get(pos + 2) == Some(&'!') {
+                    let rest: String = chars[pos + 3..].iter().collect();
+                    let text = rest.strip_prefix(' ').unwrap_or(&rest).trim_end().to_string();
+                    Some(TokenKind::ModuleDoc(text))
+                } else if chars.get(pos + 2) != Some(&'#') {
+                    let rest: String = chars[pos + 2..].iter().collect();
+                    let text = rest.strip_prefix(' ').unwrap_or(&rest).trim_end().to_string();
+                    Some(TokenKind::DocComment(text))
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if chars[pos] == '#' && doc_token.is_none() {
             continue;
         }
 
@@ -238,6 +265,20 @@ pub fn tokenize(source: &str) -> DecResult<Vec<Token>> {
                     ));
                 }
             }
+        }
+
+        if let Some(dk) = doc_token {
+            tokens.push(Token {
+                kind: dk,
+                line: line_no,
+                col: pos + 1,
+            });
+            tokens.push(Token {
+                kind: TokenKind::Newline,
+                line: line_no,
+                col: chars.len() + 1,
+            });
+            continue;
         }
 
         let mut emitted_on_line = false;
@@ -784,7 +825,7 @@ fn scan_number_like(chars: &[char], start: usize, line: usize) -> DecResult<(Tok
         return Ok((TokenKind::Addr8Lit(addr), end));
     }
 
-    // 3. Check TritLit: `0_H`, `0_D`, and compact balanced trits `0t`/`1t` (with unary +/- for +1t/-1t)
+    // 3. Check TritLit (`0_H`, `0_D`, `0t`, `1t`) and multi-trit TritScalarLit (`0tr`, `13tr`, `926_510_094_425_920tr`)
     if first_seg == "0"
         && chars.get(pos) == Some(&'_')
         && !chars.get(pos + 2).copied().is_some_and(is_ident_cont)
@@ -796,6 +837,14 @@ fn scan_number_like(chars: &[char], start: usize, line: usize) -> DecResult<(Tok
             return Ok((TokenKind::TritLit(TritLiteral::Dwell0D), pos + 2));
         }
     }
+    if chars.get(pos) == Some(&'t')
+        && chars.get(pos + 1) == Some(&'r')
+        && !chars.get(pos + 2).copied().is_some_and(is_ident_cont)
+    {
+        let val = TritInt::parse_decimal_underscored(&first_seg)
+            .map_err(|e| Diagnostic::at(DiagnosticCode::LexError, line, col, e.to_string()))?;
+        return Ok((TokenKind::TritScalarLit(val), pos + 2));
+    }
     if chars.get(pos) == Some(&'t') && !chars.get(pos + 1).copied().is_some_and(is_ident_cont) {
         return match first_seg.as_str() {
             "0" => Ok((TokenKind::TritLit(TritLiteral::Zero), pos + 1)),
@@ -804,7 +853,7 @@ fn scan_number_like(chars: &[char], start: usize, line: usize) -> DecResult<(Tok
                 DiagnosticCode::InvalidTritLiteral,
                 line,
                 col,
-                format!("invalid balanced trit literal {first_seg}t; expected 0t, +1t, or -1t"),
+                format!("invalid balanced trit literal {first_seg}t; expected 0t, +1t, or -1t (or {first_seg}tr for multi-trit scalar)"),
             )),
         };
     }
@@ -841,29 +890,40 @@ fn scan_number_like(chars: &[char], start: usize, line: usize) -> DecResult<(Tok
         }
     }
 
-    // 5. Check RatioLit: `[0-9][0-9_]*/[0-9][0-9_]*r` (no spaces around `/`)
+    // 5. Check TritRatioLit (`[0-9][0-9_]*/[0-9][0-9_]*tr`) and RatioLit (`[0-9][0-9_]*/[0-9][0-9_]*r`)
     if chars.get(pos) == Some(&'/') && chars.get(pos + 1).is_some_and(|ch| ch.is_ascii_digit()) {
         let mut dpos = pos + 1;
         while dpos < chars.len() && (chars[dpos].is_ascii_digit() || chars[dpos] == '_') {
             dpos += 1;
         }
-        if chars.get(dpos) == Some(&'r') && !chars.get(dpos + 1).copied().is_some_and(is_ident_cont)
+        if chars.get(dpos) == Some(&'t')
+            && chars.get(dpos + 1) == Some(&'r')
+            && !chars.get(dpos + 2).copied().is_some_and(is_ident_cont)
         {
             let den_str: String = chars[pos + 1..dpos].iter().collect();
-            let num = BigInt::parse_decimal_underscored(&first_seg)
+            let num = TritInt::parse_decimal_underscored(&first_seg)
                 .map_err(|e| Diagnostic::at(DiagnosticCode::LexError, line, col, e.to_string()))?;
-            let den = BigInt::parse_decimal_underscored(&den_str)
+            let den = TritInt::parse_decimal_underscored(&den_str)
                 .map_err(|e| Diagnostic::at(DiagnosticCode::LexError, line, col, e.to_string()))?;
-            let ratio = Ratio::new(num, den).map_err(|e| match e {
+            let tr = TritRatio::new(num, den).map_err(|e| match e {
                 CoreError::ZeroDivision => Diagnostic::at(
                     DiagnosticCode::ZeroDenominator,
                     line,
                     col,
-                    "ratio literal has zero denominator",
+                    "trit_ratio literal has zero denominator",
                 ),
                 other => Diagnostic::at(DiagnosticCode::LexError, line, col, other.to_string()),
             })?;
-            return Ok((TokenKind::RatioLit(ratio), dpos + 1));
+            return Ok((TokenKind::TritRatioLit(tr), dpos + 2));
+        }
+        if chars.get(dpos) == Some(&'r') && !chars.get(dpos + 1).copied().is_some_and(is_ident_cont)
+        {
+            return Err(Diagnostic::at(
+                DiagnosticCode::HardwarePrimitiveForbidden,
+                line,
+                col,
+                "legacy 'ratio' literal (`...r`) is hidden from the Dec language proper; use balanced-ternary 'trit_ratio' (`...tr`)",
+            ));
         }
     }
 

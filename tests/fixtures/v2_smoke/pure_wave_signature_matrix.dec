@@ -1,6 +1,6 @@
 # Pure indentation-delimited, loop-free, brace-free, string-free Dec showcase.
 use aod::core:
-    t1, q4, b8, b64_bits,
+    t1, q4,
     addr8, support, support_pi, support_rd,
     array, array_set, select, len, contains,
     evolve, scan, fold_seq, map_seq, sum, dot,
@@ -15,47 +15,47 @@ use aod::qext:
 struct WavePacket:
     anchor: addr8
     form: support
-    phase_sum: int
+    phase_sum: trit
 
 enum GateRoute:
     Closed
-    Exo(int)
-    Shed(int, int)
+    Exo(trit)
+    Shed(trit, trit)
 
 dec scale_val:
-    (x: int) -> int:
+    (x: trit) -> trit:
         x * 2
-    (x: int, factor: int) -> int:
+    (x: trit, factor: trit) -> trit:
         x * factor
 
 dec route_gain:
-    (GateRoute::Closed) -> int:
+    (GateRoute::Closed) -> trit:
         0
-    (GateRoute::Exo(k)) where k > 10 -> int:
+    (GateRoute::Exo(k)) where k > 10 -> trit:
         k * 3
-    (GateRoute::Exo(k)) -> int:
+    (GateRoute::Exo(k)) -> trit:
         k + 1
-    (GateRoute::Shed(tr, w)) where tr < 0 -> int:
+    (GateRoute::Shed(tr, w)) where tr < 0 -> trit:
         w - tr
-    (_) -> int:
+    (_) -> trit:
         -1
 
-dec read_packet_pi(pkt: ReadOnly<WavePacket>) -> int:
+dec read_packet_pi(pkt: ReadOnly<WavePacket>) -> trit:
     support_pi(pkt.form) + pkt.phase_sum
 
-dec tick_recurrence((a, b): (int, int), tick: int) -> (int, int):
+dec tick_recurrence((a, b): (trit, trit), tick: trit) -> (trit, trit):
     (b, a + b + tick)
 
-dec prefix_accum(acc: int, x: int) -> int:
+dec prefix_accum(acc: trit, x: trit) -> trit:
     acc + x
 
-dec square_int(v: int) -> int:
+dec square_trit(v: trit) -> trit:
     v * v
 
 dec close_cycle(t: trace) -> trace:
     close(step(hinge(step(t, q4(1), 1t)), q4(0), -1t))
 
-dec main() -> int:
+dec main() -> trit:
     # 1. Multi-arity overloads, pattern rows with `where` guards, and positional structs/enums
     assert scale_val(7) == 14
     assert scale_val(7, 5) == 35
@@ -77,9 +77,9 @@ dec main() -> int:
     emit pkt_score
 
     # 2. Brace-free `map[...]` and typed empty `map[]`
-    let empty_lut: map[b8, int] = map[]
+    let empty_lut: map[q4, trit] = map[]
     assert len(empty_lut) == 0
-    let lut: map[bytes, int] = map[(b"beta", 20), (b"alpha", 10), (b"gamma", 30)]
+    let lut: map[bytes, trit] = map[(b"beta", 20), (b"alpha", 10), (b"gamma", 30)]
     assert len(lut) == 3 and contains(lut, b"alpha") and not contains(lut, b"delta")
     assert lut[b"beta"] - lut[b"alpha"] == 10
     emit lut
@@ -91,7 +91,7 @@ dec main() -> int:
     assert ev5 == (20, 35)
     emit ev5
 
-    let weights: [int; 4] = [2, 4, 6, 8]
+    let weights: [trit; 4] = [2, 4, 6, 8]
     let prefixes = scan(0, weights, prefix_accum)
     assert prefixes == [2, 6, 12, 20]
     let folded = fold_seq(100, prefixes, prefix_accum)
@@ -99,18 +99,18 @@ dec main() -> int:
     let scaled_list = map_seq(prefixes, scale_val)
     assert scaled_list == [4, 12, 24, 40]
 
-    let tr_arr: [int; 3] = [-2, 3, -4]
-    let sq_list: [int] = map_seq(tr_arr, square_int)
+    let tr_arr: [trit; 3] = [-2, 3, -4]
+    let sq_list: [trit] = map_seq(tr_arr, square_trit)
     let sq_updated = aod::core::list_set(sq_list, 0, 5)
     assert sum(sq_updated) == 30
     assert dot([-2, 3, -4], sq_list) == -45
 
-    let empty_ints: [int] = []
-    let empty_rats: [ratio] = []
-    assert sum(empty_ints) == 0
-    assert sum(empty_rats) == 0/1r
+    let empty_trits: [trit] = []
+    let empty_rats: [trit_ratio] = []
+    assert sum(empty_trits) == 0
+    assert sum(empty_rats) == 0/1tr
     assert sum([10, -3, 5]) == 12
-    assert dot([1/2r, 2/3r], [3/4r, 3/2r]) == 11/8r
+    assert dot([1/2tr, 2/3tr], [3/4tr, 3/2tr]) == 11/8tr
     assert dot(weights, [1, 2, 3, 4]) == 60
 
     # 4. String-free witness / fusion / coupling over `bytes`
@@ -122,21 +122,21 @@ dec main() -> int:
     let cb = close_cycle(close_cycle(dwell(trace(b"B", b"b", q4(0)))))
     let cp = contact(contact(coupling(ca, cb, b"seven-events"), 3, 4), 6, 7)
     let cad = cadence(cp)
-    assert cad == 1/1r
+    assert cad == 1/1tr
     emit tout == tout
     emit cad
 
-    # 5. Exact scalar & rational intrinsics
-    let r_neg = -6/8r
+    # 5. Exact balanced-ternary scalar & rational intrinsics
+    let r_neg = -6/8tr
     assert num(r_neg) == -3 and den(r_neg) == 4
     assert abs(-42) == 42 and abs(-1t) == 1t and abs(-9841) == 9841
-    assert abs(-125) == 125 and abs(r_neg) == 3/4r
+    assert abs(-125) == 125 and abs(r_neg) == 3/4tr
     assert signum(-99) == -1t and signum(0) == 0t and signum(r_neg) == -1t
-    assert min(b8(9), b8(4)) == b8(4) and max(b64_bits(0x10), b64_bits(0x20)) == b64_bits(0x20)
-    assert clamp(15, 0, 10) == 10 and clamp(-5, 0, 10) == 0 and clamp(3/4r, 1/4r, 1/2r) == 1/2r
+    assert min(9, 4) == 4 and max(0x10, 0x20) == 0x20
+    assert clamp(15, 0, 10) == 10 and clamp(-5, 0, 10) == 0 and clamp(3/4tr, 1/4tr, 1/2tr) == 1/2tr
     assert gcd(-84, 30) == 6 and lcm(-12, 18) == 36
     assert pow(-3, 5) == -243 and pow(0, 0) == 1
-    assert pow(2/3r, 3) == 8/27r and pow(0/1r, 0) == 1/1r
+    assert pow(2/3tr, 3) == 8/27tr and pow(0/1tr, 0) == 1/1tr
 
     # 6. Quarantined decimal ingestion & formatting strictly over `bytes`
     quarantine Q_ext:

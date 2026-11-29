@@ -7,8 +7,8 @@ use aod_rt::value::RtValue;
 use aodc::diagnostics::DiagnosticCode;
 use aodc::eval::{DEFAULT_FUEL, DEFAULT_MAX_DEPTH};
 use aodc::{
-    build_aot_source, compile_jit_source, emit_llvm_source, jit_source_captured, run_source,
-    run_source_with_budget, OptLevel, OrcJitSession,
+    build_aot_source, check_source, compile_jit_source, emit_llvm_source, jit_source_captured,
+    run_source, run_source_with_budget, OptLevel, OrcJitSession,
 };
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -85,9 +85,9 @@ fn assert_parity_runtime_fail(
 }
 
 #[test]
-fn ac09_trit_boxed_int_inline_boundary_spill_floor_div_and_b64_bitwise_parity() {
+fn ac09_trit_boxed_trit_inline_boundary_spill_floor_div_and_q4_bitwise_parity() {
     let src = r#"
-dec main() -> int:
+dec main() -> trit:
     let max_t32 = 926510094425920
     let min_t32 = -926510094425920
 
@@ -114,15 +114,15 @@ dec main() -> int:
     assert 7 // -3 == -3 and 7 % -3 == -2
     assert -7 // -3 == 2 and -7 % -3 == -1
 
-    # Balanced-ternary trit shifts & b64 raw bitwise operations
+    # Balanced-ternary trit shifts & exact 4-cube `q4` bitwise algebra
     let t40 = trit_shl(1, 40)
     assert trit_shr(t40, 40) == 1
-    let raw12 = b64_bits(12)
-    let raw10 = b64_bits(10)
-    assert u64_int(raw12 & raw10) == 8
-    assert u64_int(raw12 | raw10) == 14
-    assert u64_int(raw12 ^ raw10) == 6
-    assert u64_int(b64_bits(1) << 16) == 65536
+    let q12 = q4(12)
+    let q10 = q4(10)
+    assert trit(q12 & q10) == 8
+    assert trit(q12 | q10) == 14
+    assert trit(q12 ^ q10) == 6
+    assert trit(~q4(5)) == 10
 
     emit p1
     emit m1
@@ -131,83 +131,72 @@ dec main() -> int:
     emit t40
     0
 "#;
-    assert_parity_success(src, "ac09_int_spill");
+    assert_parity_success(src, "ac09_trit_spill");
 
     // Div by zero rejection across VM, AOT, and JIT
-    let div0 = "dec main() -> int:\n    emit b\"before-div0\"\n    7 // 0\n";
+    let div0 = "dec main() -> trit:\n    emit b\"before-div0\"\n    7 // 0\n";
     assert_parity_runtime_fail(div0, "b\"before-div0\"\n", DEFAULT_FUEL, DEFAULT_MAX_DEPTH, "ac09_div0");
 }
 
 #[test]
-fn ac10_trit_boxed_b64_view_pack_ratio_and_huge_ratio_spill_parity() {
+fn ac10_trit_boxed_ratio_spill_and_hostile_controls() {
     let src = r#"
-dec main() -> int:
-    # 0-cycle Trit-Boxed `b64(int)` <-> `int(b64)` register view at ±(3^32 - 1)/2!
+dec main() -> trit:
+    # Inline 32-trit boundary exact symmetry at ±(3^32 - 1)/2
     let lim = 926510094425920
     let neg_lim = -926510094425920
-    let p_pos = b64(lim)
-    let p_neg = b64(neg_lim)
-    assert int(p_pos) == lim
-    assert int(p_neg) == neg_lim
-    assert u64_int(p_pos) == 6148914691236517205
-    assert u64_int(p_neg) == 12297829382473034410
+    assert -lim == neg_lim and -neg_lim == lim
     assert lim + neg_lim == 0
 
-    # Compact 1-word `[num][11][den]` `pack_ratio` / `unpack_ratio` round-trip
-    let pr1 = pack_ratio(1/3r)
-    let pr2 = pack_ratio(-22/7r)
-    assert unpack_ratio(pr1) == 1/3r
-    assert unpack_ratio(pr2) == -22/7r
+    # Exact trit_ratio -> trit conversion when denominator is 1
+    assert trit(6/2tr) == 3
 
-    # Exact ratio -> int conversion
-    assert int(6/2r) == 3
-
-    # Coupled 2-word `ratio` with one negative inline word (`0x8000...`) and positive inline word (`0x4000...`),
+    # Coupled 2-word `trit_ratio` with negative inline word and positive inline word,
     # plus huge BigTrit numerator/denominator spill!
-    let r_mixed = ratio(neg_lim, lim - 1)
-    assert r_mixed < 0/1r
+    let r_mixed = trit_ratio(neg_lim, lim - 1)
+    assert r_mixed < 0/1tr
     let big_n = 9223372036854775807 * 9223372036854775807
     let big_d = 9223372036854775807 + 2
-    let r_big = ratio(big_n, big_d)
-    let r_sum = r_big + 1/3r
+    let r_big = trit_ratio(big_n, big_d)
+    let r_sum = r_big + 1/3tr
     assert r_sum > r_big
 
-    emit u64_int(p_pos)
-    emit u64_int(p_neg)
+    emit lim
+    emit neg_lim
     emit r_sum
     0
 "#;
     assert_parity_success(src, "ac10_trit_ratio_spill");
 
-    // Hostile `b64(spilled_int)` (> 32 trits) rejected across VM, AOT, JIT
-    let spill_b64 = "dec main() -> int:\n    emit b\"before-b64\"\n    let w = b64(926510094425920 + 1)\n    u64_int(w)\n";
-    assert_parity_runtime_fail(spill_b64, "b\"before-b64\"\n", DEFAULT_FUEL, DEFAULT_MAX_DEPTH, "ac10_spill_b64");
+    // Hostile non-integer trit_ratio -> trit(7/2tr) rejected across VM, AOT, JIT
+    let bad_trit_rat = "dec main() -> trit:\n    emit b\"before-rat-trit\"\n    trit(7/2tr)\n";
+    assert_parity_runtime_fail(bad_trit_rat, "b\"before-rat-trit\"\n", DEFAULT_FUEL, DEFAULT_MAX_DEPTH, "ac10_bad_trit_rat");
 
-    // Hostile `int(b64_bits(3))` (invalid 0b11 lane) rejected across VM, AOT, JIT
-    let bad_unpack = "dec main() -> int:\n    emit b\"before-unpack\"\n    int(b64_bits(3))\n";
-    assert_parity_runtime_fail(bad_unpack, "b\"before-unpack\"\n", DEFAULT_FUEL, DEFAULT_MAX_DEPTH, "ac10_bad_unpack");
-
-    // Hostile `pack_ratio` exceeding 31 combined trits rejected across VM, AOT, JIT
-    let ovf_pack_ratio = "dec main() -> int:\n    emit b\"before-pr\"\n    let w = pack_ratio(ratio(926510094425920, 926510094425919))\n    u64_int(w)\n";
-    assert_parity_runtime_fail(ovf_pack_ratio, "b\"before-pr\"\n", DEFAULT_FUEL, DEFAULT_MAX_DEPTH, "ac10_ovf_pr");
-
-    // Hostile non-integer ratio -> int(7/2r)
-    let bad_int_rat = "dec main() -> int:\n    emit b\"before-rat-int\"\n    int(7/2r)\n";
-    assert_parity_runtime_fail(bad_int_rat, "b\"before-rat-int\"\n", DEFAULT_FUEL, DEFAULT_MAX_DEPTH, "ac10_bad_int_rat");
+    // Hidden hardware bit-packing builtins are statically forbidden before codegen
+    for hw_src in [
+        "dec main() -> trit:\n    let _w = b64(926510094425920)\n    0\n",
+        "dec main() -> trit:\n    let _w = b64_bits(3)\n    0\n",
+        "dec main() -> trit:\n    let _w = pack_ratio(1/3tr)\n    0\n",
+    ] {
+        assert_eq!(
+            check_source(hw_src).unwrap_err().code,
+            DiagnosticCode::HardwarePrimitiveForbidden
+        );
+    }
 }
 
 #[test]
 fn ac12_budgets_assert_and_procedural_observer_failure_preserve_emits() {
     // 1. Coarsened native fuel exhaustion preserves prior emit
-    let fuel_loop = "dec inc(x: int) -> int:\n    x + 1\n\ndec main() -> int:\n    emit b\"pre-fuel\"\n    walk(0, 1000, inc)\n";
+    let fuel_loop = "dec inc(x: trit) -> trit:\n    x + 1\n\ndec main() -> trit:\n    emit b\"pre-fuel\"\n    walk(0, 1000, inc)\n";
     assert_parity_runtime_fail(fuel_loop, "b\"pre-fuel\"\n", 15, DEFAULT_MAX_DEPTH, "ac12_fuel");
 
     // 2. Call depth exhaustion preserves prior emit
-    let depth_rec = "dec dive(n: int) -> int:\n    emit n\n    dive(n + 1)\n\ndec main() -> int:\n    dive(1)\n";
+    let depth_rec = "dec dive(n: trit) -> trit:\n    emit n\n    dive(n + 1)\n\ndec main() -> trit:\n    dive(1)\n";
     assert_parity_runtime_fail(depth_rec, "1\n2\n3\n4\n", DEFAULT_FUEL, 5, "ac12_depth");
 
     // 3. Assertion failure preserves prior emit
-    let assert_fail = "dec main() -> int:\n    emit b\"pre-assert\"\n    assert false\n    0\n";
+    let assert_fail = "dec main() -> trit:\n    emit b\"pre-assert\"\n    assert false\n    0\n";
     assert_parity_runtime_fail(assert_fail, "b\"pre-assert\"\n", DEFAULT_FUEL, DEFAULT_MAX_DEPTH, "ac12_assert");
 
     // 4. P1-3: Procedural observer callback failure halts simulate immediately & preserves prior emits!
@@ -220,12 +209,12 @@ prepare P in C:
     inject 3:3:6 at (4, 4, 4) dir +X orient +1t shells 1
 
 observe FailObs:
-    sensor s(view) -> int:
+    sensor s(view) -> trit:
         emit view.tick
         assert view.tick < 2
         view.tick
 
-dec main() -> int:
+dec main() -> trit:
     emit b"start-sim"
     let r = simulate P over 10 ticks with FailObs
     emit b"unreachable"
@@ -255,7 +244,7 @@ fn ac13_arena_invalid_handle_and_max_entries_cap_safety() {
 
     // 2. End-to-end C ABI cap exhaustion via ORC LLJIT with tiny max_arena_entries=2 (zero unsafe in test!)
     let alloc_prog = r#"
-dec main() -> int:
+dec main() -> trit:
     let a = b"one"
     let b = b"two"
     let c = b"three"
@@ -322,16 +311,20 @@ fn ac14_compile_time_firewalls_enforced_before_ir_or_artifacts() {
 
     let hostile_cases = [
         (
-            "use aod::qext:\n    ext_decimal\ndec main() -> int:\n    let q = ext_decimal(b\"1.25\")\n    0\n",
+            "use aod::qext:\n    ext_decimal\ndec main() -> trit:\n    let q = ext_decimal(b\"1.25\")\n    0\n",
             DiagnosticCode::QExtLeakageForbidden,
         ),
         (
-            "dec take_mut(v: ChamberView) -> int:\n    v.tick\nobserve Bad:\n    sensor t(view) -> int:\n        take_mut(view)\ndec main() -> int:\n    0\n",
+            "dec take_mut(v: ChamberView) -> trit:\n    v.tick\nobserve Bad:\n    sensor t(view) -> trit:\n        take_mut(view)\ndec main() -> trit:\n    0\n",
             DiagnosticCode::ObserverMutationForbidden,
         ),
         (
-            "dec main() -> int:\n    let x = 1.5\n    0\n",
+            "dec main() -> trit:\n    let x = 1.5\n    0\n",
             DiagnosticCode::FloatLiteralForbidden,
+        ),
+        (
+            "dec main() -> int:\n    0\n",
+            DiagnosticCode::HardwarePrimitiveForbidden,
         ),
     ];
 
@@ -364,7 +357,7 @@ fn ac16_twenty_sequential_orc_jit_sessions_mix_ok_and_fail() {
         } else if i % 3 == 2 {
             // Runtime assertion failure inside ORC JIT session cleanly dropped
             let src = format!(
-                "dec main() -> int:\n    emit {i}\n    assert false\n    0\n"
+                "dec main() -> trit:\n    emit {i}\n    assert false\n    0\n"
             );
             let sess = compile_jit_source(&src, OptLevel::O2).unwrap();
             let (out, res) = sess.run_captured(DEFAULT_FUEL as i64, DEFAULT_MAX_DEPTH as i32);
@@ -373,7 +366,7 @@ fn ac16_twenty_sequential_orc_jit_sessions_mix_ok_and_fail() {
         } else {
             // Succeeding session with unique value
             let src = format!(
-                "dec main() -> int:\n    let x = {i} * 7 + 1\n    emit x\n    x\n"
+                "dec main() -> trit:\n    let x = {i} * 7 + 1\n    emit x\n    x\n"
             );
             let sess = compile_jit_source(&src, OptLevel::O2).unwrap();
             let (out, res) = sess.run_captured(DEFAULT_FUEL as i64, DEFAULT_MAX_DEPTH as i32);

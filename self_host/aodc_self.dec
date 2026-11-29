@@ -1,158 +1,161 @@
-# Alpha-Omega Dynamics (AOD) Clean-Break Self-Hosting Compiler (aodc_self.dec)
-# Compiles clean-break Dec source directly to standalone static libc-free Linux x86-64 ELF64.
+# Alpha-Omega Dynamics (AOD) Pure Balanced-Ternary Self-Hosting Compiler (aodc_self.dec)
+# Compiles pure balanced-ternary Dec source directly to standalone static libc-free Linux x86-64 ELF64.
+# Zero binary hardware primitives (`int`, `ratio`, `b8`, `b64`, `float`) exposed; target byte serialization
+# is strictly gated under `aod::sys`.
 # Fixed-point contract: Stage0 -> stage1 -> stage2 -> stage3 with SHA256(stage2) == SHA256(stage3).
 
 use aod::sys:
-    cli_args, read_file_bytes, write_executable_elf
+    cli_args, read_file_bytes, write_executable_elf,
+    octets, push_octet, u16_le_bytes, u32_le_bytes, i32_le_bytes, i64_le_bytes
 
 # ============================================================================
 # Section 1: Token, Type, & ELF64 Virtual Address Constants
 # ============================================================================
 
-const TK_EOF: int = 0
-const TK_NEWLINE: int = 1
-const TK_INDENT: int = 2
-const TK_DEDENT: int = 3
-const TK_IDENT: int = 4
-const TK_INT: int = 5
-const TK_OCTAL: int = 6
-const TK_TRIT: int = 7
-const TK_BYTES: int = 8
-const TK_BOOL: int = 9
+const TK_EOF: trit = 0
+const TK_NEWLINE: trit = 1
+const TK_INDENT: trit = 2
+const TK_DEDENT: trit = 3
+const TK_IDENT: trit = 4
+const TK_INT: trit = 5
+const TK_OCTAL: trit = 6
+const TK_TRIT: trit = 7
+const TK_BYTES: trit = 8
+const TK_BOOL: trit = 9
 
-const TK_STRUCT: int = 10
-const TK_CONST: int = 11
-const TK_DEC: int = 12
-const TK_USE: int = 13
-const TK_LET: int = 14
-const TK_ASSERT: int = 15
-const TK_EMIT: int = 16
-const TK_WHERE: int = 17
-const TK_AND: int = 18
-const TK_OR: int = 19
-const TK_NOT: int = 20
+const TK_STRUCT: trit = 10
+const TK_CONST: trit = 11
+const TK_DEC: trit = 12
+const TK_USE: trit = 13
+const TK_LET: trit = 14
+const TK_ASSERT: trit = 15
+const TK_EMIT: trit = 16
+const TK_WHERE: trit = 17
+const TK_AND: trit = 18
+const TK_OR: trit = 19
+const TK_NOT: trit = 20
 
-const TK_LPAREN: int = 30
-const TK_RPAREN: int = 31
-const TK_LBRACKET: int = 32
-const TK_RBRACKET: int = 33
-const TK_COMMA: int = 34
-const TK_COLON: int = 35
-const TK_DOT: int = 36
-const TK_ARROW: int = 37
-const TK_ASSIGN: int = 38
-const TK_PIPE_GT: int = 39
-const TK_SUM_ADV: int = 40
+const TK_LPAREN: trit = 30
+const TK_RPAREN: trit = 31
+const TK_LBRACKET: trit = 32
+const TK_RBRACKET: trit = 33
+const TK_COMMA: trit = 34
+const TK_COLON: trit = 35
+const TK_DOT: trit = 36
+const TK_ARROW: trit = 37
+const TK_ASSIGN: trit = 38
+const TK_PIPE_GT: trit = 39
+const TK_SUM_ADV: trit = 40
 
-const TK_PLUS: int = 50
-const TK_MINUS: int = 51
-const TK_STAR: int = 52
-const TK_FLOORDIV: int = 53
-const TK_PERCENT: int = 54
-const TK_SHL: int = 55
-const TK_SHR: int = 56
-const TK_AMP: int = 57
-const TK_CARET: int = 58
-const TK_BAR: int = 59
-const TK_TILDE: int = 60
-const TK_EQ: int = 61
-const TK_NE: int = 62
-const TK_LT: int = 63
-const TK_LE: int = 64
-const TK_GT: int = 65
-const TK_GE: int = 66
-const TK_CMP: int = 67
-const TK_DCOLON: int = 68
+const TK_PLUS: trit = 50
+const TK_MINUS: trit = 51
+const TK_STAR: trit = 52
+const TK_FLOORDIV: trit = 53
+const TK_PERCENT: trit = 54
+const TK_SHL: trit = 55
+const TK_SHR: trit = 56
+const TK_AMP: trit = 57
+const TK_CARET: trit = 58
+const TK_BAR: trit = 59
+const TK_TILDE: trit = 60
+const TK_EQ: trit = 61
+const TK_NE: trit = 62
+const TK_LT: trit = 63
+const TK_LE: trit = 64
+const TK_GT: trit = 65
+const TK_GE: trit = 66
+const TK_CMP: trit = 67
+const TK_DCOLON: trit = 68
 
-const TY_UNIT: int = 0
-const TY_INT: int = 1
-const TY_BOOL: int = 2
-const TY_T1: int = 3
-const TY_B8: int = 4
-const TY_B64: int = 5
-const TY_BYTES: int = 6
-const TY_ADDR8: int = 8
-const TY_STRUCT_BASE: int = 100
-const TY_FN_BASE: int = 1000
-const TY_LIST_BASE: int = 10000
+const TY_UNIT: trit = 0
+const TY_INT: trit = 1
+const TY_BOOL: trit = 2
+const TY_T1: trit = 3
+const TY_B8: trit = 4
+const TY_B64: trit = 5
+const TY_BYTES: trit = 6
+const TY_ADDR8: trit = 8
+const TY_STRUCT_BASE: trit = 100
+const TY_FN_BASE: trit = 1000
+const TY_LIST_BASE: trit = 10000
 
-const ELF_BASE_VADDR: int = 0x00400000
-const ELF_ENTRY_VADDR: int = 0x00400078
-const RT_TABLE_VADDR: int = 0x00400F00
-const FN_TABLE_VADDR: int = 0x00401000
+const ELF_BASE_VADDR: trit = 0x00400000
+const ELF_ENTRY_VADDR: trit = 0x00400078
+const RT_TABLE_VADDR: trit = 0x00400F00
+const FN_TABLE_VADDR: trit = 0x00401000
 
-const RT_ALLOC: int = 0
-const RT_CLI_ARGS: int = 1
-const RT_READ_FILE: int = 2
-const RT_WRITE_ELF: int = 3
-const RT_DIV_FLOOR: int = 4
-const RT_REM_FLOOR: int = 5
-const RT_BYTES_EQ: int = 6
-const RT_PUSH_BYTE: int = 7
-const RT_CONCAT_BYTES: int = 8
-const RT_SLICE_BYTES: int = 9
-const RT_LE_BYTES: int = 10
-const RT_BYTES_FROM_LIST: int = 11
-const RT_SEQ_GET: int = 12
-const RT_BYTES_GET: int = 13
-const RT_SEQ_PUSH: int = 14
-const RT_SEQ_CONCAT: int = 15
-const RT_SEQ_SLICE: int = 16
-const RT_SEQ_SET_AT: int = 17
-const RT_RANGE_SEQ: int = 18
-const RT_SUM_SEQ: int = 19
-const RT_WALK: int = 20
-const RT_SETTLE: int = 21
-const RT_FOLD: int = 22
-const RT_EACH: int = 23
-const RT_EMIT_INT: int = 24
-const RT_EMIT_BYTES: int = 25
-const RT_EMIT_BOOL: int = 26
-const RT_EMIT_T1: int = 27
-const RT_ASSERT_FAIL: int = 28
-const RT_PACK_TRIT32: int = 29
-const RT_UNPACK_TRIT32: int = 30
+const RT_ALLOC: trit = 0
+const RT_CLI_ARGS: trit = 1
+const RT_READ_FILE: trit = 2
+const RT_WRITE_ELF: trit = 3
+const RT_DIV_FLOOR: trit = 4
+const RT_REM_FLOOR: trit = 5
+const RT_BYTES_EQ: trit = 6
+const RT_PUSH_BYTE: trit = 7
+const RT_CONCAT_BYTES: trit = 8
+const RT_SLICE_BYTES: trit = 9
+const RT_LE_BYTES: trit = 10
+const RT_BYTES_FROM_LIST: trit = 11
+const RT_SEQ_GET: trit = 12
+const RT_BYTES_GET: trit = 13
+const RT_SEQ_PUSH: trit = 14
+const RT_SEQ_CONCAT: trit = 15
+const RT_SEQ_SLICE: trit = 16
+const RT_SEQ_SET_AT: trit = 17
+const RT_RANGE_SEQ: trit = 18
+const RT_SUM_SEQ: trit = 19
+const RT_WALK: trit = 20
+const RT_SETTLE: trit = 21
+const RT_FOLD: trit = 22
+const RT_EACH: trit = 23
+const RT_EMIT_INT: trit = 24
+const RT_EMIT_BYTES: trit = 25
+const RT_EMIT_BOOL: trit = 26
+const RT_EMIT_T1: trit = 27
+const RT_ASSERT_FAIL: trit = 28
+const RT_PACK_TRIT32: trit = 29
+const RT_UNPACK_TRIT32: trit = 30
 
 # ============================================================================
 # Section 2: Compiler Data Structures
 # ============================================================================
 
 struct TopBlock:
-    kind: int
-    start: int
-    end_pos: int
+    kind: trit
+    start: trit
+    end_pos: trit
 
 struct Tok:
-    kind: int
-    val: int
+    kind: trit
+    val: trit
     text: bytes
 
 struct LexState:
     src: bytes
-    pos: int
-    limit: int
-    at_bol: int
-    paren_depth: int
-    indents: [int]
+    pos: trit
+    limit: trit
+    at_bol: trit
+    paren_depth: trit
+    indents: [trit]
     toks: [Tok]
 
 struct StructDef:
     name: bytes
     field_names: [bytes]
-    field_tys: [int]
+    field_tys: [trit]
 
 struct ConstDef:
     name: bytes
-    val: int
+    val: trit
     bytes_val: bytes
-    ty: int
+    ty: trit
 
 struct FnSig:
     name: bytes
-    param_tys: [int]
-    ret_ty: int
-    blk_start: int
-    blk_end: int
+    param_tys: [trit]
+    ret_ty: trit
+    blk_start: trit
+    blk_end: trit
 
 struct SymTab:
     structs: [StructDef]
@@ -161,51 +164,51 @@ struct SymTab:
 
 struct LocalVar:
     name: bytes
-    slot: int
-    ty: int
+    slot: trit
+    ty: trit
 
 struct CgEnv:
     sym: SymTab
     toks: [Tok]
     locals: [LocalVar]
-    next_slot: int
-    ret_ty: int
+    next_slot: trit
+    ret_ty: trit
 
 struct ExprOut:
-    pos: int
-    ty: int
-    max_slot: int
+    pos: trit
+    ty: trit
+    max_slot: trit
     code: bytes
 
 struct StmtOut:
-    pos: int
+    pos: trit
     env: CgEnv
-    is_tail: int
+    is_tail: trit
     code: bytes
 
 struct ArmOut:
-    pos: int
-    max_slot: int
+    pos: trit
+    max_slot: trit
     code: bytes
 
 # ============================================================================
 # Section 3: Balanced Byte & Sequence Combinators
 # ============================================================================
 
-dec b1(a: int) -> bytes:
-    bytes([b8(a)])
+dec b1(a: trit) -> bytes:
+    octets([a])
 
-dec b2(a: int, b: int) -> bytes:
-    bytes([b8(a), b8(b)])
+dec b2(a: trit, b: trit) -> bytes:
+    octets([a, b])
 
-dec b3(a: int, b: int, c: int) -> bytes:
-    bytes([b8(a), b8(b), b8(c)])
+dec b3(a: trit, b: trit, c: trit) -> bytes:
+    octets([a, b, c])
 
-dec b4(a: int, b: int, c: int, d: int) -> bytes:
-    bytes([b8(a), b8(b), b8(c), b8(d)])
+dec b4(a: trit, b: trit, c: trit, d: trit) -> bytes:
+    octets([a, b, c, d])
 
-dec b5(a: int, b: int, c: int, d: int, e: int) -> bytes:
-    bytes([b8(a), b8(b), b8(c), b8(d), b8(e)])
+dec b5(a: trit, b: trit, c: trit, d: trit, e: trit) -> bytes:
+    octets([a, b, c, d, e])
 
 dec cb2(a: bytes, b: bytes) -> bytes:
     concat_bytes(a, b)
@@ -219,7 +222,7 @@ dec cb4(a: bytes, b: bytes, c: bytes, d: bytes) -> bytes:
 dec cb5(a: bytes, b: bytes, c: bytes, d: bytes, e: bytes) -> bytes:
     concat_bytes(cb3(a, b, c), concat_bytes(d, e))
 
-dec merge_pairs_step(chunks: [bytes], idx: int, n: int, acc: [bytes]) -> [bytes]:
+dec merge_pairs_step(chunks: [bytes], idx: trit, n: trit, acc: [bytes]) -> [bytes]:
     select(
         idx >= n,
         acc,
@@ -245,7 +248,7 @@ dec join_bytes(chunks: [bytes]) -> bytes:
 dec dup_bytes(x: bytes) -> bytes:
     cb2(x, x)
 
-dec make_nops(n: int) -> bytes:
+dec make_nops(n: trit) -> bytes:
     select(
         n <= 0,
         b"",
@@ -297,7 +300,7 @@ dec jns_over(body: bytes) -> bytes:
 dec jmp_over(body: bytes) -> bytes:
     cb3(b1(0xE9), i32_le_bytes(len(body)), body)
 
-dec jmp_rel(dist: int) -> bytes:
+dec jmp_rel(dist: trit) -> bytes:
     cb2(b1(0xE9), i32_le_bytes(dist))
 
 dec if_nz_else(then_code: bytes, else_code: bytes) -> bytes:
@@ -308,31 +311,31 @@ dec if_eq_else(then_code: bytes, else_code: bytes) -> bytes:
     let then_and_jmp = cb2(then_code, jmp_rel(len(else_code)))
     cb2(jnz_over(then_and_jmp), else_code)
 
-dec jmp_back(body_len: int) -> bytes:
+dec jmp_back(body_len: trit) -> bytes:
     cb2(b1(0xE9), i32_le_bytes(0 - (body_len + 5)))
 
-dec call_rt(slot: int) -> bytes:
+dec call_rt(slot: trit) -> bytes:
     cb3(b1(0xB8), u32_le_bytes(RT_TABLE_VADDR + slot * 8), b2(0xFF, 0x10))
 
-dec call_fn(fn_idx: int) -> bytes:
+dec call_fn(fn_idx: trit) -> bytes:
     cb3(b1(0xB8), u32_le_bytes(FN_TABLE_VADDR + fn_idx * 8), b2(0xFF, 0x10))
 
-dec load_fn_ptr_rax(fn_idx: int) -> bytes:
+dec load_fn_ptr_rax(fn_idx: trit) -> bytes:
     cb3(b1(0xB8), u32_le_bytes(FN_TABLE_VADDR + fn_idx * 8), b3(0x48, 0x8B, 0x00))
 
-dec mov_rax_imm64(v: int) -> bytes:
+dec mov_rax_imm64(v: trit) -> bytes:
     cb2(b2(0x48, 0xB8), i64_le_bytes(v))
 
-dec mov_rcx_imm64(v: int) -> bytes:
+dec mov_rcx_imm64(v: trit) -> bytes:
     cb2(b2(0x48, 0xB9), i64_le_bytes(v))
 
-dec load_slot_rax(slot: int) -> bytes:
+dec load_slot_rax(slot: trit) -> bytes:
     cb2(b3(0x48, 0x8B, 0x85), i32_le_bytes(0 - 8 * (slot + 1)))
 
-dec store_slot_rax(slot: int) -> bytes:
+dec store_slot_rax(slot: trit) -> bytes:
     cb2(b3(0x48, 0x89, 0x85), i32_le_bytes(0 - 8 * (slot + 1)))
 
-dec store_arg_reg(idx: int) -> bytes:
+dec store_arg_reg(idx: trit) -> bytes:
     let disp = i32_le_bytes(0 - 8 * (idx + 1))
     select(
         idx == 0,
@@ -356,7 +359,7 @@ dec store_arg_reg(idx: int) -> bytes:
         ),
     )
 
-dec pop_arg_reg(idx: int) -> bytes:
+dec pop_arg_reg(idx: trit) -> bytes:
     select(
         idx == 0,
         b1(0x5F),
@@ -378,7 +381,7 @@ dec pop_arg_reg(idx: int) -> bytes:
 dec emit_inline_bytes_lit(payload: bytes) -> bytes:
     let n = len(payload)
     cb4(
-        bytes([b8(0x48), b8(0x8D), b8(0x05), b8(5), b8(0), b8(0), b8(0)]),
+        octets([0x48, 0x8D, 0x05, 5, 0, 0, 0]),
         cb2(b1(0xE9), i32_le_bytes(8 + n)),
         i64_le_bytes(n),
         payload,
@@ -391,7 +394,7 @@ dec emit_inline_bytes_lit(payload: bytes) -> bytes:
 dec build_rt_assert_fail() -> bytes:
     let msg = b"aodc: AssertionFailed\n"
     cb5(
-        bytes([b8(0x48), b8(0x8D), b8(0x35), b8(5), b8(0), b8(0), b8(0)]),
+        octets([0x48, 0x8D, 0x35, 5, 0, 0, 0]),
         jmp_over(msg),
         cb3(b5(0xBF, 2, 0, 0, 0), b5(0xBA, 22, 0, 0, 0), b5(0xB8, 1, 0, 0, 0)),
         b2(0x0F, 0x05),
@@ -400,23 +403,23 @@ dec build_rt_assert_fail() -> bytes:
 
 dec build_rt_alloc() -> bytes:
     let fast_ret = cb3(b3(0x4C, 0x89, 0xF8), b3(0x49, 0x01, 0xFF), b1(0xC3))
-    let save_regs = bytes([b8(0x57), b8(0x56), b8(0x52), b8(0x51), b8(0x41), b8(0x50), b8(0x41), b8(0x51)])
-    let rest_regs = bytes([b8(0x41), b8(0x59), b8(0x41), b8(0x58), b8(0x59), b8(0x5A), b8(0x5E), b8(0x5F)])
+    let save_regs = octets([0x57, 0x56, 0x52, 0x51, 0x41, 0x50, 0x41, 0x51])
+    let rest_regs = octets([0x41, 0x59, 0x41, 0x58, 0x59, 0x5A, 0x5E, 0x5F])
     let mmap_call = join_bytes([
         save_regs,
         b3(0x48, 0x89, 0xFE),
-        bytes([b8(0x48), b8(0x81), b8(0xC6), b8(0x00), b8(0x00), b8(0x00), b8(0x10)]),
+        octets([0x48, 0x81, 0xC6, 0x00, 0x00, 0x00, 0x10]),
         b2(0x31, 0xFF),
         b5(0xBA, 3, 0, 0, 0),
-        bytes([b8(0x41), b8(0xBA), b8(0x22), b8(0), b8(0), b8(0)]),
-        bytes([b8(0x49), b8(0xC7), b8(0xC0), b8(0xFF), b8(0xFF), b8(0xFF), b8(0xFF)]),
+        octets([0x41, 0xBA, 0x22, 0, 0, 0]),
+        octets([0x49, 0xC7, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF]),
         b3(0x45, 0x31, 0xC9),
         b5(0xB8, 9, 0, 0, 0),
         b2(0x0F, 0x05),
-        bytes([b8(0x48), b8(0x3D), b8(0x01), b8(0xF0), b8(0xFF), b8(0xFF)]),
+        octets([0x48, 0x3D, 0x01, 0xF0, 0xFF, 0xFF]),
         jb_over(call_rt(RT_ASSERT_FAIL)),
         b3(0x49, 0x89, 0xC7),
-        bytes([b8(0x4C), b8(0x8D), b8(0x34), b8(0x30)]),
+        octets([0x4C, 0x8D, 0x34, 0x30]),
         rest_regs,
         fast_ret,
     ])
@@ -515,7 +518,7 @@ dec build_rt_write_elf() -> bytes:
         b3(0x49, 0x89, 0xF4),
         b5(0x49, 0x83, 0x3C, 0x24, 0x40),
         jae_over(call_rt(RT_ASSERT_FAIL)),
-        bytes([b8(0x41), b8(0x81), b8(0x7C), b8(0x24), b8(0x08), b8(0x7F), b8(0x45), b8(0x4C), b8(0x46)]),
+        octets([0x41, 0x81, 0x7C, 0x24, 0x08, 0x7F, 0x45, 0x4C, 0x46]),
         jz_over(call_rt(RT_ASSERT_FAIL)),
         build_cstr_from_rdi(),
         b3(0x48, 0x89, 0xC7),
@@ -541,7 +544,7 @@ dec build_rt_write_elf() -> bytes:
         b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
     ])
 
-dec build_rt_div_rem_floor(is_rem: int) -> bytes:
+dec build_rt_div_rem_floor(is_rem: trit) -> bytes:
     let adj = cb2(b3(0x48, 0xFF, 0xC8), b3(0x48, 0x01, 0xF2))
     let chk_opp = cb3(b3(0x48, 0x89, 0xD1), b3(0x48, 0x31, 0xF1), jns_over(adj))
     let tail = select(is_rem == 1, b4(0x48, 0x89, 0xD0, 0xC3), b1(0xC3))
@@ -949,17 +952,17 @@ dec build_rt_emit_int() -> bytes:
     let put_minus = cb2(b3(0x48, 0xFF, 0xC9), b3(0xC6, 0x01, 0x2D))
     join_bytes([
         b4(0x48, 0x83, 0xEC, 0x28),
-        bytes([b8(0xC6), b8(0x44), b8(0x24), b8(0x1F), b8(0x0A)]),
-        bytes([b8(0x48), b8(0x8D), b8(0x4C), b8(0x24), b8(0x1F)]),
+        octets([0xC6, 0x44, 0x24, 0x1F, 0x0A]),
+        octets([0x48, 0x8D, 0x4C, 0x24, 0x1F]),
         b3(0x48, 0x89, 0xF8),
         b3(0x45, 0x31, 0xC0),
         b3(0x48, 0x85, 0xC0),
         jns_over(neg_adj),
-        bytes([b8(0x41), b8(0xB9), b8(10), b8(0), b8(0), b8(0)]),
+        octets([0x41, 0xB9, 10, 0, 0, 0]),
         dig_loop,
         b3(0x45, 0x84, 0xC0),
         jz_over(put_minus),
-        bytes([b8(0x48), b8(0x8D), b8(0x54), b8(0x24), b8(0x20)]),
+        octets([0x48, 0x8D, 0x54, 0x24, 0x20]),
         b3(0x48, 0x29, 0xCA),
         b3(0x48, 0x89, 0xCE),
         b5(0xBF, 1, 0, 0, 0),
@@ -1038,7 +1041,7 @@ dec build_rt_pack_trit32() -> bytes:
         cb2(b2(0x48, 0xBA), i64_le_bytes(1853020188851840)),
         b3(0x48, 0x39, 0xD0),
         jbe_over(call_rt(RT_ASSERT_FAIL)),
-        bytes([b8(0x41), b8(0xB9), b8(3), b8(0), b8(0), b8(0)]),
+        octets([0x41, 0xB9, 3, 0, 0, 0]),
         b3(0x45, 0x31, 0xC0),
         b2(0x31, 0xC9),
         lp,
@@ -1065,10 +1068,10 @@ dec build_rt_unpack_trit32() -> bytes:
     let lp = cb2(step, jl_over(jmp_back(len(step) + 6)))
     cb4(b2(0x31, 0xC0), b2(0xB1, 0x3E), lp, b1(0xC3))
 
-dec build_start_code(main_idx: int, main_prints_int: int) -> bytes:
+dec build_start_code(main_idx: trit, main_prints_int: trit) -> bytes:
     # _start: Q4 H1 check, 256 MiB mmap bump arena in r15..r14, cli_args list in r13, call main, exit(0)
     let strlen_step = b3(0x48, 0xFF, 0xC1)
-    let strlen_hdr = bytes([b8(0x80), b8(0x3C), b8(0x0E), b8(0x00)])
+    let strlen_hdr = octets([0x80, 0x3C, 0x0E, 0x00])
     let strlen_lp = cb2(strlen_hdr, jz_over(cb2(strlen_step, jmp_back(len(strlen_hdr) + 6 + len(strlen_step)))))
     let push_arg = join_bytes([
         b2(0x31, 0xC9),
@@ -1133,15 +1136,15 @@ dec build_start_code(main_idx: int, main_prints_int: int) -> bytes:
         b2(0x31, 0xFF),
         b5(0xBE, 0x00, 0x00, 0x00, 0x10),
         b5(0xBA, 3, 0, 0, 0),
-        bytes([b8(0x41), b8(0xBA), b8(0x22), b8(0), b8(0), b8(0)]),
-        bytes([b8(0x49), b8(0xC7), b8(0xC0), b8(0xFF), b8(0xFF), b8(0xFF), b8(0xFF)]),
+        octets([0x41, 0xBA, 0x22, 0, 0, 0]),
+        octets([0x49, 0xC7, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF]),
         b3(0x45, 0x31, 0xC9),
         b5(0xB8, 9, 0, 0, 0),
         b2(0x0F, 0x05),
-        bytes([b8(0x48), b8(0x3D), b8(0x01), b8(0xF0), b8(0xFF), b8(0xFF)]),
+        octets([0x48, 0x3D, 0x01, 0xF0, 0xFF, 0xFF]),
         jb_over(call_rt(RT_ASSERT_FAIL)),
         b3(0x49, 0x89, 0xC7),
-        bytes([b8(0x4C), b8(0x8D), b8(0xB0), b8(0x00), b8(0x00), b8(0x00), b8(0x10)]),
+        octets([0x4C, 0x8D, 0xB0, 0x00, 0x00, 0x00, 0x10]),
         # Build cli_args in r13 from [rbx]
         b3(0x4C, 0x8B, 0x23),
         b3(0x4C, 0x89, 0xE7),
@@ -1162,7 +1165,7 @@ dec build_start_code(main_idx: int, main_prints_int: int) -> bytes:
     ])
 
 struct RtLayoutAcc:
-    cur_vaddr: int
+    cur_vaddr: trit
     ptrs: [bytes]
     blobs: [bytes]
 
@@ -1173,7 +1176,7 @@ dec add_rt_fn(acc: RtLayoutAcc, code: bytes) -> RtLayoutAcc:
         push(acc.blobs, code),
     )
 
-dec build_rt_section(main_idx: int, main_prints_int: int) -> bytes:
+dec build_rt_section(main_idx: trit, main_prints_int: trit) -> bytes:
     let st_code = build_start_code(main_idx, main_prints_int)
     let helpers: [bytes] = [
         build_rt_alloc(),
@@ -1218,9 +1221,9 @@ dec build_rt_section(main_idx: int, main_prints_int: int) -> bytes:
     assert len(tbl_blob) == 256
     cb3(code_blob, make_nops(pad_len), tbl_blob)
 
-dec build_elf64_headers(total_len: int) -> bytes:
+dec build_elf64_headers(total_len: trit) -> bytes:
     let ehdr = join_bytes([
-        bytes([b8(0x7F), b8(0x45), b8(0x4C), b8(0x46), b8(2), b8(1), b8(1), b8(0)]),
+        octets([0x7F, 0x45, 0x4C, 0x46, 2, 1, 1, 0]),
         i64_le_bytes(0),
         u16_le_bytes(2),
         u16_le_bytes(62),
@@ -1252,60 +1255,60 @@ dec build_elf64_headers(total_len: int) -> bytes:
 # Section 6: Character Predicates, Top-Level 00_8 Spine Scanner, & Block Lexer
 # ============================================================================
 
-dec is_alpha(c: int) -> bool:
+dec is_alpha(c: trit) -> bool:
     (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95
 
-dec is_digit(c: int) -> bool:
+dec is_digit(c: trit) -> bool:
     c >= 48 and c <= 57
 
-dec is_alnum(c: int) -> bool:
+dec is_alnum(c: trit) -> bool:
     is_alpha(c) or is_digit(c)
 
-dec is_hex_char(c: int) -> bool:
+dec is_hex_char(c: trit) -> bool:
     is_digit(c) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)
 
-dec hex_val(c: int) -> int:
+dec hex_val(c: trit) -> trit:
     select(
         c >= 48 and c <= 57,
         c - 48,
         select(c >= 65 and c <= 70, c - 55, c - 87),
     )
 
-dec find_nl_chunk(src: bytes, pos: int, limit: int, fuel: int) -> int:
+dec find_nl_chunk(src: bytes, pos: trit, limit: trit, fuel: trit) -> trit:
     select(
         pos >= limit or fuel <= 0,
         pos,
-        select(int(src[pos]) == 10, pos, find_nl_chunk(src, pos + 1, limit, fuel - 1)),
+        select(src[pos] == 10, pos, find_nl_chunk(src, pos + 1, limit, fuel - 1)),
     )
 
-dec find_nl(src: bytes, pos: int, limit: int) -> int:
+dec find_nl(src: bytes, pos: trit, limit: trit) -> trit:
     let p1 = find_nl_chunk(src, pos, limit, 128)
-    select(p1 >= limit or int(src[p1]) == 10, p1, find_nl(src, p1, limit))
+    select(p1 >= limit or src[p1] == 10, p1, find_nl(src, p1, limit))
 
-dec skip_spaces_chunk(src: bytes, pos: int, limit: int, fuel: int) -> int:
+dec skip_spaces_chunk(src: bytes, pos: trit, limit: trit, fuel: trit) -> trit:
     select(
         pos >= limit or fuel <= 0,
         pos,
         select(
-            int(src[pos]) == 32 or int(src[pos]) == 9 or int(src[pos]) == 13,
+            src[pos] == 32 or src[pos] == 9 or src[pos] == 13,
             skip_spaces_chunk(src, pos + 1, limit, fuel - 1),
             pos,
         ),
     )
 
-dec skip_spaces(src: bytes, pos: int, limit: int) -> int:
+dec skip_spaces(src: bytes, pos: trit, limit: trit) -> trit:
     let p1 = skip_spaces_chunk(src, pos, limit, 128)
     select(
-        p1 < limit and (int(src[p1]) == 32 or int(src[p1]) == 9 or int(src[p1]) == 13),
+        p1 < limit and (src[p1] == 32 or src[p1] == 9 or src[p1] == 13),
         skip_spaces(src, p1, limit),
         p1,
     )
 
-dec has_prefix_at(src: bytes, pos: int, limit: int, pat: bytes) -> bool:
+dec has_prefix_at(src: bytes, pos: trit, limit: trit, pat: bytes) -> bool:
     let plen = len(pat)
     select(pos + plen > limit, false, slice_bytes(src, pos, pos + plen) == pat)
 
-dec top_line_kind(src: bytes, pos: int, limit: int) -> int:
+dec top_line_kind(src: bytes, pos: trit, limit: trit) -> trit:
     select(
         has_prefix_at(src, pos, limit, b"dec "),
         TK_DEC,
@@ -1322,12 +1325,12 @@ dec top_line_kind(src: bytes, pos: int, limit: int) -> int:
 
 struct TopScanState:
     src: bytes
-    pos: int
-    limit: int
-    cur_kind: int
-    cur_start: int
-    octal_anchor: int
-    dwell_burned: int
+    pos: trit
+    limit: trit
+    cur_kind: trit
+    cur_start: trit
+    octal_anchor: trit
+    dwell_burned: trit
     blocks: [TopBlock]
 
 dec scan_top_line(st: TopScanState) -> TopScanState:
@@ -1343,7 +1346,7 @@ dec scan_top_line_nonempty(st: TopScanState) -> TopScanState:
     let sp = skip_spaces(st.src, st.pos, nl)
     let lead = sp - st.pos
     let dwell_add = select(lead > 1, lead - 1, 0)
-    let is_blank_or_comment = sp >= nl or int(st.src[sp]) == 35
+    let is_blank_or_comment = sp >= nl or st.src[sp] == 35
     select(
         is_blank_or_comment,
         TopScanState(
@@ -1372,7 +1375,7 @@ dec scan_top_line_nonempty(st: TopScanState) -> TopScanState:
         ),
     )
 
-dec scan_top_col0(st: TopScanState, next_p: int, dwell_add: int) -> TopScanState:
+dec scan_top_col0(st: TopScanState, next_p: trit, dwell_add: trit) -> TopScanState:
     let k = top_line_kind(st.src, st.pos, st.limit)
     assert k != 0
     let prev_blocks = select(
@@ -1392,7 +1395,7 @@ dec scan_top_col0(st: TopScanState, next_p: int, dwell_add: int) -> TopScanState
         prev_blocks,
     )
 
-dec scan_top_batch(st: TopScanState, rem: int) -> TopScanState:
+dec scan_top_batch(st: TopScanState, rem: trit) -> TopScanState:
     select(rem <= 0 or st.pos >= st.limit, st, scan_top_batch(scan_top_line(st), rem - 1))
 
 dec scan_top_all(st: TopScanState) -> TopScanState:
@@ -1417,110 +1420,114 @@ dec split_and_audit_source(src: bytes) -> [TopBlock]:
 
 # --- Indentation-Aware Per-Block Lexer ---
 
-dec scan_ident_end(src: bytes, pos: int, limit: int) -> int:
+dec scan_ident_end(src: bytes, pos: trit, limit: trit) -> trit:
     select(
-        pos < limit and is_alnum(int(src[pos])),
+        pos < limit and is_alnum(src[pos]),
         scan_ident_end(src, pos + 1, limit),
         pos,
     )
 
 struct NumScan:
-    end_pos: int
-    kind: int
-    val: int
+    end_pos: trit
+    kind: trit
+    val: trit
 
-dec scan_hex_digits(src: bytes, pos: int, limit: int, acc: int) -> NumScan:
+dec scan_hex_digits(src: bytes, pos: trit, limit: trit, acc: trit) -> NumScan:
     select(
         pos >= limit,
         NumScan(pos, TK_INT, acc),
         select(
-            int(src[pos]) == 95,
+            src[pos] == 95,
             scan_hex_digits(src, pos + 1, limit, acc),
             select(
-                is_hex_char(int(src[pos])),
-                scan_hex_digits(src, pos + 1, limit, acc * 16 + hex_val(int(src[pos]))),
+                is_hex_char(src[pos]),
+                scan_hex_digits(src, pos + 1, limit, acc * 16 + hex_val(src[pos])),
                 NumScan(pos, TK_INT, acc),
             ),
         ),
     )
 
-dec scan_bin_digits(src: bytes, pos: int, limit: int, acc: int) -> NumScan:
+dec scan_bin_digits(src: bytes, pos: trit, limit: trit, acc: trit) -> NumScan:
     select(
         pos >= limit,
         NumScan(pos, TK_INT, acc),
         select(
-            int(src[pos]) == 95,
+            src[pos] == 95,
             scan_bin_digits(src, pos + 1, limit, acc),
             select(
-                int(src[pos]) == 48 or int(src[pos]) == 49,
-                scan_bin_digits(src, pos + 1, limit, acc * 2 + (int(src[pos]) - 48)),
+                src[pos] == 48 or src[pos] == 49,
+                scan_bin_digits(src, pos + 1, limit, acc * 2 + (src[pos] - 48)),
                 NumScan(pos, TK_INT, acc),
             ),
         ),
     )
 
-dec scan_oct_digits(src: bytes, pos: int, limit: int, acc: int, digits: int) -> NumScan:
+dec scan_oct_digits(src: bytes, pos: trit, limit: trit, acc: trit, digits: trit) -> NumScan:
     select(
         pos >= limit,
         NumScan(pos, TK_OCTAL, (digits * 1099511627776) + acc),
         select(
-            is_digit(int(src[pos])),
+            is_digit(src[pos]),
             scan_oct_digit_one(src, pos, limit, acc, digits),
             NumScan(pos, TK_OCTAL, (digits * 1099511627776) + acc),
         ),
     )
 
-dec scan_oct_digit_one(src: bytes, pos: int, limit: int, acc: int, digits: int) -> NumScan:
-    let d = int(src[pos]) - 48
+dec scan_oct_digit_one(src: bytes, pos: trit, limit: trit, acc: trit, digits: trit) -> NumScan:
+    let d = src[pos] - 48
     assert d < 8
     scan_oct_digits(src, pos + 1, limit, acc * 8 + d, digits + 1)
 
-dec parse_octal_from_dec(src: bytes, start: int, end_digits: int, acc: int, digits: int) -> int:
+dec parse_octal_from_dec(src: bytes, start: trit, end_digits: trit, acc: trit, digits: trit) -> trit:
     select(
         start >= end_digits,
         (digits * 1099511627776) + acc,
         select(
-            int(src[start]) == 95,
+            src[start] == 95,
             parse_octal_from_dec(src, start + 1, end_digits, acc, digits),
             parse_octal_one_char(src, start, end_digits, acc, digits),
         ),
     )
 
-dec parse_octal_one_char(src: bytes, start: int, end_digits: int, acc: int, digits: int) -> int:
-    let d = int(src[start]) - 48
+dec parse_octal_one_char(src: bytes, start: trit, end_digits: trit, acc: trit, digits: trit) -> trit:
+    let d = src[start] - 48
     assert d >= 0 and d < 8
     parse_octal_from_dec(src, start + 1, end_digits, acc * 8 + d, digits + 1)
 
-dec scan_dec_digits(src: bytes, orig_start: int, pos: int, limit: int, acc: int) -> NumScan:
+dec scan_dec_digits(src: bytes, orig_start: trit, pos: trit, limit: trit, acc: trit) -> NumScan:
     select(
         pos >= limit,
         NumScan(pos, TK_INT, acc),
         select(
-            is_digit(int(src[pos])),
-            scan_dec_digits(src, orig_start, pos + 1, limit, acc * 10 + (int(src[pos]) - 48)),
+            is_digit(src[pos]),
+            scan_dec_digits(src, orig_start, pos + 1, limit, acc * 10 + (src[pos] - 48)),
             select(
-                int(src[pos]) == 95 and pos + 1 < limit and int(src[pos + 1]) == 56,
+                src[pos] == 95 and pos + 1 < limit and src[pos + 1] == 56,
                 NumScan(pos + 2, TK_OCTAL, parse_octal_from_dec(src, orig_start, pos, 0, 0)),
                 select(
-                    int(src[pos]) == 95,
+                    src[pos] == 95,
                     scan_dec_digits(src, orig_start, pos + 1, limit, acc),
                     select(
-                        int(src[pos]) == 116,
-                        finish_trit_lit(pos + 1, acc),
-                        NumScan(pos, TK_INT, acc),
+                        src[pos] == 116 and pos + 1 < limit and src[pos + 1] == 114,
+                        NumScan(pos + 2, TK_INT, acc),
+                        select(
+                            src[pos] == 116,
+                            finish_trit_lit(pos + 1, acc),
+                            NumScan(pos, TK_INT, acc),
+                        ),
                     ),
                 ),
             ),
         ),
     )
 
-dec finish_trit_lit(end_p: int, acc: int) -> NumScan:
+dec finish_trit_lit(end_p: trit, acc: trit) -> NumScan:
     assert acc == 0 or acc == 1
     NumScan(end_p, TK_TRIT, acc)
 
-dec scan_number(src: bytes, pos: int, limit: int) -> NumScan:
-    let c0 = int(src[pos])
-    let c1 = select(pos + 1 < limit, int(src[pos + 1]), 0)
+dec scan_number(src: bytes, pos: trit, limit: trit) -> NumScan:
+    let c0 = src[pos]
+    let c1 = select(pos + 1 < limit, src[pos + 1], 0)
     select(
         c0 == 48 and (c1 == 120 or c1 == 88),
         scan_hex_digits(src, pos + 2, limit, 0),
@@ -1536,46 +1543,46 @@ dec scan_number(src: bytes, pos: int, limit: int) -> NumScan:
     )
 
 struct BytesScan:
-    end_pos: int
+    end_pos: trit
     payload: bytes
 
-dec scan_bytes_chars(src: bytes, pos: int, limit: int, quote: int, acc: [b8]) -> BytesScan:
+dec scan_bytes_chars(src: bytes, pos: trit, limit: trit, quote: trit, acc: bytes) -> BytesScan:
     assert pos < limit
-    let c = int(src[pos])
+    let c = src[pos]
     select(
         c == quote,
-        BytesScan(pos + 1, bytes(acc)),
+        BytesScan(pos + 1, acc),
         select(
             c == 92,
             scan_bytes_escape(src, pos + 1, limit, quote, acc),
-            scan_bytes_chars(src, pos + 1, limit, quote, push(acc, b8(c))),
+            scan_bytes_chars(src, pos + 1, limit, quote, push_octet(acc, c)),
         ),
     )
 
-dec scan_bytes_escape(src: bytes, pos: int, limit: int, quote: int, acc: [b8]) -> BytesScan:
+dec scan_bytes_escape(src: bytes, pos: trit, limit: trit, quote: trit, acc: bytes) -> BytesScan:
     assert pos < limit
-    let e = int(src[pos])
+    let e = src[pos]
     select(
         e == 110,
-        scan_bytes_chars(src, pos + 1, limit, quote, push(acc, b8(10))),
+        scan_bytes_chars(src, pos + 1, limit, quote, push_octet(acc, 10)),
         select(
             e == 114,
-            scan_bytes_chars(src, pos + 1, limit, quote, push(acc, b8(13))),
+            scan_bytes_chars(src, pos + 1, limit, quote, push_octet(acc, 13)),
             select(
                 e == 116,
-                scan_bytes_chars(src, pos + 1, limit, quote, push(acc, b8(9))),
+                scan_bytes_chars(src, pos + 1, limit, quote, push_octet(acc, 9)),
                 select(
                     e == 92,
-                    scan_bytes_chars(src, pos + 1, limit, quote, push(acc, b8(92))),
+                    scan_bytes_chars(src, pos + 1, limit, quote, push_octet(acc, 92)),
                     select(
                         e == 34,
-                        scan_bytes_chars(src, pos + 1, limit, quote, push(acc, b8(34))),
+                        scan_bytes_chars(src, pos + 1, limit, quote, push_octet(acc, 34)),
                         select(
                             e == 39,
-                            scan_bytes_chars(src, pos + 1, limit, quote, push(acc, b8(39))),
+                            scan_bytes_chars(src, pos + 1, limit, quote, push_octet(acc, 39)),
                             select(
                                 e == 48,
-                                scan_bytes_chars(src, pos + 1, limit, quote, push(acc, b8(0))),
+                                scan_bytes_chars(src, pos + 1, limit, quote, push_octet(acc, 0)),
                                 scan_bytes_hex_escape(src, pos, limit, quote, acc),
                             ),
                         ),
@@ -1585,11 +1592,11 @@ dec scan_bytes_escape(src: bytes, pos: int, limit: int, quote: int, acc: [b8]) -
         ),
     )
 
-dec scan_bytes_hex_escape(src: bytes, pos: int, limit: int, quote: int, acc: [b8]) -> BytesScan:
-    assert int(src[pos]) == 120 and pos + 2 < limit
-    let hi = hex_val(int(src[pos + 1]))
-    let lo = hex_val(int(src[pos + 2]))
-    scan_bytes_chars(src, pos + 3, limit, quote, push(acc, b8(hi * 16 + lo)))
+dec scan_bytes_hex_escape(src: bytes, pos: trit, limit: trit, quote: trit, acc: bytes) -> BytesScan:
+    assert src[pos] == 120 and pos + 2 < limit
+    let hi = hex_val(src[pos + 1])
+    let lo = hex_val(src[pos + 2])
+    scan_bytes_chars(src, pos + 3, limit, quote, push_octet(acc, hi * 16 + lo))
 
 dec classify_word(w: bytes) -> Tok:
     let wl = len(w)
@@ -1627,7 +1634,7 @@ dec classify_word_len3(w: bytes, e: bytes) -> Tok:
         ),
     )
 
-dec classify_word_len456(w: bytes, wl: int, e: bytes) -> Tok:
+dec classify_word_len456(w: bytes, wl: trit, e: bytes) -> Tok:
     select(
         wl == 4,
         select(
@@ -1655,10 +1662,10 @@ dec classify_word_len456(w: bytes, wl: int, e: bytes) -> Tok:
     )
 
 struct DedentOut:
-    indents: [int]
+    indents: [trit]
     toks: [Tok]
 
-dec pop_dedents(indents: [int], col: int, toks: [Tok]) -> DedentOut:
+dec pop_dedents(indents: [trit], col: trit, toks: [Tok]) -> DedentOut:
     let n = len(indents)
     let top = indents[n - 1]
     select(
@@ -1667,7 +1674,7 @@ dec pop_dedents(indents: [int], col: int, toks: [Tok]) -> DedentOut:
         finish_dedent_check(indents, col, toks),
     )
 
-dec finish_dedent_check(indents: [int], col: int, toks: [Tok]) -> DedentOut:
+dec finish_dedent_check(indents: [trit], col: trit, toks: [Tok]) -> DedentOut:
     assert indents[len(indents) - 1] == col
     DedentOut(indents, toks)
 
@@ -1688,10 +1695,10 @@ dec lex_bol(st: LexState) -> LexState:
     select(
         p1 >= st.limit,
         LexState(st.src, st.limit, st.limit, 1, st.paren_depth, st.indents, st.toks),
-        lex_bol_char(st, p1, int(st.src[p1])),
+        lex_bol_char(st, p1, st.src[p1]),
     )
 
-dec lex_bol_char(st: LexState, p1: int, c: int) -> LexState:
+dec lex_bol_char(st: LexState, p1: trit, c: trit) -> LexState:
     select(
         c == 10,
         LexState(st.src, p1 + 1, st.limit, 1, st.paren_depth, st.indents, st.toks),
@@ -1702,7 +1709,7 @@ dec lex_bol_char(st: LexState, p1: int, c: int) -> LexState:
         ),
     )
 
-dec lex_bol_indent(st: LexState, p1: int, col: int) -> LexState:
+dec lex_bol_indent(st: LexState, p1: trit, col: trit) -> LexState:
     let top = st.indents[len(st.indents) - 1]
     select(
         col == top,
@@ -1722,7 +1729,7 @@ dec lex_bol_indent(st: LexState, p1: int, col: int) -> LexState:
         ),
     )
 
-dec lex_bol_dedent(st: LexState, p1: int, col: int) -> LexState:
+dec lex_bol_dedent(st: LexState, p1: trit, col: trit) -> LexState:
     let dd = pop_dedents(st.indents, col, push_nl_if_needed(st.toks))
     LexState(st.src, p1, st.limit, 0, st.paren_depth, dd.indents, dd.toks)
 
@@ -1734,9 +1741,9 @@ dec lex_inline(st: LexState) -> LexState:
         lex_inline_at(st, p),
     )
 
-dec lex_inline_at(st: LexState, p: int) -> LexState:
-    let c = int(st.src[p])
-    let c1 = select(p + 1 < st.limit, int(st.src[p + 1]), 0)
+dec lex_inline_at(st: LexState, p: trit) -> LexState:
+    let c = st.src[p]
+    let c1 = select(p + 1 < st.limit, st.src[p + 1], 0)
     select(
         c == 35,
         LexState(st.src, find_nl(st.src, p, st.limit), st.limit, st.at_bol, st.paren_depth, st.indents, st.toks),
@@ -1767,12 +1774,12 @@ dec lex_inline_at(st: LexState, p: int) -> LexState:
         ),
     )
 
-dec lex_ident_tok(st: LexState, p: int) -> LexState:
+dec lex_ident_tok(st: LexState, p: trit) -> LexState:
     let ep = scan_ident_end(st.src, p + 1, st.limit)
     let w = slice_bytes(st.src, p, ep)
     LexState(st.src, ep, st.limit, 0, st.paren_depth, st.indents, push(st.toks, classify_word(w)))
 
-dec lex_num_tok(st: LexState, p: int) -> LexState:
+dec lex_num_tok(st: LexState, p: trit) -> LexState:
     let ns = scan_number(st.src, p, st.limit)
     LexState(
         st.src,
@@ -1784,10 +1791,9 @@ dec lex_num_tok(st: LexState, p: int) -> LexState:
         push(st.toks, Tok(ns.kind, ns.val, b"")),
     )
 
-dec lex_bytes_tok(st: LexState, p: int) -> LexState:
-    let empty_b8: [b8] = []
-    let q = int(st.src[p])
-    let ss = scan_bytes_chars(st.src, p + 1, st.limit, q, empty_b8)
+dec lex_bytes_tok(st: LexState, p: trit) -> LexState:
+    let q = st.src[p]
+    let ss = scan_bytes_chars(st.src, p + 1, st.limit, q, b"")
     LexState(
         st.src,
         ss.end_pos,
@@ -1798,7 +1804,7 @@ dec lex_bytes_tok(st: LexState, p: int) -> LexState:
         push(st.toks, Tok(TK_BYTES, 0, ss.payload)),
     )
 
-dec push_punct(st: LexState, next_p: int, dp: int, kind: int) -> LexState:
+dec push_punct(st: LexState, next_p: trit, dp: trit, kind: trit) -> LexState:
     LexState(
         st.src,
         next_p,
@@ -1809,9 +1815,9 @@ dec push_punct(st: LexState, next_p: int, dp: int, kind: int) -> LexState:
         push(st.toks, Tok(kind, 0, b"")),
     )
 
-dec lex_punct_tok(st: LexState, p: int, c0: int) -> LexState:
-    let c1 = select(p + 1 < st.limit, int(st.src[p + 1]), 0)
-    let c2 = select(p + 2 < st.limit, int(st.src[p + 2]), 0)
+dec lex_punct_tok(st: LexState, p: trit, c0: trit) -> LexState:
+    let c1 = select(p + 1 < st.limit, st.src[p + 1], 0)
+    let c2 = select(p + 2 < st.limit, st.src[p + 2], 0)
     select(
         c0 == 60 and c1 == 61 and c2 == 62,
         push_punct(st, p + 3, 0, TK_CMP),
@@ -1842,7 +1848,7 @@ dec lex_punct_tok(st: LexState, p: int, c0: int) -> LexState:
         ),
     )
 
-dec lex_punct_tok2(st: LexState, p: int, c0: int, c1: int) -> LexState:
+dec lex_punct_tok2(st: LexState, p: trit, c0: trit, c1: trit) -> LexState:
     select(
         c0 == 61 and c1 == 61,
         push_punct(st, p + 2, 0, TK_EQ),
@@ -1865,7 +1871,7 @@ dec lex_punct_tok2(st: LexState, p: int, c0: int, c1: int) -> LexState:
         ),
     )
 
-dec lex_punct_single(st: LexState, p: int, c0: int) -> LexState:
+dec lex_punct_single(st: LexState, p: trit, c0: trit) -> LexState:
     select(
         c0 == 40,
         push_punct(st, p + 1, 1, TK_LPAREN),
@@ -1896,7 +1902,7 @@ dec lex_punct_single(st: LexState, p: int, c0: int) -> LexState:
         ),
     )
 
-dec lex_punct_single2(st: LexState, p: int, c0: int) -> LexState:
+dec lex_punct_single2(st: LexState, p: trit, c0: trit) -> LexState:
     select(
         c0 == 61,
         push_punct(st, p + 1, 0, TK_ASSIGN),
@@ -1931,7 +1937,7 @@ dec lex_punct_single2(st: LexState, p: int, c0: int) -> LexState:
         ),
     )
 
-dec lex_punct_tilde(st: LexState, p: int, c0: int) -> LexState:
+dec lex_punct_tilde(st: LexState, p: trit, c0: trit) -> LexState:
     select(
         c0 == 60,
         push_punct(st, p + 1, 0, TK_LT),
@@ -1942,7 +1948,7 @@ dec lex_punct_tilde(st: LexState, p: int, c0: int) -> LexState:
         ),
     )
 
-dec lex_punct_only_tilde(st: LexState, p: int, c0: int) -> LexState:
+dec lex_punct_only_tilde(st: LexState, p: trit, c0: trit) -> LexState:
     assert c0 == 126
     push_punct(st, p + 1, 0, TK_TILDE)
 
@@ -1953,13 +1959,13 @@ dec lex_one(st: LexState) -> LexState:
         select(st.at_bol == 1 and st.paren_depth == 0, lex_bol(st), lex_inline(st)),
     )
 
-dec lex_batch(st: LexState, rem: int) -> LexState:
+dec lex_batch(st: LexState, rem: trit) -> LexState:
     select(rem <= 0 or st.pos >= st.limit, st, lex_batch(lex_one(st), rem - 1))
 
 dec lex_all(st: LexState) -> LexState:
     select(st.pos >= st.limit, st, lex_all(lex_batch(st, 64)))
 
-dec lex_slice(src: bytes, start: int, limit: int) -> [Tok]:
+dec lex_slice(src: bytes, start: trit, limit: trit) -> [Tok]:
     let empty_toks: [Tok] = []
     let init = LexState(src, start, limit, 1, 0, [0], empty_toks)
     let fin = lex_all(init)
@@ -1972,38 +1978,38 @@ dec lex_slice(src: bytes, start: int, limit: int) -> [Tok]:
 # Section 7: Type & Symbol Table Resolution (Pass 1)
 # ============================================================================
 
-dec find_struct_idx_loop(structs: [StructDef], name: bytes, idx: int, n: int) -> int:
+dec find_struct_idx_loop(structs: [StructDef], name: bytes, idx: trit, n: trit) -> trit:
     select(
         idx >= n,
         -1,
         select(structs[idx].name == name, idx, find_struct_idx_loop(structs, name, idx + 1, n)),
     )
 
-dec find_struct_idx(structs: [StructDef], name: bytes) -> int:
+dec find_struct_idx(structs: [StructDef], name: bytes) -> trit:
     find_struct_idx_loop(structs, name, 0, len(structs))
 
-dec find_field_idx_loop(fnames: [bytes], name: bytes, idx: int, n: int) -> int:
+dec find_field_idx_loop(fnames: [bytes], name: bytes, idx: trit, n: trit) -> trit:
     select(
         idx >= n,
         -1,
         select(fnames[idx] == name, idx, find_field_idx_loop(fnames, name, idx + 1, n)),
     )
 
-dec find_const_idx_loop(consts: [ConstDef], name: bytes, idx: int, n: int) -> int:
+dec find_const_idx_loop(consts: [ConstDef], name: bytes, idx: trit, n: trit) -> trit:
     select(
         idx >= n,
         -1,
         select(consts[idx].name == name, idx, find_const_idx_loop(consts, name, idx + 1, n)),
     )
 
-dec find_fn_idx_loop(fns: [FnSig], name: bytes, idx: int, n: int) -> int:
+dec find_fn_idx_loop(fns: [FnSig], name: bytes, idx: trit, n: trit) -> trit:
     select(
         idx >= n,
         -1,
         select(fns[idx].name == name, idx, find_fn_idx_loop(fns, name, idx + 1, n)),
     )
 
-dec find_local_idx_loop(locals: [LocalVar], name: bytes, idx: int) -> int:
+dec find_local_idx_loop(locals: [LocalVar], name: bytes, idx: trit) -> trit:
     select(
         idx < 0,
         -1,
@@ -2011,10 +2017,10 @@ dec find_local_idx_loop(locals: [LocalVar], name: bytes, idx: int) -> int:
     )
 
 struct TypeParse:
-    pos: int
-    ty: int
+    pos: trit
+    ty: trit
 
-dec parse_type_toks(toks: [Tok], pos: int, structs: [StructDef]) -> TypeParse:
+dec parse_type_toks(toks: [Tok], pos: trit, structs: [StructDef]) -> TypeParse:
     let tk = toks[pos]
     select(
         tk.kind == TK_LBRACKET,
@@ -2026,17 +2032,17 @@ dec parse_type_toks(toks: [Tok], pos: int, structs: [StructDef]) -> TypeParse:
         ),
     )
 
-dec parse_list_type(toks: [Tok], pos: int, structs: [StructDef]) -> TypeParse:
+dec parse_list_type(toks: [Tok], pos: trit, structs: [StructDef]) -> TypeParse:
     let inner = parse_type_toks(toks, pos, structs)
     assert toks[inner.pos].kind == TK_RBRACKET
     TypeParse(inner.pos + 1, TY_LIST_BASE + inner.ty)
 
-dec parse_named_type(toks: [Tok], pos: int, structs: [StructDef]) -> TypeParse:
+dec parse_named_type(toks: [Tok], pos: trit, structs: [StructDef]) -> TypeParse:
     let tk = toks[pos]
     assert tk.kind == TK_IDENT
     let w = tk.text
     let ty = select(
-        w == b"int",
+        w == b"trit",
         TY_INT,
         select(
             w == b"bool",
@@ -2045,20 +2051,12 @@ dec parse_named_type(toks: [Tok], pos: int, structs: [StructDef]) -> TypeParse:
                 w == b"t1",
                 TY_T1,
                 select(
-                    w == b"b8",
-                    TY_B8,
+                    w == b"bytes",
+                    TY_BYTES,
                     select(
-                        w == b"b64",
-                        TY_B64,
-                        select(
-                            w == b"bytes",
-                            TY_BYTES,
-                            select(
-                                w == b"addr8",
-                                TY_ADDR8,
-                                resolve_struct_type(structs, w),
-                            ),
-                        ),
+                        w == b"addr8",
+                        TY_ADDR8,
+                        resolve_struct_type(structs, w),
                     ),
                 ),
             ),
@@ -2066,12 +2064,12 @@ dec parse_named_type(toks: [Tok], pos: int, structs: [StructDef]) -> TypeParse:
     )
     TypeParse(pos + 1, ty)
 
-dec resolve_struct_type(structs: [StructDef], w: bytes) -> int:
+dec resolve_struct_type(structs: [StructDef], w: bytes) -> trit:
     let sidx = find_struct_idx(structs, w)
     assert sidx >= 0
     TY_STRUCT_BASE + sidx
 
-dec skip_newlines(toks: [Tok], pos: int) -> int:
+dec skip_newlines(toks: [Tok], pos: trit) -> trit:
     select(toks[pos].kind == TK_NEWLINE, skip_newlines(toks, pos + 1), pos)
 
 dec collect_struct_stub(acc: [StructDef], src_and_blk: TopBlock, src: bytes) -> [StructDef]:
@@ -2079,7 +2077,7 @@ dec collect_struct_stub(acc: [StructDef], src_and_blk: TopBlock, src: bytes) -> 
     let toks = lex_slice(src, src_and_blk.start, hdr_end)
     assert toks[0].kind == TK_STRUCT and toks[1].kind == TK_IDENT
     let empty_names: [bytes] = []
-    let empty_tys: [int] = []
+    let empty_tys: [trit] = []
     push(acc, StructDef(toks[1].text, empty_names, empty_tys))
 
 struct StubScanCtx:
@@ -2094,9 +2092,9 @@ dec add_struct_stub_step(ctx: StubScanCtx, blk: TopBlock) -> StubScanCtx:
     )
 
 struct FieldAcc:
-    pos: int
+    pos: trit
     fnames: [bytes]
-    ftys: [int]
+    ftys: [trit]
 
 dec parse_struct_fields_loop(toks: [Tok], structs: [StructDef], acc: FieldAcc) -> FieldAcc:
     let p = skip_newlines(toks, acc.pos)
@@ -2117,21 +2115,21 @@ dec parse_struct_field_one(toks: [Tok], structs: [StructDef], acc: FieldAcc) -> 
     )
 
 struct ParamTysOut:
-    pos: int
-    tys: [int]
+    pos: trit
+    tys: [trit]
 
-dec skip_to_colon(toks: [Tok], pos: int) -> int:
+dec skip_to_colon(toks: [Tok], pos: trit) -> trit:
     assert toks[pos].kind != TK_EOF and toks[pos].kind != TK_RPAREN
     select(toks[pos].kind == TK_COLON, pos, skip_to_colon(toks, pos + 1))
 
-dec parse_sig_params(toks: [Tok], pos: int, structs: [StructDef], acc: [int]) -> ParamTysOut:
+dec parse_sig_params(toks: [Tok], pos: trit, structs: [StructDef], acc: [trit]) -> ParamTysOut:
     select(
         toks[pos].kind == TK_RPAREN,
         ParamTysOut(pos + 1, acc),
         parse_sig_param_one(toks, pos, structs, acc),
     )
 
-dec parse_sig_param_one(toks: [Tok], pos: int, structs: [StructDef], acc: [int]) -> ParamTysOut:
+dec parse_sig_param_one(toks: [Tok], pos: trit, structs: [StructDef], acc: [trit]) -> ParamTysOut:
     let cpos = skip_to_colon(toks, pos)
     let tp = parse_type_toks(toks, cpos + 1, structs)
     let next_acc = push(acc, tp.ty)
@@ -2141,11 +2139,11 @@ dec parse_sig_param_one(toks: [Tok], pos: int, structs: [StructDef], acc: [int])
          finish_sig_params(toks, tp.pos, next_acc),
     )
 
-dec finish_sig_params(toks: [Tok], pos: int, acc: [int]) -> ParamTysOut:
+dec finish_sig_params(toks: [Tok], pos: trit, acc: [trit]) -> ParamTysOut:
     assert toks[pos].kind == TK_RPAREN
     ParamTysOut(pos + 1, acc)
 
-dec skip_where_to_arrow_or_colon(toks: [Tok], pos: int) -> int:
+dec skip_where_to_arrow_or_colon(toks: [Tok], pos: trit) -> trit:
     let k = toks[pos].kind
     assert k != TK_EOF
     select(k == TK_ARROW or k == TK_COLON, pos, skip_where_to_arrow_or_colon(toks, pos + 1))
@@ -2154,14 +2152,14 @@ dec parse_fn_sig_block(src: bytes, blk: TopBlock, structs: [StructDef]) -> FnSig
     let toks = lex_slice(src, blk.start, blk.end_pos)
     assert toks[0].kind == TK_DEC and toks[1].kind == TK_IDENT
     let fname = toks[1].text
-    let empty_tys: [int] = []
+    let empty_tys: [trit] = []
     select(
         toks[2].kind == TK_LPAREN,
         parse_single_arm_sig(toks, fname, blk, structs, empty_tys),
         parse_multi_arm_sig(toks, fname, blk, structs, empty_tys),
     )
 
-dec parse_single_arm_sig(toks: [Tok], fname: bytes, blk: TopBlock, structs: [StructDef], empty_tys: [int]) -> FnSig:
+dec parse_single_arm_sig(toks: [Tok], fname: bytes, blk: TopBlock, structs: [StructDef], empty_tys: [trit]) -> FnSig:
     let pm = parse_sig_params(toks, 3, structs, empty_tys)
     let p_after = skip_where_to_arrow_or_colon(toks, pm.pos)
     let ret_ty = select(
@@ -2171,7 +2169,7 @@ dec parse_single_arm_sig(toks: [Tok], fname: bytes, blk: TopBlock, structs: [Str
     )
     FnSig(fname, pm.tys, ret_ty, blk.start, blk.end_pos)
 
-dec parse_multi_arm_sig(toks: [Tok], fname: bytes, blk: TopBlock, structs: [StructDef], empty_tys: [int]) -> FnSig:
+dec parse_multi_arm_sig(toks: [Tok], fname: bytes, blk: TopBlock, structs: [StructDef], empty_tys: [trit]) -> FnSig:
     assert toks[2].kind == TK_COLON
     let p0 = skip_newlines(toks, 3)
     assert toks[p0].kind == TK_INDENT
@@ -2234,7 +2232,7 @@ dec finish_int_const(cname: bytes, tk: Tok) -> ConstDef:
 
 struct SymBuildState:
     src: bytes
-    struct_cursor: int
+    struct_cursor: trit
     structs: [StructDef]
     consts: [ConstDef]
     fns: [FnSig]
@@ -2271,7 +2269,7 @@ dec sym_fill_struct(st: SymBuildState, blk: TopBlock) -> SymBuildState:
     let p0 = skip_newlines(toks, 3)
     assert toks[2].kind == TK_COLON and toks[p0].kind == TK_INDENT
     let empty_names: [bytes] = []
-    let empty_tys: [int] = []
+    let empty_tys: [trit] = []
     let fa = parse_struct_fields_loop(toks, st.structs, FieldAcc(p0 + 1, empty_names, empty_tys))
     let sdef = StructDef(toks[1].text, fa.fnames, fa.ftys)
     SymBuildState(
@@ -2293,26 +2291,26 @@ dec build_symtab(src: bytes, blocks: [TopBlock]) -> SymTab:
 # Section 8: Recursive-Descent x86-64 Code Generator & Self-Hosting Driver
 # ============================================================================
 
-dec max_int(a: int, b: int) -> int:
+dec max_int(a: trit, b: trit) -> trit:
     select(a >= b, a, b)
 
-dec resolve_list_ty(a: int, b: int) -> int:
+dec resolve_list_ty(a: trit, b: trit) -> trit:
     select(
         a > TY_LIST_BASE,
         a,
         select(b > TY_LIST_BASE, b, select(a != 0, a, b)),
     )
 
-dec find_fn_idx(fns: [FnSig], name: bytes) -> int:
+dec find_fn_idx(fns: [FnSig], name: bytes) -> trit:
     find_fn_idx_loop(fns, name, 0, len(fns))
 
-dec call_rt1(a0: bytes, slot: int) -> bytes:
+dec call_rt1(a0: bytes, slot: trit) -> bytes:
     cb3(a0, b3(0x48, 0x89, 0xC7), call_rt(slot))
 
-dec call_rt2(a0: bytes, a1: bytes, slot: int) -> bytes:
+dec call_rt2(a0: bytes, a1: bytes, slot: trit) -> bytes:
     join_bytes([a0, b1(0x50), a1, b3(0x48, 0x89, 0xC6), b1(0x5F), call_rt(slot)])
 
-dec call_rt3(a0: bytes, a1: bytes, a2: bytes, slot: int) -> bytes:
+dec call_rt3(a0: bytes, a1: bytes, a2: bytes, slot: trit) -> bytes:
     join_bytes([
         a0,
         b1(0x50),
@@ -2325,12 +2323,12 @@ dec call_rt3(a0: bytes, a1: bytes, a2: bytes, slot: int) -> bytes:
         call_rt(slot),
     ])
 
-dec expect_close_paren(toks: [Tok], pos: int) -> int:
+dec expect_close_paren(toks: [Tok], pos: trit) -> trit:
     let p1 = select(toks[pos].kind == TK_COMMA, pos + 1, pos)
     assert toks[p1].kind == TK_RPAREN
     p1 + 1
 
-dec skip_qual_prefix(toks: [Tok], pos: int) -> int:
+dec skip_qual_prefix(toks: [Tok], pos: trit) -> trit:
     select(
         toks[pos + 1].kind == TK_DCOLON and toks[pos + 2].kind == TK_IDENT,
         skip_qual_prefix(toks, pos + 2),
@@ -2339,7 +2337,7 @@ dec skip_qual_prefix(toks: [Tok], pos: int) -> int:
 
 # --- Expression Precedence Hierarchy ---
 
-dec emit_expr(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_expr(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let lhs = emit_or(env, pos, hint_ty)
     emit_pipe_loop(env, lhs)
 
@@ -2371,7 +2369,7 @@ dec emit_pipe_fn_step(env: CgEnv, cur: ExprOut, tk: Tok) -> ExprOut:
         ExprOut(cur.pos + 2, env.sym.fns[fidx].ret_ty, cur.max_slot, step_code),
     )
 
-dec emit_or(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_or(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let lhs = emit_and(env, pos, hint_ty)
     emit_or_loop(env, lhs)
 
@@ -2396,7 +2394,7 @@ dec emit_or_step(env: CgEnv, cur: ExprOut) -> ExprOut:
     )
     emit_or_loop(env, ExprOut(rhs.pos, TY_BOOL, max_int(cur.max_slot, rhs.max_slot), code))
 
-dec emit_and(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_and(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let lhs = emit_cmp(env, pos, hint_ty)
     emit_and_loop(env, lhs)
 
@@ -2421,15 +2419,15 @@ dec emit_and_step(env: CgEnv, cur: ExprOut) -> ExprOut:
     )
     emit_and_loop(env, ExprOut(rhs.pos, TY_BOOL, max_int(cur.max_slot, rhs.max_slot), code))
 
-dec is_cmp_tok(k: int) -> bool:
+dec is_cmp_tok(k: trit) -> bool:
     k >= TK_EQ and k <= TK_CMP
 
-dec emit_cmp(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_cmp(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let lhs = emit_bitor(env, pos, hint_ty)
     let op = env.toks[lhs.pos].kind
     select(is_cmp_tok(op), emit_cmp_rhs(env, lhs, op), lhs)
 
-dec emit_cmp_rhs(env: CgEnv, lhs: ExprOut, op: int) -> ExprOut:
+dec emit_cmp_rhs(env: CgEnv, lhs: ExprOut, op: trit) -> ExprOut:
     let rhs = emit_bitor(env, lhs.pos + 1, lhs.ty)
     let ms = max_int(lhs.max_slot, rhs.max_slot)
     select(
@@ -2438,18 +2436,18 @@ dec emit_cmp_rhs(env: CgEnv, lhs: ExprOut, op: int) -> ExprOut:
         emit_cmp_scalar(lhs, rhs, op, ms),
     )
 
-dec emit_cmp_bytes(lhs: ExprOut, rhs: ExprOut, op: int, ms: int) -> ExprOut:
+dec emit_cmp_bytes(lhs: ExprOut, rhs: ExprOut, op: trit, ms: trit) -> ExprOut:
     let eq_code = call_rt2(lhs.code, rhs.code, RT_BYTES_EQ)
     let code = select(op == TK_NE, cb2(eq_code, b4(0x48, 0x83, 0xF0, 0x01)), eq_code)
     ExprOut(rhs.pos, TY_BOOL, ms, code)
 
-dec emit_cmp_scalar(lhs: ExprOut, rhs: ExprOut, op: int, ms: int) -> ExprOut:
+dec emit_cmp_scalar(lhs: ExprOut, rhs: ExprOut, op: trit, ms: trit) -> ExprOut:
     let eval_both = cb4(lhs.code, b1(0x50), rhs.code, b4(0x48, 0x89, 0xC1, 0x58))
     let tail = cmp_scalar_tail(lhs.ty, op)
     let res_ty = select(op == TK_CMP, TY_T1, TY_BOOL)
     ExprOut(rhs.pos, res_ty, ms, cb3(eval_both, b3(0x48, 0x39, 0xC8), tail))
 
-dec cmp_scalar_tail(lhs_ty: int, op: int) -> bytes:
+dec cmp_scalar_tail(lhs_ty: trit, op: trit) -> bytes:
     let is_u = lhs_ty == TY_B64 or lhs_ty == TY_B8
     select(
         op == TK_CMP,
@@ -2463,7 +2461,7 @@ dec cmp_scalar_tail(lhs_ty: int, op: int) -> bytes:
         cb2(cmp_setcc(is_u, op), b3(0x0F, 0xB6, 0xC0)),
     )
 
-dec cmp_setcc(is_u: bool, op: int) -> bytes:
+dec cmp_setcc(is_u: bool, op: trit) -> bytes:
     select(
         op == TK_EQ,
         b3(0x0F, 0x94, 0xC0),
@@ -2486,7 +2484,7 @@ dec cmp_setcc(is_u: bool, op: int) -> bytes:
         ),
     )
 
-dec emit_bitor(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_bitor(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let lhs = emit_bitxor(env, pos, hint_ty)
     emit_bitor_loop(env, lhs)
 
@@ -2502,7 +2500,7 @@ dec emit_bitor_step(env: CgEnv, cur: ExprOut) -> ExprOut:
     let code = cb5(cur.code, b1(0x50), rhs.code, b4(0x48, 0x89, 0xC1, 0x58), b3(0x48, 0x09, 0xC8))
     emit_bitor_loop(env, ExprOut(rhs.pos, cur.ty, max_int(cur.max_slot, rhs.max_slot), code))
 
-dec emit_bitxor(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_bitxor(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let lhs = emit_bitand(env, pos, hint_ty)
     emit_bitxor_loop(env, lhs)
 
@@ -2518,7 +2516,7 @@ dec emit_bitxor_step(env: CgEnv, cur: ExprOut) -> ExprOut:
     let code = cb5(cur.code, b1(0x50), rhs.code, b4(0x48, 0x89, 0xC1, 0x58), b3(0x48, 0x31, 0xC8))
     emit_bitxor_loop(env, ExprOut(rhs.pos, cur.ty, max_int(cur.max_slot, rhs.max_slot), code))
 
-dec emit_bitand(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_bitand(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let lhs = emit_shift(env, pos, hint_ty)
     emit_bitand_loop(env, lhs)
 
@@ -2534,7 +2532,7 @@ dec emit_bitand_step(env: CgEnv, cur: ExprOut) -> ExprOut:
     let code = cb5(cur.code, b1(0x50), rhs.code, b4(0x48, 0x89, 0xC1, 0x58), b3(0x48, 0x21, 0xC8))
     emit_bitand_loop(env, ExprOut(rhs.pos, cur.ty, max_int(cur.max_slot, rhs.max_slot), code))
 
-dec emit_shift(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_shift(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let lhs = emit_add(env, pos, hint_ty)
     emit_shift_loop(env, lhs)
 
@@ -2546,7 +2544,7 @@ dec emit_shift_loop(env: CgEnv, cur: ExprOut) -> ExprOut:
         cur,
     )
 
-dec emit_shift_step(env: CgEnv, cur: ExprOut, k: int) -> ExprOut:
+dec emit_shift_step(env: CgEnv, cur: ExprOut, k: trit) -> ExprOut:
     let rhs = emit_add(env, cur.pos + 1, TY_INT)
     let sh_op = select(
         k == TK_SHL,
@@ -2556,7 +2554,7 @@ dec emit_shift_step(env: CgEnv, cur: ExprOut, k: int) -> ExprOut:
     let code = cb5(cur.code, b1(0x50), rhs.code, b4(0x48, 0x89, 0xC1, 0x58), sh_op)
     emit_shift_loop(env, ExprOut(rhs.pos, cur.ty, max_int(cur.max_slot, rhs.max_slot), code))
 
-dec emit_add(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_add(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let lhs = emit_mul(env, pos, hint_ty)
     emit_add_loop(env, lhs)
 
@@ -2568,13 +2566,13 @@ dec emit_add_loop(env: CgEnv, cur: ExprOut) -> ExprOut:
         cur,
     )
 
-dec emit_add_step(env: CgEnv, cur: ExprOut, k: int) -> ExprOut:
+dec emit_add_step(env: CgEnv, cur: ExprOut, k: trit) -> ExprOut:
     let rhs = emit_mul(env, cur.pos + 1, cur.ty)
     let op_bytes = select(k == TK_PLUS, b3(0x48, 0x01, 0xC8), b3(0x48, 0x29, 0xC8))
     let code = cb5(cur.code, b1(0x50), rhs.code, b4(0x48, 0x89, 0xC1, 0x58), op_bytes)
     emit_add_loop(env, ExprOut(rhs.pos, cur.ty, max_int(cur.max_slot, rhs.max_slot), code))
 
-dec emit_mul(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_mul(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let lhs = emit_unary(env, pos, hint_ty)
     emit_mul_loop(env, lhs)
 
@@ -2586,7 +2584,7 @@ dec emit_mul_loop(env: CgEnv, cur: ExprOut) -> ExprOut:
         cur,
     )
 
-dec emit_mul_step(env: CgEnv, cur: ExprOut, k: int) -> ExprOut:
+dec emit_mul_step(env: CgEnv, cur: ExprOut, k: trit) -> ExprOut:
     let rhs = emit_unary(env, cur.pos + 1, cur.ty)
     let code = select(
         k == TK_STAR,
@@ -2599,7 +2597,7 @@ dec emit_mul_step(env: CgEnv, cur: ExprOut, k: int) -> ExprOut:
     )
     emit_mul_loop(env, ExprOut(rhs.pos, cur.ty, max_int(cur.max_slot, rhs.max_slot), code))
 
-dec emit_unary(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_unary(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let k = env.toks[pos].kind
     select(
         k == TK_MINUS,
@@ -2619,22 +2617,22 @@ dec emit_unary(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
         ),
     )
 
-dec emit_unary_neg(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_unary_neg(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let sub = emit_unary(env, pos, hint_ty)
     ExprOut(sub.pos, sub.ty, sub.max_slot, cb2(sub.code, b3(0x48, 0xF7, 0xD8)))
 
-dec emit_unary_not(env: CgEnv, pos: int) -> ExprOut:
+dec emit_unary_not(env: CgEnv, pos: trit) -> ExprOut:
     let sub = emit_unary(env, pos, TY_BOOL)
     ExprOut(sub.pos, TY_BOOL, sub.max_slot, cb2(sub.code, b4(0x48, 0x83, 0xF0, 0x01)))
 
-dec emit_unary_bitnot(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_unary_bitnot(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let sub = emit_unary(env, pos, hint_ty)
     let mask = select(sub.ty == TY_B8, b5(0x25, 0xFF, 0x00, 0x00, 0x00), b"")
     ExprOut(sub.pos, sub.ty, sub.max_slot, cb3(sub.code, b3(0x48, 0xF7, 0xD0), mask))
 
 # --- Postfix & Primary Expressions ---
 
-dec emit_postfix(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_postfix(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let prim = emit_primary(env, pos, hint_ty)
     emit_postfix_loop(env, prim)
 
@@ -2666,11 +2664,11 @@ dec emit_index_op(env: CgEnv, cur: ExprOut) -> ExprOut:
     let ms = max_int(cur.max_slot, idx_out.max_slot)
     select(
         cur.ty == TY_BYTES,
-        ExprOut(idx_out.pos + 1, TY_B8, ms, call_rt2(cur.code, idx_out.code, RT_BYTES_GET)),
+        ExprOut(idx_out.pos + 1, TY_INT, ms, call_rt2(cur.code, idx_out.code, RT_BYTES_GET)),
         finish_seq_index_op(cur, idx_out, ms),
     )
 
-dec finish_seq_index_op(cur: ExprOut, idx_out: ExprOut, ms: int) -> ExprOut:
+dec finish_seq_index_op(cur: ExprOut, idx_out: ExprOut, ms: trit) -> ExprOut:
     assert cur.ty >= TY_LIST_BASE
     ExprOut(
         idx_out.pos + 1,
@@ -2679,7 +2677,7 @@ dec finish_seq_index_op(cur: ExprOut, idx_out: ExprOut, ms: int) -> ExprOut:
         call_rt2(cur.code, idx_out.code, RT_SEQ_GET),
     )
 
-dec emit_primary(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_primary(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let tk = env.toks[pos]
     let k = tk.kind
     select(
@@ -2712,26 +2710,26 @@ dec emit_primary(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
         ),
     )
 
-dec emit_paren_expr(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_paren_expr(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     select(
         env.toks[pos].kind == TK_RPAREN,
         ExprOut(pos + 1, TY_UNIT, env.next_slot, b2(0x31, 0xC0)),
         finish_paren_expr(env, pos, hint_ty),
     )
 
-dec finish_paren_expr(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec finish_paren_expr(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let inner = emit_expr(env, pos, hint_ty)
     assert env.toks[inner.pos].kind == TK_RPAREN
     ExprOut(inner.pos + 1, inner.ty, inner.max_slot, inner.code)
 
 struct ListElemAcc:
-    pos: int
-    elem_ty: int
-    count: int
-    max_slot: int
+    pos: trit
+    elem_ty: trit
+    count: trit
+    max_slot: trit
     chunks: [bytes]
 
-dec emit_list_lit(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_list_lit(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     select(
         env.toks[pos].kind == TK_RBRACKET,
         ExprOut(
@@ -2741,13 +2739,13 @@ dec emit_list_lit(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
             cb3(
                 b5(0xBF, 8, 0, 0, 0),
                 call_rt(RT_ALLOC),
-                bytes([b8(0x48), b8(0xC7), b8(0x00), b8(0), b8(0), b8(0), b8(0)]),
+                octets([0x48, 0xC7, 0x00, 0, 0, 0, 0]),
             ),
         ),
         emit_nonempty_list_lit(env, pos, hint_ty),
     )
 
-dec emit_nonempty_list_lit(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_nonempty_list_lit(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let elem_hint = select(hint_ty > TY_LIST_BASE, hint_ty - TY_LIST_BASE, 0)
     let empty_chunks: [bytes] = []
     let acc = emit_list_elems(env, elem_hint, ListElemAcc(pos, elem_hint, 0, env.next_slot, empty_chunks))
@@ -2761,7 +2759,7 @@ dec emit_nonempty_list_lit(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
     let all_code = cb3(hdr, join_bytes(acc.chunks), b1(0x58))
     ExprOut(acc.pos, TY_LIST_BASE + acc.elem_ty, acc.max_slot, all_code)
 
-dec emit_list_elems(env: CgEnv, elem_hint: int, acc: ListElemAcc) -> ListElemAcc:
+dec emit_list_elems(env: CgEnv, elem_hint: trit, acc: ListElemAcc) -> ListElemAcc:
     let el = emit_expr(env, acc.pos, elem_hint)
     let st_el = cb3(
         el.code,
@@ -2791,7 +2789,7 @@ dec finish_list_elems(toks: [Tok], acc: ListElemAcc) -> ListElemAcc:
     assert toks[acc.pos].kind == TK_RBRACKET
     ListElemAcc(acc.pos + 1, acc.elem_ty, acc.count, acc.max_slot, acc.chunks)
 
-dec emit_ident_primary(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_ident_primary(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     assert env.toks[pos].kind == TK_IDENT
     let id_pos = skip_qual_prefix(env.toks, pos)
     let w = env.toks[id_pos].text
@@ -2802,7 +2800,7 @@ dec emit_ident_primary(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
         emit_bare_ident(env, w, after_id),
     )
 
-dec emit_bare_ident(env: CgEnv, w: bytes, end_pos: int) -> ExprOut:
+dec emit_bare_ident(env: CgEnv, w: bytes, end_pos: trit) -> ExprOut:
     let lidx = find_local_idx_loop(env.locals, w, len(env.locals) - 1)
     select(
         lidx >= 0,
@@ -2810,7 +2808,7 @@ dec emit_bare_ident(env: CgEnv, w: bytes, end_pos: int) -> ExprOut:
         emit_const_or_fn_ref(env, w, end_pos),
     )
 
-dec emit_const_or_fn_ref(env: CgEnv, w: bytes, end_pos: int) -> ExprOut:
+dec emit_const_or_fn_ref(env: CgEnv, w: bytes, end_pos: trit) -> ExprOut:
     let cidx = find_const_idx_loop(env.sym.consts, w, 0, len(env.sym.consts))
     select(
         cidx >= 0,
@@ -2818,21 +2816,21 @@ dec emit_const_or_fn_ref(env: CgEnv, w: bytes, end_pos: int) -> ExprOut:
         emit_bare_fn_ref(env.sym.fns, w, end_pos, env.next_slot),
     )
 
-dec emit_const_val(cdef: ConstDef, end_pos: int, next_slot: int) -> ExprOut:
+dec emit_const_val(cdef: ConstDef, end_pos: trit, next_slot: trit) -> ExprOut:
     select(
         cdef.ty == TY_BYTES,
         ExprOut(end_pos, TY_BYTES, next_slot, emit_inline_bytes_lit(cdef.bytes_val)),
         ExprOut(end_pos, cdef.ty, next_slot, mov_rax_imm64(cdef.val)),
     )
 
-dec emit_bare_fn_ref(fns: [FnSig], w: bytes, end_pos: int, next_slot: int) -> ExprOut:
+dec emit_bare_fn_ref(fns: [FnSig], w: bytes, end_pos: trit, next_slot: trit) -> ExprOut:
     let fidx = find_fn_idx(fns, w)
     assert fidx >= 0
     ExprOut(end_pos, TY_FN_BASE + fidx, next_slot, load_fn_ptr_rax(fidx))
 
 # --- Builtin, Struct Constructor, & User Function Calls ---
 
-dec emit_ident_call(env: CgEnv, w: bytes, pos: int, hint_ty: int) -> ExprOut:
+dec emit_ident_call(env: CgEnv, w: bytes, pos: trit, hint_ty: trit) -> ExprOut:
     let wl = len(w)
     select(
         wl == 2,
@@ -2856,27 +2854,14 @@ dec emit_ident_call(env: CgEnv, w: bytes, pos: int, hint_ty: int) -> ExprOut:
         ),
     )
 
-dec emit_builtin_len2(env: CgEnv, w: bytes, pos: int, hint_ty: int) -> ExprOut:
+dec emit_builtin_len2(env: CgEnv, w: bytes, pos: trit, hint_ty: trit) -> ExprOut:
     select(
-        w == b"b8",
-        emit_b8_conv(env, pos),
-        select(
-            w == b"t1",
-            emit_t1_conv(env, pos),
-            emit_struct_or_fn_call(env, w, pos),
-        ),
+        w == b"t1",
+        emit_t1_conv(env, pos),
+        emit_struct_or_fn_call(env, w, pos),
     )
 
-dec emit_b8_conv(env: CgEnv, pos: int) -> ExprOut:
-    let a0 = emit_expr(env, pos, TY_INT)
-    let ep = expect_close_paren(env.toks, a0.pos)
-    let chk = cb2(
-        bytes([b8(0x48), b8(0x3D), b8(0xFF), b8(0), b8(0), b8(0)]),
-        jbe_over(call_rt(RT_ASSERT_FAIL)),
-    )
-    ExprOut(ep, TY_B8, a0.max_slot, cb2(a0.code, chk))
-
-dec emit_t1_conv(env: CgEnv, pos: int) -> ExprOut:
+dec emit_t1_conv(env: CgEnv, pos: trit) -> ExprOut:
     let a0 = emit_expr(env, pos, TY_INT)
     let ep = expect_close_paren(env.toks, a0.pos)
     let chk = cb3(
@@ -2886,26 +2871,18 @@ dec emit_t1_conv(env: CgEnv, pos: int) -> ExprOut:
     )
     ExprOut(ep, TY_T1, a0.max_slot, cb2(a0.code, chk))
 
-dec emit_builtin_len3(env: CgEnv, w: bytes, pos: int, hint_ty: int) -> ExprOut:
+dec emit_builtin_len3(env: CgEnv, w: bytes, pos: trit, hint_ty: trit) -> ExprOut:
     select(
         w == b"len",
         emit_len_call(env, pos),
         select(
-            w == b"int",
-            emit_int_conv(env, pos),
-            select(
-                w == b"b64",
-                emit_b64_conv(env, pos),
-                select(
-                    w == b"mux",
-                    emit_mux_call(env, pos, hint_ty),
-                    emit_builtin_len3b(env, w, pos),
-                ),
-            ),
+            w == b"mux",
+            emit_mux_call(env, pos, hint_ty),
+            emit_builtin_len3b(env, w, pos),
         ),
     )
 
-dec emit_builtin_len3b(env: CgEnv, w: bytes, pos: int) -> ExprOut:
+dec emit_builtin_len3b(env: CgEnv, w: bytes, pos: trit) -> ExprOut:
     select(
         w == b"sgn",
         emit_sgn_call(env, pos),
@@ -2924,24 +2901,17 @@ dec emit_builtin_len3b(env: CgEnv, w: bytes, pos: int) -> ExprOut:
         ),
     )
 
-dec emit_len_call(env: CgEnv, pos: int) -> ExprOut:
+dec emit_len_call(env: CgEnv, pos: trit) -> ExprOut:
     let a0 = emit_expr(env, pos, 0)
     let ep = expect_close_paren(env.toks, a0.pos)
     ExprOut(ep, TY_INT, a0.max_slot, cb2(a0.code, b3(0x48, 0x8B, 0x00)))
 
-dec emit_int_conv(env: CgEnv, pos: int) -> ExprOut:
+dec emit_trit_conv(env: CgEnv, pos: trit) -> ExprOut:
     let a0 = emit_expr(env, pos, TY_INT)
     let ep = expect_close_paren(env.toks, a0.pos)
-    let code = select(a0.ty == TY_B64, call_rt1(a0.code, RT_UNPACK_TRIT32), a0.code)
-    ExprOut(ep, TY_INT, a0.max_slot, code)
+    ExprOut(ep, TY_INT, a0.max_slot, a0.code)
 
-dec emit_b64_conv(env: CgEnv, pos: int) -> ExprOut:
-    let a0 = emit_expr(env, pos, TY_INT)
-    let ep = expect_close_paren(env.toks, a0.pos)
-    let code = select(a0.ty == TY_INT, call_rt1(a0.code, RT_PACK_TRIT32), a0.code)
-    ExprOut(ep, TY_B64, a0.max_slot, code)
-
-dec emit_sgn_call(env: CgEnv, pos: int) -> ExprOut:
+dec emit_sgn_call(env: CgEnv, pos: trit) -> ExprOut:
     let a0 = emit_expr(env, pos, TY_INT)
     let ep = expect_close_paren(env.toks, a0.pos)
     let tail = join_bytes([
@@ -2954,13 +2924,13 @@ dec emit_sgn_call(env: CgEnv, pos: int) -> ExprOut:
     ])
     ExprOut(ep, TY_T1, a0.max_slot, cb2(a0.code, tail))
 
-dec emit_abs_call(env: CgEnv, pos: int) -> ExprOut:
+dec emit_abs_call(env: CgEnv, pos: trit) -> ExprOut:
     let a0 = emit_expr(env, pos, TY_INT)
     let ep = expect_close_paren(env.toks, a0.pos)
     let tail = cb2(b3(0x48, 0x85, 0xC0), jns_over(b3(0x48, 0xF7, 0xD8)))
     ExprOut(ep, TY_INT, a0.max_slot, cb2(a0.code, tail))
 
-dec emit_minmax_call(env: CgEnv, pos: int, is_min: int) -> ExprOut:
+dec emit_minmax_call(env: CgEnv, pos: trit, is_min: trit) -> ExprOut:
     let a0 = emit_expr(env, pos, TY_INT)
     assert env.toks[a0.pos].kind == TK_COMMA
     let a1 = emit_expr(env, a0.pos + 1, TY_INT)
@@ -2976,7 +2946,7 @@ dec emit_minmax_call(env: CgEnv, pos: int, is_min: int) -> ExprOut:
     ])
     ExprOut(ep, TY_INT, max_int(a0.max_slot, a1.max_slot), code)
 
-dec emit_mux_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_mux_call(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let r_out = emit_expr(env, pos, TY_T1)
     assert env.toks[r_out.pos].kind == TK_COMMA
     let n_out = emit_expr(env, r_out.pos + 1, hint_ty)
@@ -2993,30 +2963,34 @@ dec emit_mux_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
     let ms = max_int(max_int(r_out.max_slot, n_out.max_slot), max_int(z_out.max_slot, p_out.max_slot))
     ExprOut(ep, resolve_list_ty(h3, p_out.ty), ms, code)
 
-dec emit_builtin_len4(env: CgEnv, w: bytes, pos: int, hint_ty: int) -> ExprOut:
+dec emit_builtin_len4(env: CgEnv, w: bytes, pos: trit, hint_ty: trit) -> ExprOut:
     select(
-        w == b"push",
-        emit_push_call(env, pos, hint_ty),
+        w == b"trit",
+        emit_trit_conv(env, pos),
         select(
-            w == b"gate",
-            emit_gate_call(env, pos),
+            w == b"push",
+            emit_push_call(env, pos, hint_ty),
             select(
-                w == b"walk",
-                emit_walk_settle_call(env, pos, RT_WALK),
+                w == b"gate",
+                emit_gate_call(env, pos),
                 select(
-                    w == b"fold",
-                    emit_fold_call(env, pos, hint_ty),
+                    w == b"walk",
+                    emit_walk_settle_call(env, pos, RT_WALK),
                     select(
-                        w == b"each",
-                        emit_each_call(env, pos),
-                        emit_struct_or_fn_call(env, w, pos),
+                        w == b"fold",
+                        emit_fold_call(env, pos, hint_ty),
+                        select(
+                            w == b"each",
+                            emit_each_call(env, pos),
+                            emit_struct_or_fn_call(env, w, pos),
+                        ),
                     ),
                 ),
             ),
         ),
     )
 
-dec emit_push_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_push_call(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let xs = emit_expr(env, pos, hint_ty)
     assert env.toks[xs.pos].kind == TK_COMMA
     let elem_h = select(xs.ty > TY_LIST_BASE, xs.ty - TY_LIST_BASE, 0)
@@ -3025,7 +2999,7 @@ dec emit_push_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
     let res_ty = select(xs.ty > TY_LIST_BASE, xs.ty, TY_LIST_BASE + el.ty)
     ExprOut(ep, res_ty, max_int(xs.max_slot, el.max_slot), call_rt2(xs.code, el.code, RT_SEQ_PUSH))
 
-dec emit_gate_call(env: CgEnv, pos: int) -> ExprOut:
+dec emit_gate_call(env: CgEnv, pos: trit) -> ExprOut:
     let c_out = emit_expr(env, pos, TY_BOOL)
     assert env.toks[c_out.pos].kind == TK_COMMA
     let v_out = emit_expr(env, c_out.pos + 1, TY_INT)
@@ -3033,7 +3007,7 @@ dec emit_gate_call(env: CgEnv, pos: int) -> ExprOut:
     let code = cb3(c_out.code, b3(0x48, 0x85, 0xC0), if_nz_else(v_out.code, b2(0x31, 0xC0)))
     ExprOut(ep, v_out.ty, max_int(c_out.max_slot, v_out.max_slot), code)
 
-dec emit_walk_settle_call(env: CgEnv, pos: int, rt_slot: int) -> ExprOut:
+dec emit_walk_settle_call(env: CgEnv, pos: trit, rt_slot: trit) -> ExprOut:
     let init_e = emit_expr(env, pos, 0)
     assert env.toks[init_e.pos].kind == TK_COMMA
     let steps_e = emit_expr(env, init_e.pos + 1, TY_INT)
@@ -3043,7 +3017,7 @@ dec emit_walk_settle_call(env: CgEnv, pos: int, rt_slot: int) -> ExprOut:
     let ms = max_int(max_int(init_e.max_slot, steps_e.max_slot), fn_e.max_slot)
     ExprOut(ep, init_e.ty, ms, call_rt3(init_e.code, steps_e.code, fn_e.code, rt_slot))
 
-dec emit_fold_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_fold_call(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let xs_e = emit_expr(env, pos, 0)
     assert env.toks[xs_e.pos].kind == TK_COMMA
     let init_e = emit_expr(env, xs_e.pos + 1, hint_ty)
@@ -3053,7 +3027,7 @@ dec emit_fold_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
     let ms = max_int(max_int(xs_e.max_slot, init_e.max_slot), fn_e.max_slot)
     ExprOut(ep, init_e.ty, ms, call_rt3(xs_e.code, init_e.code, fn_e.code, RT_FOLD))
 
-dec emit_each_call(env: CgEnv, pos: int) -> ExprOut:
+dec emit_each_call(env: CgEnv, pos: trit) -> ExprOut:
     let xs_e = emit_expr(env, pos, 0)
     assert env.toks[xs_e.pos].kind == TK_COMMA
     let fn_e = emit_expr(env, xs_e.pos + 1, 0)
@@ -3062,7 +3036,7 @@ dec emit_each_call(env: CgEnv, pos: int) -> ExprOut:
     let out_elem = env.sym.fns[fn_e.ty - TY_FN_BASE].ret_ty
     ExprOut(ep, TY_LIST_BASE + out_elem, max_int(xs_e.max_slot, fn_e.max_slot), call_rt2(xs_e.code, fn_e.code, RT_EACH))
 
-dec emit_builtin_len5(env: CgEnv, w: bytes, pos: int, hint_ty: int) -> ExprOut:
+dec emit_builtin_len5(env: CgEnv, w: bytes, pos: trit, hint_ty: trit) -> ExprOut:
     select(
         w == b"bytes",
         emit_bytes_conv(env, pos),
@@ -3073,8 +3047,8 @@ dec emit_builtin_len5(env: CgEnv, w: bytes, pos: int, hint_ty: int) -> ExprOut:
         ),
     )
 
-dec emit_bytes_conv(env: CgEnv, pos: int) -> ExprOut:
-    let a0 = emit_expr(env, pos, TY_LIST_BASE + TY_B8)
+dec emit_bytes_conv(env: CgEnv, pos: trit) -> ExprOut:
+    let a0 = emit_expr(env, pos, TY_BYTES)
     let ep = expect_close_paren(env.toks, a0.pos)
     let code = select(
         a0.ty == TY_BYTES,
@@ -3083,7 +3057,12 @@ dec emit_bytes_conv(env: CgEnv, pos: int) -> ExprOut:
     )
     ExprOut(ep, TY_BYTES, a0.max_slot, code)
 
-dec emit_slice_seq_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_octets_conv(env: CgEnv, pos: trit) -> ExprOut:
+    let a0 = emit_expr(env, pos, TY_LIST_BASE + TY_INT)
+    let ep = expect_close_paren(env.toks, a0.pos)
+    ExprOut(ep, TY_BYTES, a0.max_slot, call_rt1(a0.code, RT_BYTES_FROM_LIST))
+
+dec emit_slice_seq_call(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let xs_e = emit_expr(env, pos, hint_ty)
     assert env.toks[xs_e.pos].kind == TK_COMMA
     let s_e = emit_expr(env, xs_e.pos + 1, TY_INT)
@@ -3093,26 +3072,30 @@ dec emit_slice_seq_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
     let ms = max_int(max_int(xs_e.max_slot, s_e.max_slot), e_e.max_slot)
     ExprOut(ep, xs_e.ty, ms, call_rt3(xs_e.code, s_e.code, e_e.code, RT_SEQ_SLICE))
 
-dec emit_builtin_len6(env: CgEnv, w: bytes, pos: int, hint_ty: int) -> ExprOut:
+dec emit_builtin_len6(env: CgEnv, w: bytes, pos: trit, hint_ty: trit) -> ExprOut:
     select(
         w == b"select",
         emit_select_call(env, pos, hint_ty),
         select(
-            w == b"concat",
-            emit_concat_seq_call(env, pos, hint_ty),
+            w == b"octets",
+            emit_octets_conv(env, pos),
             select(
-                w == b"set_at",
-                emit_set_at_call(env, pos, hint_ty),
+                w == b"concat",
+                emit_concat_seq_call(env, pos, hint_ty),
                 select(
-                    w == b"settle",
-                    emit_walk_settle_call(env, pos, RT_SETTLE),
-                    emit_struct_or_fn_call(env, w, pos),
+                    w == b"set_at",
+                    emit_set_at_call(env, pos, hint_ty),
+                    select(
+                        w == b"settle",
+                        emit_walk_settle_call(env, pos, RT_SETTLE),
+                        emit_struct_or_fn_call(env, w, pos),
+                    ),
                 ),
             ),
         ),
     )
 
-dec emit_select_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_select_call(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let c_out = emit_expr(env, pos, TY_BOOL)
     assert env.toks[c_out.pos].kind == TK_COMMA
     let t_out = emit_expr(env, c_out.pos + 1, hint_ty)
@@ -3124,7 +3107,7 @@ dec emit_select_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
     let ms = max_int(max_int(c_out.max_slot, t_out.max_slot), f_out.max_slot)
     ExprOut(ep, resolve_list_ty(t_out.ty, f_out.ty), ms, code)
 
-dec emit_concat_seq_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_concat_seq_call(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let a_out = emit_expr(env, pos, hint_ty)
     assert env.toks[a_out.pos].kind == TK_COMMA
     let h2 = resolve_list_ty(hint_ty, a_out.ty)
@@ -3133,7 +3116,7 @@ dec emit_concat_seq_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
     let res_ty = resolve_list_ty(a_out.ty, b_out.ty)
     ExprOut(ep, res_ty, max_int(a_out.max_slot, b_out.max_slot), call_rt2(a_out.code, b_out.code, RT_SEQ_CONCAT))
 
-dec emit_set_at_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
+dec emit_set_at_call(env: CgEnv, pos: trit, hint_ty: trit) -> ExprOut:
     let xs_e = emit_expr(env, pos, hint_ty)
     assert env.toks[xs_e.pos].kind == TK_COMMA
     let i_e = emit_expr(env, xs_e.pos + 1, TY_INT)
@@ -3144,7 +3127,7 @@ dec emit_set_at_call(env: CgEnv, pos: int, hint_ty: int) -> ExprOut:
     let ms = max_int(max_int(xs_e.max_slot, i_e.max_slot), v_e.max_slot)
     ExprOut(ep, xs_e.ty, ms, call_rt3(xs_e.code, i_e.code, v_e.code, RT_SEQ_SET_AT))
 
-dec emit_builtin_long(env: CgEnv, w: bytes, pos: int, hint_ty: int) -> ExprOut:
+dec emit_builtin_long(env: CgEnv, w: bytes, pos: trit, hint_ty: trit) -> ExprOut:
     select(
         w == b"concat_bytes",
         emit_two_bytes_rt(env, pos, RT_CONCAT_BYTES, TY_BYTES),
@@ -3152,13 +3135,13 @@ dec emit_builtin_long(env: CgEnv, w: bytes, pos: int, hint_ty: int) -> ExprOut:
             w == b"slice_bytes",
             emit_slice_bytes_call(env, pos),
             select(
-                w == b"push_byte",
+                w == b"push_octet",
                 emit_two_bytes_rt(env, pos, RT_PUSH_BYTE, TY_BYTES),
                 select(
                     w == b"i32_le_bytes" or w == b"u32_le_bytes",
                     emit_le_call(env, pos, 4),
                     select(
-                        w == b"i64_le_bytes" or w == b"b64_le_bytes",
+                        w == b"i64_le_bytes",
                         emit_le_call(env, pos, 8),
                         select(
                             w == b"u16_le_bytes",
@@ -3171,7 +3154,7 @@ dec emit_builtin_long(env: CgEnv, w: bytes, pos: int, hint_ty: int) -> ExprOut:
         ),
     )
 
-dec emit_builtin_long2(env: CgEnv, w: bytes, pos: int) -> ExprOut:
+dec emit_builtin_long2(env: CgEnv, w: bytes, pos: trit) -> ExprOut:
     select(
         w == b"cli_args",
         emit_cli_args_call(env, pos),
@@ -3184,28 +3167,20 @@ dec emit_builtin_long2(env: CgEnv, w: bytes, pos: int) -> ExprOut:
                 select(
                     w == b"range_seq",
                     emit_two_bytes_rt(env, pos, RT_RANGE_SEQ, TY_LIST_BASE + TY_INT),
-                    select(
-                        w == b"b64_bits",
-                        emit_b64_bits_call(env, pos),
-                        select(
-                            w == b"u64_int",
-                            emit_u64_int_call(env, pos),
-                            emit_struct_or_fn_call(env, w, pos),
-                        ),
-                    ),
+                    emit_struct_or_fn_call(env, w, pos),
                 ),
             ),
         ),
     )
 
-dec emit_two_bytes_rt(env: CgEnv, pos: int, rt_slot: int, ret_ty: int) -> ExprOut:
+dec emit_two_bytes_rt(env: CgEnv, pos: trit, rt_slot: trit, ret_ty: trit) -> ExprOut:
     let a0 = emit_expr(env, pos, 0)
     assert env.toks[a0.pos].kind == TK_COMMA
     let a1 = emit_expr(env, a0.pos + 1, 0)
     let ep = expect_close_paren(env.toks, a1.pos)
     ExprOut(ep, ret_ty, max_int(a0.max_slot, a1.max_slot), call_rt2(a0.code, a1.code, rt_slot))
 
-dec emit_slice_bytes_call(env: CgEnv, pos: int) -> ExprOut:
+dec emit_slice_bytes_call(env: CgEnv, pos: trit) -> ExprOut:
     let b_e = emit_expr(env, pos, TY_BYTES)
     assert env.toks[b_e.pos].kind == TK_COMMA
     let s_e = emit_expr(env, b_e.pos + 1, TY_INT)
@@ -3215,33 +3190,22 @@ dec emit_slice_bytes_call(env: CgEnv, pos: int) -> ExprOut:
     let ms = max_int(max_int(b_e.max_slot, s_e.max_slot), e_e.max_slot)
     ExprOut(ep, TY_BYTES, ms, call_rt3(b_e.code, s_e.code, e_e.code, RT_SLICE_BYTES))
 
-dec emit_le_call(env: CgEnv, pos: int, width: int) -> ExprOut:
+dec emit_le_call(env: CgEnv, pos: trit, width: trit) -> ExprOut:
     let a0 = emit_expr(env, pos, TY_INT)
     let ep = expect_close_paren(env.toks, a0.pos)
     let code = cb4(a0.code, b3(0x48, 0x89, 0xC7), b5(0xBE, width, 0, 0, 0), call_rt(RT_LE_BYTES))
     ExprOut(ep, TY_BYTES, a0.max_slot, code)
 
-dec emit_cli_args_call(env: CgEnv, pos: int) -> ExprOut:
+dec emit_cli_args_call(env: CgEnv, pos: trit) -> ExprOut:
     let ep = expect_close_paren(env.toks, pos)
     ExprOut(ep, TY_LIST_BASE + TY_BYTES, env.next_slot, call_rt(RT_CLI_ARGS))
 
-dec emit_read_file_call(env: CgEnv, pos: int) -> ExprOut:
+dec emit_read_file_call(env: CgEnv, pos: trit) -> ExprOut:
     let p_e = emit_expr(env, pos, TY_BYTES)
     let ep = expect_close_paren(env.toks, p_e.pos)
     ExprOut(ep, TY_BYTES, p_e.max_slot, call_rt1(p_e.code, RT_READ_FILE))
 
-dec emit_b64_bits_call(env: CgEnv, pos: int) -> ExprOut:
-    let a0 = emit_expr(env, pos, TY_INT)
-    let ep = expect_close_paren(env.toks, a0.pos)
-    ExprOut(ep, TY_B64, a0.max_slot, a0.code)
-
-dec emit_u64_int_call(env: CgEnv, pos: int) -> ExprOut:
-    let a0 = emit_expr(env, pos, TY_B64)
-    let ep = expect_close_paren(env.toks, a0.pos)
-    let chk = cb2(b3(0x48, 0x85, 0xC0), jns_over(call_rt(RT_ASSERT_FAIL)))
-    ExprOut(ep, TY_INT, a0.max_slot, cb2(a0.code, chk))
-
-dec emit_struct_or_fn_call(env: CgEnv, w: bytes, pos: int) -> ExprOut:
+dec emit_struct_or_fn_call(env: CgEnv, w: bytes, pos: trit) -> ExprOut:
     let sidx = find_struct_idx(env.sym.structs, w)
     select(
         sidx >= 0,
@@ -3250,12 +3214,12 @@ dec emit_struct_or_fn_call(env: CgEnv, w: bytes, pos: int) -> ExprOut:
     )
 
 struct ArgEvalAcc:
-    pos: int
-    idx: int
-    max_slot: int
+    pos: trit
+    idx: trit
+    max_slot: trit
     chunks: [bytes]
 
-dec emit_struct_ctor(env: CgEnv, sidx: int, pos: int) -> ExprOut:
+dec emit_struct_ctor(env: CgEnv, sidx: trit, pos: trit) -> ExprOut:
     let ftys = env.sym.structs[sidx].field_tys
     let k = len(ftys)
     let alloc_hdr = cb3(
@@ -3269,14 +3233,14 @@ dec emit_struct_ctor(env: CgEnv, sidx: int, pos: int) -> ExprOut:
         finish_struct_ctor(env, sidx, pos, ftys, alloc_hdr),
     )
 
-dec finish_struct_ctor(env: CgEnv, sidx: int, pos: int, ftys: [int], alloc_hdr: bytes) -> ExprOut:
+dec finish_struct_ctor(env: CgEnv, sidx: trit, pos: trit, ftys: [trit], alloc_hdr: bytes) -> ExprOut:
     let empty_chunks: [bytes] = []
     let acc = emit_struct_fields_eval(env, ftys, ArgEvalAcc(pos, 0, env.next_slot, empty_chunks))
     assert acc.idx == len(ftys)
     let code = cb3(alloc_hdr, join_bytes(acc.chunks), b1(0x58))
     ExprOut(acc.pos, TY_STRUCT_BASE + sidx, acc.max_slot, code)
 
-dec emit_struct_fields_eval(env: CgEnv, ftys: [int], acc: ArgEvalAcc) -> ArgEvalAcc:
+dec emit_struct_fields_eval(env: CgEnv, ftys: [trit], acc: ArgEvalAcc) -> ArgEvalAcc:
     let el = emit_expr(env, acc.pos, ftys[acc.idx])
     let st_f = cb3(
         el.code,
@@ -3295,11 +3259,11 @@ dec emit_struct_fields_eval(env: CgEnv, ftys: [int], acc: ArgEvalAcc) -> ArgEval
         ArgEvalAcc(expect_close_paren(env.toks, el.pos), next_acc.idx, next_acc.max_slot, next_acc.chunks),
     )
 
-dec advance_comma_struct_eval(env: CgEnv, ftys: [int], acc: ArgEvalAcc) -> ArgEvalAcc:
+dec advance_comma_struct_eval(env: CgEnv, ftys: [trit], acc: ArgEvalAcc) -> ArgEvalAcc:
     assert env.toks[acc.pos].kind == TK_COMMA
     emit_struct_fields_eval(env, ftys, ArgEvalAcc(acc.pos + 1, acc.idx, acc.max_slot, acc.chunks))
 
-dec emit_user_fn_by_name(env: CgEnv, w: bytes, pos: int) -> ExprOut:
+dec emit_user_fn_by_name(env: CgEnv, w: bytes, pos: trit) -> ExprOut:
     let fidx = find_fn_idx(env.sym.fns, w)
     assert fidx >= 0
     let sig = env.sym.fns[fidx]
@@ -3311,7 +3275,7 @@ dec emit_user_fn_by_name(env: CgEnv, w: bytes, pos: int) -> ExprOut:
         finish_user_fn_call(env, fidx, sig, pos),
     )
 
-dec finish_user_fn_call(env: CgEnv, fidx: int, sig: FnSig, pos: int) -> ExprOut:
+dec finish_user_fn_call(env: CgEnv, fidx: trit, sig: FnSig, pos: trit) -> ExprOut:
     let empty_chunks: [bytes] = []
     let acc = emit_fn_args_eval(env, sig.param_tys, ArgEvalAcc(pos, 0, env.next_slot, empty_chunks))
     assert acc.idx == len(sig.param_tys)
@@ -3319,7 +3283,7 @@ dec finish_user_fn_call(env: CgEnv, fidx: int, sig: FnSig, pos: int) -> ExprOut:
     let code = cb3(join_bytes(acc.chunks), pops, call_fn(fidx))
     ExprOut(acc.pos, sig.ret_ty, acc.max_slot, code)
 
-dec emit_fn_args_eval(env: CgEnv, ptys: [int], acc: ArgEvalAcc) -> ArgEvalAcc:
+dec emit_fn_args_eval(env: CgEnv, ptys: [trit], acc: ArgEvalAcc) -> ArgEvalAcc:
     let el = emit_expr(env, acc.pos, ptys[acc.idx])
     let push_el = cb2(el.code, b1(0x50))
     let next_acc = ArgEvalAcc(
@@ -3334,11 +3298,11 @@ dec emit_fn_args_eval(env: CgEnv, ptys: [int], acc: ArgEvalAcc) -> ArgEvalAcc:
         ArgEvalAcc(expect_close_paren(env.toks, el.pos), next_acc.idx, next_acc.max_slot, next_acc.chunks),
     )
 
-dec advance_comma_fn_eval(env: CgEnv, ptys: [int], acc: ArgEvalAcc) -> ArgEvalAcc:
+dec advance_comma_fn_eval(env: CgEnv, ptys: [trit], acc: ArgEvalAcc) -> ArgEvalAcc:
     assert env.toks[acc.pos].kind == TK_COMMA
     emit_fn_args_eval(env, ptys, ArgEvalAcc(acc.pos + 1, acc.idx, acc.max_slot, acc.chunks))
 
-dec emit_pop_args_rev(idx: int) -> bytes:
+dec emit_pop_args_rev(idx: trit) -> bytes:
     select(
         idx < 0,
         b"",
@@ -3347,7 +3311,7 @@ dec emit_pop_args_rev(idx: int) -> bytes:
 
 # --- Statements, Signature-Matrix Arms, & Function Lowering ---
 
-dec compile_stmt(env: CgEnv, pos: int) -> StmtOut:
+dec compile_stmt(env: CgEnv, pos: trit) -> StmtOut:
     let k = env.toks[pos].kind
     select(
         k == TK_LET,
@@ -3363,7 +3327,7 @@ dec compile_stmt(env: CgEnv, pos: int) -> StmtOut:
         ),
     )
 
-dec compile_let_stmt(env: CgEnv, pos: int) -> StmtOut:
+dec compile_let_stmt(env: CgEnv, pos: trit) -> StmtOut:
     assert env.toks[pos].kind == TK_IDENT
     let vname = env.toks[pos].text
     let has_ann = env.toks[pos + 1].kind == TK_COLON
@@ -3385,13 +3349,13 @@ dec compile_let_stmt(env: CgEnv, pos: int) -> StmtOut:
     let new_env = CgEnv(env.sym, env.toks, new_locals, new_next, env.ret_ty)
     StmtOut(rhs.pos, new_env, 0, cb2(rhs.code, store_slot_rax(slot)))
 
-dec compile_assert_stmt(env: CgEnv, pos: int) -> StmtOut:
+dec compile_assert_stmt(env: CgEnv, pos: trit) -> StmtOut:
     let cond = emit_expr(env, pos, TY_BOOL)
     let new_env = CgEnv(env.sym, env.toks, env.locals, max_int(env.next_slot, cond.max_slot), env.ret_ty)
     let chk = cb3(cond.code, b3(0x48, 0x85, 0xC0), jnz_over(call_rt(RT_ASSERT_FAIL)))
     StmtOut(cond.pos, new_env, 0, chk)
 
-dec compile_emit_stmt(env: CgEnv, pos: int) -> StmtOut:
+dec compile_emit_stmt(env: CgEnv, pos: trit) -> StmtOut:
     let val = emit_expr(env, pos, 0)
     let rt_slot = select(
         val.ty == TY_BYTES,
@@ -3405,17 +3369,17 @@ dec compile_emit_stmt(env: CgEnv, pos: int) -> StmtOut:
     let new_env = CgEnv(env.sym, env.toks, env.locals, max_int(env.next_slot, val.max_slot), env.ret_ty)
     StmtOut(val.pos, new_env, 0, call_rt1(val.code, rt_slot))
 
-dec compile_expr_stmt(env: CgEnv, pos: int) -> StmtOut:
+dec compile_expr_stmt(env: CgEnv, pos: trit) -> StmtOut:
     let val = emit_expr(env, pos, env.ret_ty)
     let new_env = CgEnv(env.sym, env.toks, env.locals, max_int(env.next_slot, val.max_slot), env.ret_ty)
     StmtOut(val.pos, new_env, 1, val.code)
 
 struct BlockOut:
-    pos: int
-    max_slot: int
+    pos: trit
+    max_slot: trit
     code: bytes
 
-dec compile_stmts_loop(env: CgEnv, pos: int, chunks: [bytes]) -> BlockOut:
+dec compile_stmts_loop(env: CgEnv, pos: trit, chunks: [bytes]) -> BlockOut:
     let p = skip_newlines(env.toks, pos)
     let k = env.toks[p].kind
     select(
@@ -3428,21 +3392,21 @@ dec compile_stmts_loop(env: CgEnv, pos: int, chunks: [bytes]) -> BlockOut:
         ),
     )
 
-dec compile_stmts_next(env: CgEnv, p: int, chunks: [bytes]) -> BlockOut:
+dec compile_stmts_next(env: CgEnv, p: trit, chunks: [bytes]) -> BlockOut:
     let st = compile_stmt(env, p)
     compile_stmts_loop(st.env, st.pos, push(chunks, st.code))
 
 struct ArmParamAcc:
-    pos: int
-    idx: int
+    pos: trit
+    idx: trit
     locals: [LocalVar]
     conds: [bytes]
 
 struct PatLitOut:
-    pos: int
-    val: int
+    pos: trit
+    val: trit
 
-dec parse_pat_lit_val(toks: [Tok], pos: int) -> PatLitOut:
+dec parse_pat_lit_val(toks: [Tok], pos: trit) -> PatLitOut:
     let k = toks[pos].kind
     select(
         k == TK_MINUS and (toks[pos + 1].kind == TK_INT or toks[pos + 1].kind == TK_TRIT),
@@ -3489,14 +3453,14 @@ dec finish_arm_params(toks: [Tok], acc: ArmParamAcc) -> ArmParamAcc:
     assert toks[acc.pos].kind == TK_RPAREN
     ArmParamAcc(acc.pos + 1, acc.idx, acc.locals, acc.conds)
 
-dec wrap_arm_conds(conds: [bytes], idx: int, body: bytes) -> bytes:
+dec wrap_arm_conds(conds: [bytes], idx: trit, body: bytes) -> bytes:
     select(
         idx < 0,
         body,
         wrap_arm_conds(conds, idx - 1, cb3(conds[idx], b3(0x48, 0x85, 0xC0), jz_over(body))),
     )
 
-dec compile_arm_at(sym: SymTab, toks: [Tok], sig: FnSig, lparen_pos: int) -> ArmOut:
+dec compile_arm_at(sym: SymTab, toks: [Tok], sig: FnSig, lparen_pos: trit) -> ArmOut:
     assert toks[lparen_pos].kind == TK_LPAREN
     let empty_locals: [LocalVar] = []
     let empty_conds: [bytes] = []
@@ -3526,8 +3490,8 @@ dec compile_arm_at(sym: SymTab, toks: [Tok], sig: FnSig, lparen_pos: int) -> Arm
     ArmOut(blk_out.pos, blk_out.max_slot, wrapped)
 
 struct MultiArmAcc:
-    pos: int
-    max_slot: int
+    pos: trit
+    max_slot: trit
     chunks: [bytes]
 
 dec compile_multi_arms_loop(sym: SymTab, toks: [Tok], sig: FnSig, acc: MultiArmAcc) -> MultiArmAcc:
@@ -3539,7 +3503,7 @@ dec compile_multi_arms_loop(sym: SymTab, toks: [Tok], sig: FnSig, acc: MultiArmA
         compile_multi_arm_step(sym, toks, sig, p, acc),
     )
 
-dec compile_multi_arm_step(sym: SymTab, toks: [Tok], sig: FnSig, p: int, acc: MultiArmAcc) -> MultiArmAcc:
+dec compile_multi_arm_step(sym: SymTab, toks: [Tok], sig: FnSig, p: trit, acc: MultiArmAcc) -> MultiArmAcc:
     let arm = compile_arm_at(sym, toks, sig, p)
     compile_multi_arms_loop(
         sym,
@@ -3548,14 +3512,14 @@ dec compile_multi_arm_step(sym: SymTab, toks: [Tok], sig: FnSig, p: int, acc: Mu
         MultiArmAcc(arm.pos, max_int(acc.max_slot, arm.max_slot), push(acc.chunks, arm.code)),
     )
 
-dec emit_store_args_pro(idx: int, arity: int, chunks: [bytes]) -> bytes:
+dec emit_store_args_pro(idx: trit, arity: trit, chunks: [bytes]) -> bytes:
     select(
         idx >= arity,
         join_bytes(chunks),
         emit_store_args_pro(idx + 1, arity, push(chunks, store_arg_reg(idx))),
     )
 
-dec build_fn_prologue(arity: int, max_slot: int) -> bytes:
+dec build_fn_prologue(arity: trit, max_slot: trit) -> bytes:
     let aligned_slots = ((max_slot + 1) // 2) * 2
     let frame_bytes = aligned_slots * 8
     let sub_rsp = select(
@@ -3577,11 +3541,11 @@ dec compile_dec_fn(src: bytes, sym: SymTab, sig: FnSig) -> bytes:
         compile_multi_arm_fn(sym, toks, sig, arity),
     )
 
-dec compile_single_arm_fn(sym: SymTab, toks: [Tok], sig: FnSig, arity: int) -> bytes:
+dec compile_single_arm_fn(sym: SymTab, toks: [Tok], sig: FnSig, arity: trit) -> bytes:
     let arm = compile_arm_at(sym, toks, sig, 2)
     cb2(build_fn_prologue(arity, arm.max_slot), arm.code)
 
-dec compile_multi_arm_fn(sym: SymTab, toks: [Tok], sig: FnSig, arity: int) -> bytes:
+dec compile_multi_arm_fn(sym: SymTab, toks: [Tok], sig: FnSig, arity: trit) -> bytes:
     assert toks[2].kind == TK_COLON
     let p0 = skip_newlines(toks, 3)
     assert toks[p0].kind == TK_INDENT
@@ -3594,7 +3558,7 @@ dec compile_multi_arm_fn(sym: SymTab, toks: [Tok], sig: FnSig, arity: int) -> by
 struct FnTableLayoutAcc:
     src: bytes
     sym: SymTab
-    cur_vaddr: int
+    cur_vaddr: trit
     ptrs: [bytes]
     blobs: [bytes]
 

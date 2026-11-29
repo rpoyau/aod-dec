@@ -1,5 +1,5 @@
 # Negative Control nc03 — Odd-length support literal without `_yro` tag MUST fail at compile time!
-dec main() -> int:
+dec main() -> trit:
     let bad = 3:3:7
     emit bad
     0

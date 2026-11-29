@@ -313,16 +313,16 @@ fn ac08_native_sectors_firewall_qext_builtins_and_runtime_bounds() {
     // 2. P0-1 5-mode parity for direct qext_round_half_even & qext_format_fixed (including ties & negative zero)
     let qext_ok = r#"
 use aod::qext:
-    qext_from_ratio, qext_round_half_even, qext_format_fixed, qext_render
+    qext_from_trit_ratio, qext_round_half_even, qext_format_fixed, qext_render
 
-dec main() -> int:
-    let half_5 = 5/2r
-    let half_7 = 7/2r
-    let tiny_neg = -1/1000000000r
+dec main() -> trit:
+    let half_5 = 5/2tr
+    let half_7 = 7/2tr
+    let tiny_neg = -1/1000000000tr
     quarantine Q_ext:
-        let r5 = qext_round_half_even(qext_from_ratio(half_5), 0)
-        let r7 = qext_round_half_even(qext_from_ratio(half_7), 0)
-        let f_tiny = qext_format_fixed(qext_from_ratio(tiny_neg), 6)
+        let r5 = qext_round_half_even(qext_from_trit_ratio(half_5), 0)
+        let r7 = qext_round_half_even(qext_from_trit_ratio(half_7), 0)
+        let f_tiny = qext_format_fixed(qext_from_trit_ratio(tiny_neg), 6)
         emit qext_render(r5)
         emit qext_render(r7)
         emit f_tiny
@@ -350,12 +350,12 @@ dec main() -> int:
             let src = format!(
                 r#"
 use aod::qext:
-    qext_from_ratio, {call}
+    qext_from_trit_ratio, {call}
 
-dec main() -> int:
-    let x = 1/3r
+dec main() -> trit:
+    let x = 1/3tr
     quarantine Q_ext:
-        let _y = {call}(qext_from_ratio(x), {bad_dec})
+        let _y = {call}(qext_from_trit_ratio(x), {bad_dec})
     0
 "#
             );
@@ -403,19 +403,19 @@ dec main() -> int:
     let hostile_leaks = [
         (
             "2seg_const",
-            "use stdlib::aod::metrology:\n    DisplayQuarantine\ndec main() -> int:\n    let x = DisplayQuarantine::LHC_CMS_H4L_MASS_GEV\n    0\n",
+            "use stdlib::aod::metrology:\n    DisplayQuarantine\ndec main() -> trit:\n    let x = DisplayQuarantine::LHC_CMS_H4L_MASS_GEV\n    0\n",
         ),
         (
             "3seg_fn",
-            "use stdlib::aod::metrology\ndec main() -> int:\n    let x = metrology::DisplayQuarantine::higgs_freeze_gev(61, 7)\n    0\n",
+            "use stdlib::aod::metrology\ndec main() -> trit:\n    let x = metrology::DisplayQuarantine::higgs_freeze_gev(61, 7)\n    0\n",
         ),
         (
             "direct_round",
-            "use aod::qext:\n    qext_from_ratio, qext_round_half_even\ndec main() -> int:\n    let x = qext_round_half_even(qext_from_ratio(1/3r), 6)\n    0\n",
+            "use aod::qext:\n    qext_from_trit_ratio, qext_round_half_even\ndec main() -> trit:\n    let x = qext_round_half_even(qext_from_trit_ratio(1/3tr), 6)\n    0\n",
         ),
         (
             "direct_format_3seg",
-            "dec main() -> int:\n    let x = aod::qext::qext_format_fixed(aod::qext::qext_from_ratio(1/3r), 6)\n    0\n",
+            "dec main() -> trit:\n    let x = aod::qext::qext_format_fixed(aod::qext::qext_from_trit_ratio(1/3tr), 6)\n    0\n",
         ),
     ];
     for (tag, src) in hostile_leaks {

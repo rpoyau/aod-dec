@@ -127,7 +127,7 @@ fn ac06_all_10_clean_break_v3_examples_parity_vm_aot_jit() {
 }
 
 #[test]
-fn ac07_all_5_v2_smoke_fixtures_parity_vm_aot_jit() {
+fn ac07_all_6_v2_smoke_fixtures_parity_vm_aot_jit() {
     let smoke_dir = repo_root().join("tests/fixtures/v2_smoke");
     let tmp = temp_dir("v2_smoke_parity");
 
@@ -137,6 +137,7 @@ fn ac07_all_5_v2_smoke_fixtures_parity_vm_aot_jit() {
         "qext_post_freeze.dec",
         "hw_register_primitives.dec",
         "pure_wave_signature_matrix.dec",
+        "trit_layer_separation.dec",
     ] {
         let path = smoke_dir.join(name);
         let stdout_path = path.with_extension("stdout");
@@ -155,15 +156,15 @@ fn ac07_all_5_v2_smoke_fixtures_parity_vm_aot_jit() {
 fn ac08_full_clean_break_language_rank_adverbs_and_trit_boxed_parity() {
     let src = r#"
 struct Node:
-    id: int
-    weight: ratio
+    id: trit
+    weight: trit_ratio
 
 enum Route:
     Closed
-    Exo(int)
+    Exo(trit)
     Open
 
-dec classify(r: Route) -> int:
+dec classify(r: Route) -> trit:
     match r:
         Route::Closed -> 0
         Route::Exo(k) where k > 5 -> k * 10
@@ -171,31 +172,31 @@ dec classify(r: Route) -> int:
         Route::Open -> -1
 
 dec pat_dispatch:
-    (Route::Closed, 0: int) -> int:
+    (Route::Closed, 0: trit) -> trit:
         77
-    (Route::Exo(k), x: int) where k > 0 -> int:
+    (Route::Exo(k), x: trit) where k > 0 -> trit:
         k + x
-    (_: Route, x: int) -> int:
+    (_: Route, x: trit) -> trit:
         -x
 
-dec emit_kv(kv: (bytes, int)) -> int:
+dec emit_kv(kv: (bytes, trit)) -> trit:
     let (k, v) = kv
     emit k
     emit v
     0
 
-dec main() -> int:
+dec main() -> trit:
     # Functional copy-on-write value semantics for list, map, and struct
     let a = [1, 2, 3]
     let b = set_at(a, 0, 99)
     assert a[0] == 1 and b[0] == 99
 
-    let m1: map[bytes, int] = map[(b"zeta", 3), (b"alpha", 1)]
+    let m1: map[bytes, trit] = map[(b"zeta", 3), (b"alpha", 1)]
     let m2 = map_put(m1, b"alpha", 88)
     assert m1[b"alpha"] == 1 and m2[b"alpha"] == 88
     assert len(m1) == 2 and contains(m1, b"zeta")
 
-    let s1 = Node(10, 1/2r)
+    let s1 = Node(10, 1/2tr)
     let s2 = Node(55, s1.weight)
     assert s1.id == 10 and s2.id == 55
 
@@ -212,12 +213,11 @@ dec main() -> int:
     let sc2 = (true or (1 // 0 == 0))
     assert sc1 == false and sc2 == true
 
-    # Trit-Boxed inline boundary, BigTrit spill, compact pack_ratio, rank-lifting & fusion
+    # Trit-Boxed inline boundary, BigTrit spill, exact trit_ratio Stein GCD, rank-lifting & fusion
     let max_t32 = 926510094425920
     let big = (max_t32 + 5) * 3 - 15
     assert big // 3 == max_t32
-    let pr = pack_ratio(-11/27r)
-    assert unpack_ratio(pr) == -11/27r
+    assert (-22 / 54) == -11/27tr
     assert (([true, false, true, true] ?> [10, 20, 30, 40]) |> +/) == 80
     assert ((0..10) |> +/) == 45
     assert ([1, 2, 3] +: [10, 20]) == [[11, 21], [12, 22], [13, 23]]
@@ -259,12 +259,12 @@ fn ac08_unannotated_aggregate_and_imported_consts_parity() {
         &helper_mod,
         r#"
 struct Pt:
-    x: int
-    y: int
+    x: trit
+    y: trit
 
 enum Kind:
     Zero
-    Tag(int)
+    Tag(trit)
 
 const MOD_LIST = [10, 20, 30]
 const MOD_PT = Pt(4, 5)
@@ -289,13 +289,13 @@ const C_BOX = box([0..4, 0..4, 0..4])
 const C_TUP = (1, b"hi")
 const C_ALIAS_LIST = MOD_LIST
 
-dec emit_kv(kv: (bytes, int)) -> int:
+dec emit_kv(kv: (bytes, trit)) -> trit:
     let (k, v) = kv
     emit k
     emit v
     0
 
-dec main() -> int:
+dec main() -> trit:
     emit C_LIST[1]
     emit C_PT.x + C_PT.y
     let ev = match C_ENUM:
