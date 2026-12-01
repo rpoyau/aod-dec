@@ -3317,8 +3317,10 @@ pub fn balmer_normalized_ratio(n_upper: u64) -> CoreResult<Ratio> {
     delta_n.checked_div(&delta_3)
 }
 
-/// Canonical Coord-0 counter-chiral beat ratios `(protium 1:0:0::6, deuterium 1:1:0::6)`
-/// coupled against the outer `1:2:6` Dimonhexon shell (`RD_12 = 9`).
+/// Canonical Coord-0 counter-chiral beat ratios: protium `1:0:0::6` (`RD_p = 61`)
+/// coupled against the outer `1:2:6` Dimonhexon shell (`RD_12 = 9`) giving `61/52`,
+/// and the internal `3:4:6` (`RD_n = 137`) versus `3:3:6` (`RD_p = 61`) contrast
+/// inside fused `1:1:0::6` giving `137/76`.
 pub fn coord0_counter_chiral_beats() -> CoreResult<(Ratio, Ratio)> {
     let rd_12 = 9i64;
     let rd_p = 61i64;

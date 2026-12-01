@@ -720,6 +720,16 @@ mod tests {
         let d0 = nonbacktracking_q4_shell_distribution(0).unwrap();
         assert_eq!(d0[0], Ratio::one());
 
+        let d1 = nonbacktracking_q4_shell_distribution(1).unwrap();
+        assert_eq!(d1[1], Ratio::one());
+
+        let d3 = nonbacktracking_q4_shell_distribution(3).unwrap();
+        assert_eq!(d3[0], Ratio::zero());
+        assert_eq!(d3[1], Ratio::from_i64(1, 3).unwrap());
+        assert_eq!(d3[2], Ratio::zero());
+        assert_eq!(d3[3], Ratio::from_i64(2, 3).unwrap());
+        assert_eq!(d3[4], Ratio::zero());
+
         let d4 = nonbacktracking_q4_shell_distribution(4).unwrap();
         assert_eq!(d4[0], Ratio::from_i64(1, 9).unwrap());
         assert_eq!(d4[1], Ratio::zero());
@@ -727,9 +737,18 @@ mod tests {
         assert_eq!(d4[3], Ratio::zero());
         assert_eq!(d4[4], Ratio::from_i64(2, 9).unwrap());
 
-        let sum = d4
-            .iter()
-            .fold(Ratio::zero(), |acc, x| acc + x.clone());
-        assert_eq!(sum, Ratio::one());
+        let d5 = nonbacktracking_q4_shell_distribution(5).unwrap();
+        assert_eq!(d5[0], Ratio::zero());
+        assert_eq!(d5[1], Ratio::from_i64(13, 27).unwrap());
+        assert_eq!(d5[2], Ratio::zero());
+        assert_eq!(d5[3], Ratio::from_i64(14, 27).unwrap());
+        assert_eq!(d5[4], Ratio::zero());
+
+        for dist in [&d0, &d1, &d3, &d4, &d5] {
+            let sum = dist
+                .iter()
+                .fold(Ratio::zero(), |acc, x| acc + x.clone());
+            assert_eq!(sum, Ratio::one());
+        }
     }
 }

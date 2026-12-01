@@ -6,7 +6,6 @@
 
 use aod::core:
     fold, len, range_seq, trit_ratio, select
-
 use aod::wavelet:
     RecipientStage, window_dedup_count, native_cadence_ratio, single_contact_association, recipient_eval_demo
 
@@ -96,140 +95,163 @@ struct DftCtx:
 
 ## Seat a Duad when both segments share equal non-zero current and retain the `0_H` hinge; otherwise return `OpenDuon`.
 dec seat_duad:
-    (cur_a: trit, cur_b: trit, has_hinge_0h: bool) where (((cur_a == cur_b) and (cur_a != 0)) and has_hinge_0h) -> DuadRecord:
-        return DuadRecord(DuadSeat::SeatedDuad, true, cur_a)
+    (cur_a: trit, cur_b: trit, has_hinge_0h: bool) where cur_a == cur_b and cur_a != 0 and has_hinge_0h -> DuadRecord:
+        DuadRecord(DuadSeat::SeatedDuad, true, cur_a)
     (cur_a: trit, cur_b: trit, has_hinge_0h: bool) -> DuadRecord:
-        return DuadRecord(DuadSeat::OpenDuon, has_hinge_0h, cur_a)
+        DuadRecord(DuadSeat::OpenDuon, has_hinge_0h, cur_a)
 
 ## Strictly require a seated Duad, trapping if currents differ, vanish, or drop the `0_H` hinge.
-dec require_seated_duad:
-    (cur_a: trit, cur_b: trit, has_hinge_0h: bool) -> DuadRecord:
-        assert ((cur_a == cur_b) and (cur_a != 0))
-        assert has_hinge_0h
-        return DuadRecord(DuadSeat::SeatedDuad, true, cur_a)
+dec require_seated_duad(cur_a: trit, cur_b: trit, has_hinge_0h: bool) -> DuadRecord:
+    assert cur_a == cur_b and cur_a != 0
+    assert has_hinge_0h
+    DuadRecord(DuadSeat::SeatedDuad, true, cur_a)
 
 ## Count phases and strictly positive beats inside half-open window `(u, v]` (origin `j = 0` counts as phase, not beat).
-dec count_cuts_window:
-    (cuts: [trit], u: trit, v: trit) -> WindowCount:
-        assert (u < v)
-        let in_win = (((cuts > u) and (cuts <= v)) ?> cuts)
-        let pos_beats = ((in_win > 0) ?> in_win)
-        return WindowCount(len(in_win), len(pos_beats))
+dec count_cuts_window(cuts: [trit], u: trit, v: trit) -> WindowCount:
+    assert u < v
+    let in_win = ((cuts > u) and (cuts <= v)) ?> cuts
+    let pos_beats = (in_win > 0) ?> in_win
+    WindowCount(len(in_win), len(pos_beats))
 
 ## Sum opposing currents while explicitly preserving both individual histories (`retained_histories = 2`).
-dec cancel_opposing_currents:
-    (left_cur: trit, right_cur: trit) -> OpposingCancel:
-        return OpposingCancel((left_cur + right_cur), left_cur, right_cur, 2)
+dec cancel_opposing_currents(left_cur: trit, right_cur: trit) -> OpposingCancel:
+    OpposingCancel(left_cur + right_cur, left_cur, right_cur, 2)
 
 ## Return the additive identity `0` in `Q(zeta_12)`.
-dec cyclo_zero:
-    () -> Cyclo12:
-        return Cyclo12(0/1tr, 0/1tr, 0/1tr, 0/1tr)
+dec cyclo_zero() -> Cyclo12:
+    Cyclo12(0/1tr, 0/1tr, 0/1tr, 0/1tr)
 
 ## Add two exact cyclotomic elements componentwise in `Q(zeta_12)`.
-dec cyclo_add:
-    (a: Cyclo12, b: Cyclo12) -> Cyclo12:
-        return Cyclo12((a.c0 + b.c0), (a.c1 + b.c1), (a.c2 + b.c2), (a.c3 + b.c3))
+dec cyclo_add(a: Cyclo12, b: Cyclo12) -> Cyclo12:
+    Cyclo12(a.c0 + b.c0, a.c1 + b.c1, a.c2 + b.c2, a.c3 + b.c3)
 
 ## Scale an exact cyclotomic element `a` by exact balanced-ternary rational factor `s`.
-dec cyclo_scale:
-    (a: Cyclo12, s: trit_ratio) -> Cyclo12:
-        return Cyclo12((a.c0 * s), (a.c1 * s), (a.c2 * s), (a.c3 * s))
+dec cyclo_scale(a: Cyclo12, s: trit_ratio) -> Cyclo12:
+    Cyclo12(a.c0 * s, a.c1 * s, a.c2 * s, a.c3 * s)
 
 ## Return exact basis representation of `zeta_12^r` for canonical residue `r in 0..12`.
 dec zeta12_unit:
     (0: trit) -> Cyclo12:
-        return Cyclo12(1/1tr, 0/1tr, 0/1tr, 0/1tr)
+        Cyclo12(1/1tr, 0/1tr, 0/1tr, 0/1tr)
     (1: trit) -> Cyclo12:
-        return Cyclo12(0/1tr, 1/1tr, 0/1tr, 0/1tr)
+        Cyclo12(0/1tr, 1/1tr, 0/1tr, 0/1tr)
     (2: trit) -> Cyclo12:
-        return Cyclo12(0/1tr, 0/1tr, 1/1tr, 0/1tr)
+        Cyclo12(0/1tr, 0/1tr, 1/1tr, 0/1tr)
     (3: trit) -> Cyclo12:
-        return Cyclo12(0/1tr, 0/1tr, 0/1tr, 1/1tr)
+        Cyclo12(0/1tr, 0/1tr, 0/1tr, 1/1tr)
     (4: trit) -> Cyclo12:
-        return Cyclo12(-1/1tr, 0/1tr, 1/1tr, 0/1tr)
+        Cyclo12(-1/1tr, 0/1tr, 1/1tr, 0/1tr)
     (5: trit) -> Cyclo12:
-        return Cyclo12(0/1tr, -1/1tr, 0/1tr, 1/1tr)
+        Cyclo12(0/1tr, -1/1tr, 0/1tr, 1/1tr)
     (6: trit) -> Cyclo12:
-        return Cyclo12(-1/1tr, 0/1tr, 0/1tr, 0/1tr)
+        Cyclo12(-1/1tr, 0/1tr, 0/1tr, 0/1tr)
     (7: trit) -> Cyclo12:
-        return Cyclo12(0/1tr, -1/1tr, 0/1tr, 0/1tr)
+        Cyclo12(0/1tr, -1/1tr, 0/1tr, 0/1tr)
     (8: trit) -> Cyclo12:
-        return Cyclo12(0/1tr, 0/1tr, -1/1tr, 0/1tr)
+        Cyclo12(0/1tr, 0/1tr, -1/1tr, 0/1tr)
     (9: trit) -> Cyclo12:
-        return Cyclo12(0/1tr, 0/1tr, 0/1tr, -1/1tr)
+        Cyclo12(0/1tr, 0/1tr, 0/1tr, -1/1tr)
     (10: trit) -> Cyclo12:
-        return Cyclo12(1/1tr, 0/1tr, -1/1tr, 0/1tr)
+        Cyclo12(1/1tr, 0/1tr, -1/1tr, 0/1tr)
     (_: trit) -> Cyclo12:
-        return Cyclo12(0/1tr, 1/1tr, 0/1tr, -1/1tr)
+        Cyclo12(0/1tr, 1/1tr, 0/1tr, -1/1tr)
 
 ## Compute exact 12th root of unity `zeta_12^k` in `Q[x]/(x^4 - x^2 + 1)` for any signed balanced-ternary `k`.
-dec zeta12_pow:
-    (k: trit) -> Cyclo12:
-        return zeta12_unit((k % 12))
+dec zeta12_pow(k: trit) -> Cyclo12:
+    zeta12_unit(k % 12)
 
 ## Compute exact complex conjugation in `Q(zeta_12)` mapping `zeta_12^k -> zeta_12^(-k mod 12)`.
-dec cyclo_conj:
-    (a: Cyclo12) -> Cyclo12:
-        let t0 = cyclo_scale(zeta12_pow(0), a.c0)
-        let t1 = cyclo_scale(zeta12_pow(11), a.c1)
-        let t2 = cyclo_scale(zeta12_pow(10), a.c2)
-        let t3 = cyclo_scale(zeta12_pow(9), a.c3)
-        return cyclo_add(cyclo_add(t0, t1), cyclo_add(t2, t3))
+dec cyclo_conj(a: Cyclo12) -> Cyclo12:
+    let t0 = cyclo_scale(zeta12_pow(0), a.c0)
+    let t1 = cyclo_scale(zeta12_pow(11), a.c1)
+    let t2 = cyclo_scale(zeta12_pow(10), a.c2)
+    let t3 = cyclo_scale(zeta12_pow(9), a.c3)
+    cyclo_add(cyclo_add(t0, t1), cyclo_add(t2, t3))
 
 ## Multiply two cyclotomic elements exactly modulo the 12th cyclotomic polynomial `x^4 - x^2 + 1`.
-dec cyclo_mul:
-    (a: Cyclo12, b: Cyclo12) -> Cyclo12:
-        let d0 = (a.c0 * b.c0)
-        let d1 = ((a.c0 * b.c1) + (a.c1 * b.c0))
-        let d2 = (((a.c0 * b.c2) + (a.c1 * b.c1)) + (a.c2 * b.c0))
-        let d3 = ((((a.c0 * b.c3) + (a.c1 * b.c2)) + (a.c2 * b.c1)) + (a.c3 * b.c0))
-        let d4 = (((a.c1 * b.c3) + (a.c2 * b.c2)) + (a.c3 * b.c1))
-        let d5 = ((a.c2 * b.c3) + (a.c3 * b.c2))
-        let d6 = (a.c3 * b.c3)
-        return Cyclo12(((d0 - d4) - d6), (d1 - d5), (d2 + d4), (d3 + d5))
+dec cyclo_mul(a: Cyclo12, b: Cyclo12) -> Cyclo12:
+    let d0 = a.c0 * b.c0
+    let d1 = a.c0 * b.c1 + a.c1 * b.c0
+    let d2 = a.c0 * b.c2 + a.c1 * b.c1 + a.c2 * b.c0
+    let d3 = a.c0 * b.c3 + a.c1 * b.c2 + a.c2 * b.c1 + a.c3 * b.c0
+    let d4 = a.c1 * b.c3 + a.c2 * b.c2 + a.c3 * b.c1
+    let d5 = a.c2 * b.c3 + a.c3 * b.c2
+    let d6 = a.c3 * b.c3
+    Cyclo12(d0 - d4 - d6, d1 - d5, d2 + d4, d3 + d5)
 
 ## Accumulate one time-domain sample `t` into the exact `Z_12` DFT mode sum.
-dec dft_mode_step:
-    (ctx: DftCtx, t: trit) -> DftCtx:
-        let v = ctx.signal[t]
-        let term = select((v != 0), cyclo_scale(zeta12_pow(-((ctx.mode_m * t))), trit_ratio(v, 1)), cyclo_zero())
-        return DftCtx(ctx.signal, ctx.mode_m, cyclo_add(ctx.acc, term))
+dec dft_mode_step(ctx: DftCtx, t: trit) -> DftCtx:
+    let v = ctx.signal[t]
+    let term = select(
+        v != 0,
+        cyclo_scale(zeta12_pow(-(ctx.mode_m * t)), trit_ratio(v, 1)),
+        cyclo_zero()
+    )
+    DftCtx(ctx.signal, ctx.mode_m, cyclo_add(ctx.acc, term))
 
 ## Compute exact normalized `Z_12` DFT mode `(1/12) * sum_{t=0..11} signal[t] * zeta_12^(-m * t)`.
-dec dft_z12_mode:
-    (signal: [trit], m: trit) -> Cyclo12:
-        assert (len(signal) == 12)
-        let init = DftCtx(signal, m, cyclo_zero())
-        let out = fold(range_seq(0, 12), init, dft_mode_step)
-        return cyclo_scale(out.acc, 1/12tr)
+dec dft_z12_mode(signal: [trit], m: trit) -> Cyclo12:
+    assert len(signal) == 12
+    let init = DftCtx(signal, m, cyclo_zero())
+    let out = fold(range_seq(0, 12), init, dft_mode_step)
+    cyclo_scale(out.acc, 1/12tr)
 
 ## Accumulate exact squared modulus `mode * conj(mode)` for mode `m` into the Parseval total.
-dec parseval_step:
-    (ctx: DftCtx, m: trit) -> DftCtx:
-        let mode = dft_z12_mode(ctx.signal, m)
-        let norm2 = cyclo_mul(mode, cyclo_conj(mode))
-        return DftCtx(ctx.signal, 0, cyclo_add(ctx.acc, norm2))
+dec parseval_step(ctx: DftCtx, m: trit) -> DftCtx:
+    let mode = dft_z12_mode(ctx.signal, m)
+    let norm2 = cyclo_mul(mode, cyclo_conj(mode))
+    DftCtx(ctx.signal, 0, cyclo_add(ctx.acc, norm2))
 
 ## Compute the exact float-free Parseval sum `sum_{m=0..11} |v_hat(m)|^2` in `Q(zeta_12)`.
-dec dft_z12_parseval:
-    (signal: [trit]) -> Cyclo12:
-        let init = DftCtx(signal, 0, cyclo_zero())
-        let out = fold(range_seq(0, 12), init, parseval_step)
-        return out.acc
+dec dft_z12_parseval(signal: [trit]) -> Cyclo12:
+    let init = DftCtx(signal, 0, cyclo_zero())
+    let out = fold(range_seq(0, 12), init, parseval_step)
+    out.acc
 
-## Counter-chiral and co-chiral Coord-0 beat ratios comparing `1:0:0::6` and `1:1:0::6` against the outer `1:2:6` shell.
+## Counter-chiral and co-chiral Coord-0 beat ratios for `1:0:0::6` (`RD_p` vs outer `RD_12`) and internal `3:4:6`/`3:3:6` contrast (`RD_n` vs `RD_p`) inside fused `1:1:0::6`.
 struct Coord0BeatPair:
-    ## Counter-chiral beat ratio for canonical `1:0:0::6` (`61/52`).
+    ## Counter-chiral beat ratio for `1:0:0::6` against outer `1:2:6` (`61/(61-9) = 61/52`).
     protium_counter: trit_ratio
-    ## Counter-chiral beat ratio for fused `1:1:0::6` (`137/76`).
+    ## Counter-chiral beat ratio for internal `3:4:6` vs `3:3:6` inside `1:1:0::6` (`137/(137-61) = 137/76`).
     deuterium_counter: trit_ratio
-    ## Co-chiral sum beat ratio for canonical `1:0:0::6` (`61/70`).
+    ## Co-chiral sum beat ratio for `1:0:0::6` against outer `1:2:6` (`61/(61+9) = 61/70`).
     protium_co: trit_ratio
-    ## Co-chiral sum beat ratio for fused `1:1:0::6` (`137/198`).
+    ## Co-chiral sum beat ratio for internal `3:4:6` vs `3:3:6` inside `1:1:0::6` (`137/(137+61) = 137/198`).
     deuterium_co: trit_ratio
 
-## Ring-scale wavelet shedding audit pairing pressure, closure ceiling, surplus, and `0_H` hinge retention.
+## Exact 8-class directed non-backtracking `Q_4` incidence state lumped by Hamming shell and arrival direction.
+struct Q4DirectedShellState:
+    ## Directed mass arriving inward at `d_H = 0` from `d_H = 1`.
+    s0_in: trit_ratio
+    ## Directed mass arriving outward at `d_H = 1` from `d_H = 0`.
+    s1_out: trit_ratio
+    ## Directed mass arriving inward at `d_H = 1` from `d_H = 2`.
+    s1_in: trit_ratio
+    ## Directed mass arriving outward at `d_H = 2` from `d_H = 1`.
+    s2_out: trit_ratio
+    ## Directed mass arriving inward at `d_H = 2` from `d_H = 3`.
+    s2_in: trit_ratio
+    ## Directed mass arriving outward at `d_H = 3` from `d_H = 2`.
+    s3_out: trit_ratio
+    ## Directed mass arriving inward at `d_H = 3` from `d_H = 4`.
+    s3_in: trit_ratio
+    ## Directed mass arriving outward at `d_H = 4` from `d_H = 3`.
+    s4_out: trit_ratio
+
+## Exact non-backtracking `Q_4` Markov occupancy across the 5 Hamming shells `d_H in 0..4`.
+struct Q4ShellDistribution:
+    ## Total occupancy at Hamming shell `d_H = 0`.
+    p0: trit_ratio
+    ## Total occupancy at Hamming shell `d_H = 1`.
+    p1: trit_ratio
+    ## Total occupancy at Hamming shell `d_H = 2`.
+    p2: trit_ratio
+    ## Total occupancy at Hamming shell `d_H = 3`.
+    p3: trit_ratio
+    ## Total occupancy at Hamming shell `d_H = 4`.
+    p4: trit_ratio
+
+## Discrete shell/ring wavelet shedding audit pairing pressure, closure ceiling, surplus, and `0_H` hinge retention.
 struct RingWaveletAudit:
     ## Window-clipped pressure `P^D`.
     p_d: trit
@@ -243,47 +265,89 @@ struct RingWaveletAudit:
     has_hinge_0h: bool
 
 ## Compute exact Coord-0 beat ratios from positive reflection durations `rd_protium > rd_dimon` and `rd_neutron > rd_protium`.
-dec coord0_counter_chiral_beats:
-    (rd_protium: trit, rd_neutron: trit, rd_dimon: trit) -> Coord0BeatPair:
-        assert (((rd_dimon >= 1) and (rd_protium > rd_dimon)) and (rd_neutron > rd_protium))
-        let p_cnt = trit_ratio(rd_protium, (rd_protium - rd_dimon))
-        let d_cnt = trit_ratio(rd_neutron, (rd_neutron - rd_protium))
-        let p_co = trit_ratio(rd_protium, (rd_protium + rd_dimon))
-        let d_co = trit_ratio(rd_neutron, (rd_neutron + rd_protium))
-        return Coord0BeatPair(p_cnt, d_cnt, p_co, d_co)
+dec coord0_counter_chiral_beats(rd_protium: trit, rd_neutron: trit, rd_dimon: trit) -> Coord0BeatPair:
+    assert rd_dimon >= 1 and rd_protium > rd_dimon and rd_neutron > rd_protium
+    let p_cnt = trit_ratio(rd_protium, rd_protium - rd_dimon)
+    let d_cnt = trit_ratio(rd_neutron, rd_neutron - rd_protium)
+    let p_co = trit_ratio(rd_protium, rd_protium + rd_dimon)
+    let d_co = trit_ratio(rd_neutron, rd_neutron + rd_protium)
+    Coord0BeatPair(p_cnt, d_cnt, p_co, d_co)
 
 ## Compute exact native shell transition difference `1/m_lower^2 - 1/n_upper^2` without external frequency exports.
-dec shell_transition_delta:
-    (n_upper: trit, m_lower: trit) -> trit_ratio:
-        assert ((m_lower >= 1) and (n_upper > m_lower))
-        return (trit_ratio(1, (m_lower * m_lower)) - trit_ratio(1, (n_upper * n_upper)))
+dec shell_transition_delta(n_upper: trit, m_lower: trit) -> trit_ratio:
+    assert m_lower >= 1 and n_upper > m_lower
+    trit_ratio(1, m_lower * m_lower) - trit_ratio(1, n_upper * n_upper)
 
 ## Compute normalized Balmer optical transition ratio relative to the H-alpha `3 -> 2` line (`5/36`).
-dec balmer_normalized_ratio:
-    (n_upper: trit) -> trit_ratio:
-        assert (n_upper >= 3)
-        let delta_n = shell_transition_delta(n_upper, 2)
-        let delta_3 = shell_transition_delta(3, 2)
-        return (delta_n / delta_3)
+dec balmer_normalized_ratio(n_upper: trit) -> trit_ratio:
+    assert n_upper >= 3
+    let delta_n = shell_transition_delta(n_upper, 2)
+    let delta_3 = shell_transition_delta(3, 2)
+    delta_n / delta_3
 
-## Exact step-4 non-backtracking `Q_4` Markov shell occupancy by Hamming distance `d_H in 0..4`.
-dec q4_nonbacktracking_step4_shell:
-    (0: trit) -> trit_ratio:
-        return 1/9tr
-    (1: trit) -> trit_ratio:
-        return 0/1tr
-    (2: trit) -> trit_ratio:
-        return 2/3tr
-    (3: trit) -> trit_ratio:
-        return 0/1tr
-    (4: trit) -> trit_ratio:
-        return 2/9tr
-    (_: trit) -> trit_ratio:
-        return 0/1tr
+## Advance the exact lumped 8-class non-backtracking `Q_4` incidence distribution by one uniform 1/3 transition.
+dec q4_nonbacktracking_step(st: Q4DirectedShellState, _tick: trit) -> Q4DirectedShellState:
+    let next_s0_in = 1/3tr * st.s1_in
+    let next_s1_out = st.s0_in
+    let next_s1_in = 1/3tr * st.s2_out + 2/3tr * st.s2_in
+    let next_s2_out = st.s1_out + 2/3tr * st.s1_in
+    let next_s2_in = 2/3tr * st.s3_out + st.s3_in
+    let next_s3_out = 2/3tr * st.s2_out + 1/3tr * st.s2_in
+    let next_s3_in = st.s4_out
+    let next_s4_out = 1/3tr * st.s3_out
+    Q4DirectedShellState(
+        next_s0_in,
+        next_s1_out,
+        next_s1_in,
+        next_s2_out,
+        next_s2_in,
+        next_s3_out,
+        next_s3_in,
+        next_s4_out
+    )
 
-## Evaluate planetary-ring duon-wavelet shedding versus seated duad retention while preserving `0_H`.
-dec audit_ring_wavelet_shedding:
-    (p_d: trit, c_close: trit, seated: bool) -> RingWaveletAudit:
-        assert ((p_d >= 0) and (c_close >= 1))
-        let surplus = select(((p_d > c_close) and not seated), (p_d - c_close), 0)
-        return RingWaveletAudit(p_d, c_close, surplus, seated, true)
+## Compute exact non-backtracking `Q_4` Markov shell occupancy after `steps >= 0` transitions via exact directed recurrence.
+dec q4_nonbacktracking_shell_dist:
+    (0: trit) -> Q4ShellDistribution:
+        Q4ShellDistribution(1/1tr, 0/1tr, 0/1tr, 0/1tr, 0/1tr)
+    (steps: trit) -> Q4ShellDistribution:
+        assert steps >= 1
+        let init = Q4DirectedShellState(0/1tr, 1/1tr, 0/1tr, 0/1tr, 0/1tr, 0/1tr, 0/1tr, 0/1tr)
+        let st = fold(range_seq(1, steps), init, q4_nonbacktracking_step)
+        Q4ShellDistribution(
+            st.s0_in,
+            st.s1_out + st.s1_in,
+            st.s2_out + st.s2_in,
+            st.s3_out + st.s3_in,
+            st.s4_out
+        )
+
+## Select occupancy of Hamming shell `d_h in 0..4` from a computed `Q4ShellDistribution`.
+dec q4_shell_select:
+    (dist: Q4ShellDistribution, 0: trit) -> trit_ratio:
+        dist.p0
+    (dist: Q4ShellDistribution, 1: trit) -> trit_ratio:
+        dist.p1
+    (dist: Q4ShellDistribution, 2: trit) -> trit_ratio:
+        dist.p2
+    (dist: Q4ShellDistribution, 3: trit) -> trit_ratio:
+        dist.p3
+    (dist: Q4ShellDistribution, 4: trit) -> trit_ratio:
+        dist.p4
+    (_dist: Q4ShellDistribution, _: trit) -> trit_ratio:
+        0/1tr
+
+## Compute exact non-backtracking `Q_4` shell occupancy at step `steps >= 0` and Hamming shell `d_h in 0..4`.
+dec q4_nonbacktracking_shell_prob(steps: trit, d_h: trit) -> trit_ratio:
+    q4_shell_select(q4_nonbacktracking_shell_dist(steps), d_h)
+
+## Compute exact step-4 non-backtracking `Q_4` Markov shell occupancy at Hamming distance `d_h in 0..4`.
+dec q4_nonbacktracking_step4_shell(d_h: trit) -> trit_ratio:
+    q4_nonbacktracking_shell_prob(4, d_h)
+
+## Audit discrete shell/ring odd-window duon-wavelet shedding versus seated `0_H` retention, failing closed if `seated` exceeds `c_close`.
+dec audit_ring_wavelet_shedding(p_d: trit, c_close: trit, seated: bool) -> RingWaveletAudit:
+    assert p_d >= 0 and c_close >= 1
+    assert not (seated and p_d > c_close)
+    let surplus = select(p_d > c_close, p_d - c_close, 0)
+    RingWaveletAudit(p_d, c_close, surplus, seated, true)

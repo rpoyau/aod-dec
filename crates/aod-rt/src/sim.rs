@@ -220,7 +220,6 @@ pub struct CarrierState {
     pub hinge_count: u64,
     pub shed_count: u64,
     pub ancestor_axis: Option<u8>,
-    pub consecutive_dwell: u8,
     pub chiral_pair: ChiralPair4,
     pub max_hamming_reached: u8,
     pub hamming_histogram: [u64; 5],
@@ -269,7 +268,6 @@ impl CarrierState {
             hinge_count: 0,
             shed_count: 0,
             ancestor_axis: None,
-            consecutive_dwell: 0,
             chiral_pair,
             max_hamming_reached: 0,
             hamming_histogram: [0; 5],
@@ -396,7 +394,11 @@ impl WaveletEventRecord {
 pub enum Q4WalkPolicy {
     #[default]
     Truncated3Tick,
-    MarkovNonBacktracking { max_dwell: u8 },
+    /// Genuine non-backtracking `Q_4` walk over all `nonbacktracking_neighbors` (no greedy
+    /// Hamming-distance filtering). Hinges across `0_H` once at least `hinge_after_steps`
+    /// outbound moves have occurred while off `start`, then walks freely until genuine return
+    /// to `start` certifies closure.
+    MarkovNonBacktracking { hinge_after_steps: u8 },
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -908,8 +910,13 @@ impl ChamberState {
                         }
                     }
                 }
-                Q4WalkPolicy::MarkovNonBacktracking { max_dwell } => {
-                    step_carrier_markov_q4(&self.chamber_name, carrier, self.tick, max_dwell)?;
+                Q4WalkPolicy::MarkovNonBacktracking { hinge_after_steps } => {
+                    step_carrier_markov_q4(
+                        &self.chamber_name,
+                        carrier,
+                        self.tick,
+                        hinge_after_steps,
+                    )?;
                 }
             }
         }
@@ -1175,7 +1182,6 @@ impl ChamberState {
                         hinge_count: 1,
                         shed_count: 0,
                         ancestor_axis: None,
-                        consecutive_dwell: 0,
                         chiral_pair: ChiralPair4::encode(TritLane2::Plus1, TritLane2::Minus1),
                         max_hamming_reached: 0,
                         hamming_histogram: [0; 5],
@@ -1454,7 +1460,7 @@ fn step_carrier_markov_q4(
     chamber_name: &str,
     carrier: &mut CarrierState,
     tick: u64,
-    max_dwell: u8,
+    hinge_after_steps: u8,
 ) -> CoreResult<()> {
     let start = carrier.trace.start;
     let seg_begin = carrier.trace.closures.last().map_or(0, |c| c.end);
@@ -1469,60 +1475,20 @@ fn step_carrier_markov_q4(
         .take_while(|ev| ev.kind != EventKind::Hinge)
         .filter(|ev| ev.kind == EventKind::Step)
         .count();
-    let threshold = max_dwell.max(1) as usize;
+    let threshold = hinge_after_steps.max(1) as usize;
 
-    if !has_hinged {
-        let at_antipode = carrier.q4.hamming_distance(start) == 4;
-        if at_antipode || (outbound_moves >= threshold && carrier.q4 != start) {
-            carrier.trace = carrier.trace.hinge()?;
-            carrier.hinge_count += 1;
-            carrier.chiral_pair = carrier.chiral_pair.phase_flip();
-            carrier.orient = carrier.orient.checked_neg();
-            carrier.ancestor_axis = None;
-            carrier.consecutive_dwell = 0;
-            return Ok(());
-        }
-
-        let neighbors = carrier.q4.nonbacktracking_neighbors(carrier.ancestor_axis);
-        let cur_d = carrier.q4.hamming_distance(start);
-        let mut candidates: Vec<(u8, Q4)> = neighbors
-            .iter()
-            .copied()
-            .filter(|&(_, nxt)| nxt.hamming_distance(start) > cur_d)
-            .collect();
-        if candidates.is_empty() {
-            candidates = neighbors;
-        }
-        let ticket_slot = select_deterministic_slot(
-            chamber_name,
-            carrier.q4,
-            carrier.q4.neighbors(),
-            carrier.dwell_blocked,
-            tick,
-            carrier.id,
-        )?;
-        let chosen = candidates[(ticket_slot + (tick as usize)) % candidates.len()];
-        let step_orient = T1::new(seg_orient.unwrap_or(carrier.orient.value()))?;
-        carrier.trace = carrier.trace.step(chosen.1, step_orient)?;
-        carrier.q4 = chosen.1;
-        carrier.ancestor_axis = Some(chosen.0);
-        carrier.consecutive_dwell = 0;
-        let d_h = carrier.q4.hamming_distance(start);
-        carrier.max_hamming_reached = carrier.max_hamming_reached.max(d_h);
-        carrier.hamming_histogram[d_h as usize] += 1;
+    if !has_hinged && outbound_moves >= threshold && carrier.q4 != start {
+        carrier.trace = carrier.trace.hinge()?;
+        carrier.hinge_count += 1;
+        carrier.chiral_pair = carrier.chiral_pair.phase_flip();
+        carrier.orient = carrier.orient.checked_neg();
+        carrier.ancestor_axis = None;
         return Ok(());
     }
 
+    // Genuine non-backtracking step over ALL non-backtracking Q_4 neighbors
+    // (no greedy Hamming-distance filtering toward antipode or start).
     let neighbors = carrier.q4.nonbacktracking_neighbors(carrier.ancestor_axis);
-    let cur_d = carrier.q4.hamming_distance(start);
-    let mut candidates: Vec<(u8, Q4)> = neighbors
-        .iter()
-        .copied()
-        .filter(|&(_, nxt)| nxt.hamming_distance(start) < cur_d)
-        .collect();
-    if candidates.is_empty() {
-        candidates = neighbors;
-    }
     let ticket_slot = select_deterministic_slot(
         chamber_name,
         carrier.q4,
@@ -1531,17 +1497,30 @@ fn step_carrier_markov_q4(
         tick,
         carrier.id,
     )?;
-    let chosen = candidates[(ticket_slot + (tick as usize)) % candidates.len()];
-    let return_orient = T1::new(-seg_orient.unwrap_or(-carrier.orient.value()))?;
-    carrier.trace = carrier.trace.step(chosen.1, return_orient)?;
+    // Deterministic integer mixer over ledger slot + walk state (zero floats, no distance bias).
+    let mut mix = (ticket_slot as u64)
+        .wrapping_add(tick.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        .wrapping_add(carrier.id.wrapping_mul(0xBF58_476D_1CE4_E5B9))
+        .wrapping_add((carrier.q4.value() as u64).wrapping_mul(0x94D0_49BB_1331_11EB))
+        .wrapping_add((carrier.trace.events.len() as u64).wrapping_mul(0x2545_F491_4F6C_DD1D));
+    mix ^= mix >> 30;
+    mix = mix.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    mix ^= mix >> 27;
+    let chosen = neighbors[(mix as usize) % neighbors.len()];
+
+    let step_orient = if !has_hinged {
+        T1::new(seg_orient.unwrap_or(carrier.orient.value()))?
+    } else {
+        T1::new(-seg_orient.unwrap_or(-carrier.orient.value()))?
+    };
+    carrier.trace = carrier.trace.step(chosen.1, step_orient)?;
     carrier.q4 = chosen.1;
     carrier.ancestor_axis = Some(chosen.0);
-    carrier.consecutive_dwell = 0;
     let d_h = carrier.q4.hamming_distance(start);
     carrier.max_hamming_reached = carrier.max_hamming_reached.max(d_h);
     carrier.hamming_histogram[d_h as usize] += 1;
 
-    if carrier.q4 == start {
+    if has_hinged && carrier.q4 == start {
         carrier.trace = carrier.trace.close()?;
         carrier.return_count += 1;
         carrier.dwell_blocked = false;
@@ -1874,29 +1853,72 @@ mod tests {
             .unwrap();
         let initial_pair = c1.chiral_pair;
         let mut chamber = ChamberState::new("MarkovLab", space, WallPolicy::Closed, vec![c1], Vec::new())
-            .with_walk_policy(Q4WalkPolicy::MarkovNonBacktracking { max_dwell: 4 });
-        // 4 outbound steps (d_H = 1..=4) + 1 hinge turnaround (0_H) + 4 return steps (d_H = 3..=0) = 9 ticks
-        for _ in 0..9 {
+            .with_walk_policy(Q4WalkPolicy::MarkovNonBacktracking {
+                hinge_after_steps: 4,
+            });
+
+        let mut saw_nonmonotonic_step = false;
+        let mut prev_d: Option<u8> = Some(0);
+        let mut prev_hinges = 0u64;
+        for _ in 0..160 {
             chamber.step().unwrap();
+            let c = &chamber.carriers[0];
+            let cur_d = c.q4.hamming_distance(c.trace.start);
+            if c.hinge_count == prev_hinges && c.trace.events.last().map(|e| e.kind) == Some(EventKind::Step) {
+                if let Some(pd) = prev_d {
+                    let seg_begin = c.trace.closures.last().map_or(0, |cl| cl.end);
+                    let in_outbound = !c.trace.events[seg_begin..]
+                        .iter()
+                        .any(|e| e.kind == EventKind::Hinge);
+                    // Non-monotonic move: stepping inward during outbound or outward after hinge.
+                    if (in_outbound && cur_d < pd) || (!in_outbound && cur_d > pd) {
+                        saw_nonmonotonic_step = true;
+                    }
+                }
+            }
+            prev_d = Some(cur_d);
+            prev_hinges = c.hinge_count;
+            if c.return_count >= 2 && c.hamming_histogram.iter().all(|&cnt| cnt >= 1) {
+                break;
+            }
         }
+
         let c = &chamber.carriers[0];
         assert_eq!(c.max_hamming_reached, 4);
-        assert_eq!(c.hinge_count, 1);
-        assert_eq!(c.return_count, 1);
-        assert_eq!(c.q4, Q4::new(0).unwrap());
-        assert_eq!(c.chiral_pair, initial_pair.phase_flip());
-        assert!(c.hamming_histogram.iter().all(|&cnt| cnt >= 1));
+        assert!(c.hinge_count >= 2, "expected >= 2 hinges, got {}", c.hinge_count);
+        assert!(c.return_count >= 2, "expected >= 2 closures, got {}", c.return_count);
+        assert!(
+            c.hamming_histogram.iter().all(|&cnt| cnt >= 1),
+            "expected all Q_4 shells 0..=4 visited, histogram={:?}",
+            c.hamming_histogram
+        );
+        assert!(
+            saw_nonmonotonic_step,
+            "expected genuine non-monotonic non-backtracking Q_4 steps rather than a hardwired geodesic"
+        );
+        let expected_pair = if c.hinge_count % 2 == 1 {
+            initial_pair.phase_flip()
+        } else {
+            initial_pair
+        };
+        assert_eq!(c.chiral_pair, expected_pair);
         c.trace.validate().unwrap();
 
-        // Second 9-tick cycle alternates polarity and closes cleanly at start again.
-        for _ in 0..9 {
-            chamber.step().unwrap();
+        // Verify strict non-backtracking between consecutive steps within the same branch.
+        let closure_ends: std::collections::BTreeSet<usize> =
+            c.trace.closures.iter().map(|cl| cl.end).collect();
+        for win in c.trace.events.windows(2) {
+            let (a, b) = (&win[0], &win[1]);
+            if a.kind == EventKind::Step
+                && b.kind == EventKind::Step
+                && !closure_ends.contains(&a.ordinal)
+            {
+                assert_ne!(
+                    b.target, a.source,
+                    "immediate backtracking edge {} -> {} -> {} forbidden",
+                    a.source, a.target, b.target
+                );
+            }
         }
-        let c2 = &chamber.carriers[0];
-        assert_eq!(c2.hinge_count, 2);
-        assert_eq!(c2.return_count, 2);
-        assert_eq!(c2.q4, Q4::new(0).unwrap());
-        assert_eq!(c2.chiral_pair, initial_pair);
-        c2.trace.validate().unwrap();
     }
 }
