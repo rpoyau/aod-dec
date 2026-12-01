@@ -6,7 +6,7 @@
 = Native Dec API Reference (Structs, Enums, and Functions) <sec:api-reference>
 
 #aod-paragraph("Setup.")
-This chapter is generated deterministically by `aodc doc` directly from the parsed AST and preserved `##!` / `##` doc comments of 15 pure balanced-ternary Dec modules (68 structs, 3 enums, 11 constants, 153 functions, and 2 `Q_ext` quarantined submodules). Dec exposes strictly exact balanced-ternary numeric types (`t1`, `trit`, `trit_ratio`), logical/domain primitives (`bool`, `q4`, `bytes`, `addr8`, `support`), and quarantined `Q_ext` externals; binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed widths, and `float`) remain strictly hidden inside the compiler and adaptive multi-bit LLVM JIT backend.
+This chapter is generated deterministically by `aodc doc` directly from the parsed AST and preserved `##!` / `##` doc comments of 15 pure balanced-ternary Dec modules (70 structs, 3 enums, 11 constants, 158 functions, and 2 `Q_ext` quarantined submodules). Dec exposes strictly exact balanced-ternary numeric types (`t1`, `trit`, `trit_ratio`), logical/domain primitives (`bool`, `q4`, `bytes`, `addr8`, `support`), and quarantined `Q_ext` externals; binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed widths, and `float`) remain strictly hidden inside the compiler and adaptive multi-bit LLVM JIT backend.
 
 #figure(
   kind: table,
@@ -31,7 +31,7 @@ This chapter is generated deterministically by `aodc doc` directly from the pars
     [`stdlib::aod::metrology`], [0], [19], [Conditional SI Metrology and Post-Freeze Display Quarantine (`stdlib::aod::metrology`).],
     [`stdlib::aod::sectors`], [17], [24], [Strictly Native Stage 2 / Stage 4 Sector Calculations (`stdlib::aod::sectors`).],
     [`stdlib::aod::trit`], [5], [12], [Pure Balanced-Ternary Arithmetic and Rational Standard Library (`stdlib::aod::trit`).],
-    [`stdlib::aod::wavelet`], [7], [15], [Closure Wavelets, Duon/Duad Seating, Recipient Lattice, and Exact Cyclotomic `Z_12` DFT (`stdlib::aod::wavelet`).],
+    [`stdlib::aod::wavelet`], [9], [20], [Closure Wavelets, Duon/Duad Seating, Recipient Lattice, and Exact Cyclotomic `Z_12` DFT (`stdlib::aod::wavelet`).],
     bottomrule,
   ),
 )<tab:api-module-index>
@@ -1762,6 +1762,41 @@ Accumulator context used by `fold` during exact 12-point cyclotomic DFT and Pars
   bottomrule,
 )
 
+=== Struct `Coord0BeatPair`
+
+Counter-chiral and co-chiral Coord-0 beat ratios comparing `1:0:0::6` and `1:1:0::6` against the outer `1:2:6` shell.
+
+#table(
+  columns: (auto, auto, 1fr),
+  align: (left, left, left),
+  toprule,
+  [*Field*], [*Type*], [*Description*],
+  midrule,
+  [`protium_counter`], [`trit_ratio`], [Counter-chiral beat ratio for canonical `1:0:0::6` (`61/52`).],
+  [`deuterium_counter`], [`trit_ratio`], [Counter-chiral beat ratio for fused `1:1:0::6` (`137/76`).],
+  [`protium_co`], [`trit_ratio`], [Co-chiral sum beat ratio for canonical `1:0:0::6` (`61/70`).],
+  [`deuterium_co`], [`trit_ratio`], [Co-chiral sum beat ratio for fused `1:1:0::6` (`137/198`).],
+  bottomrule,
+)
+
+=== Struct `RingWaveletAudit`
+
+Ring-scale wavelet shedding audit pairing pressure, closure ceiling, surplus, and `0_H` hinge retention.
+
+#table(
+  columns: (auto, auto, 1fr),
+  align: (left, left, left),
+  toprule,
+  [*Field*], [*Type*], [*Description*],
+  midrule,
+  [`p_d`], [`trit`], [Window-clipped pressure `P^D`.],
+  [`c_close`], [`trit`], [Closure capacity ceiling `C_close`.],
+  [`x_shedding`], [`trit`], [Emitted shedding surplus `X_shedding` (`0` when seated inside closure).],
+  [`seated`], [`bool`], [Whether the duad is seated inside the ring enclosure.],
+  [`has_hinge_0h`], [`bool`], [Mandatory `0_H` structural hinge retention flag (`true`).],
+  bottomrule,
+)
+
 === Enum `DuonVariant`
 
 Enumeration of the 12 declared Duon closure-wavelet structural variants.
@@ -1825,6 +1860,11 @@ Seating state of a Duon/Duad pair across a mediating `0_H` hinge.
   [`dft_z12_mode`], [`(signal: [trit], m: trit) -> Cyclo12`], [Compute exact normalized `Z_12` DFT mode `(1/12) * sum_{t=0..11} signal[t] * zeta_12^(-m * t)`.],
   [`parseval_step`], [`(ctx: DftCtx, m: trit) -> DftCtx`], [Accumulate exact squared modulus `mode * conj(mode)` for mode `m` into the Parseval total.],
   [`dft_z12_parseval`], [`(signal: [trit]) -> Cyclo12`], [Compute the exact float-free Parseval sum `sum_{m=0..11} |v_hat(m)|^2` in `Q(zeta_12)`.],
+  [`coord0_counter_chiral_beats`], [`(rd_protium: trit, rd_neutron: trit, rd_dimon: trit) -> Coord0BeatPair`], [Compute exact Coord-0 beat ratios from positive reflection durations `rd_protium > rd_dimon` and `rd_neutron > rd_protium`.],
+  [`shell_transition_delta`], [`(n_upper: trit, m_lower: trit) -> trit_ratio`], [Compute exact native shell transition difference `1/m_lower^2 - 1/n_upper^2` without external frequency exports.],
+  [`balmer_normalized_ratio`], [`(n_upper: trit) -> trit_ratio`], [Compute normalized Balmer optical transition ratio relative to the H-alpha `3 -> 2` line (`5/36`).],
+  [`q4_nonbacktracking_step4_shell`], [`(0: trit) -> trit_ratio` \ `(1: trit) -> trit_ratio` \ `(2: trit) -> trit_ratio` \ `(3: trit) -> trit_ratio` \ `(4: trit) -> trit_ratio` \ `(_: trit) -> trit_ratio`], [Exact step-4 non-backtracking `Q_4` Markov shell occupancy by Hamming distance `d_H in 0..4`.],
+  [`audit_ring_wavelet_shedding`], [`(p_d: trit, c_close: trit, seated: bool) -> RingWaveletAudit`], [Evaluate planetary-ring duon-wavelet shedding versus seated duad retention while preserving `0_H`.],
   bottomrule,
 )
 

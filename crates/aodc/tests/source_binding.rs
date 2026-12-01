@@ -669,8 +669,8 @@ fn pure_wave_dec_v2_repository_guard() {
     dec_files.sort();
     assert_eq!(
         dec_files.len(),
-        54,
-        "expected exactly 54 clean-break .dec files in repository, found {}",
+        55,
+        "expected exactly 55 clean-break .dec files in repository, found {}",
         dec_files.len()
     );
 
@@ -722,7 +722,7 @@ fn pure_wave_dec_v2_repository_guard() {
             );
         }
     }
-    assert_eq!(positive_count, 47, "expected 47 positive clean-break .dec files");
+    assert_eq!(positive_count, 48, "expected 48 positive clean-break .dec files");
     assert_eq!(negative_count, 7, "expected 7 negative-control clean-break .dec files");
 
     // 2. Scan all inline ```dec and ```dec-fail blocks in docs/manual/**/*.typ

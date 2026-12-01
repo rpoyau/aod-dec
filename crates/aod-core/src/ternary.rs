@@ -352,6 +352,19 @@ impl Q4 {
         }
     }
 
+    /// Directed non-backtracking hypercube neighbors `(axis, neighbor)`,
+    /// omitting `incoming_axis` when `Some(ax)` so paths never immediately invert.
+    pub fn nonbacktracking_neighbors(self, incoming_axis: Option<u8>) -> Vec<(u8, Q4)> {
+        let mut out = Vec::with_capacity(if incoming_axis.is_some() { 3 } else { 4 });
+        for axis in 0..4u8 {
+            if incoming_axis == Some(axis) {
+                continue;
+            }
+            out.push((axis, Q4(self.0 ^ (1u8 << axis))));
+        }
+        out
+    }
+
     pub fn render(self) -> String {
         format!("q4({})", self.0)
     }
@@ -495,4 +508,228 @@ pub fn render_bytes_literal(bs: &[u8]) -> String {
     }
     out.push('"');
     out
+}
+
+/// 2-bit balanced-ternary lane discriminating `0_D` dwell (`00`) from `0_H` hinge (`11`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[repr(u8)]
+pub enum TritLane2 {
+    Dwell0 = 0b00,
+    Plus1 = 0b01,
+    Minus1 = 0b10,
+    Hinge0 = 0b11,
+}
+
+impl TritLane2 {
+    pub const fn from_code_masked(code: u8) -> Self {
+        match code & 0b11 {
+            0b00 => Self::Dwell0,
+            0b01 => Self::Plus1,
+            0b10 => Self::Minus1,
+            _ => Self::Hinge0,
+        }
+    }
+
+    pub fn from_code(code: u8) -> CoreResult<Self> {
+        if code > 0b11 {
+            return Err(CoreError::DomainError(format!(
+                "2-bit trit lane code out of range: {code}"
+            )));
+        }
+        Ok(Self::from_code_masked(code))
+    }
+
+    #[inline]
+    pub const fn code(self) -> u8 {
+        self as u8
+    }
+
+    #[inline]
+    pub const fn signed_val(self) -> i8 {
+        match self {
+            Self::Plus1 => 1,
+            Self::Minus1 => -1,
+            Self::Dwell0 | Self::Hinge0 => 0,
+        }
+    }
+
+    #[inline]
+    pub const fn is_structural_hinge(self) -> bool {
+        matches!(self, Self::Hinge0)
+    }
+
+    /// O(1) chirality negation: swaps `01 <-> 10` while keeping `00` (`0_D`) and `11` (`0_H`) fixed.
+    #[inline]
+    pub const fn phase_flip(self) -> Self {
+        match self {
+            Self::Dwell0 => Self::Dwell0,
+            Self::Plus1 => Self::Minus1,
+            Self::Minus1 => Self::Plus1,
+            Self::Hinge0 => Self::Hinge0,
+        }
+    }
+}
+
+/// 4-bit `(lead, lag)` chiral pair nibble covering all 16 2-lane balanced-ternary states.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct ChiralPair4(pub u8);
+
+impl ChiralPair4 {
+    #[inline]
+    pub const fn encode(lead: TritLane2, lag: TritLane2) -> Self {
+        Self(((lag.code() & 0b11) << 2) | (lead.code() & 0b11))
+    }
+
+    pub fn new(raw: u8) -> CoreResult<Self> {
+        if raw >= 16 {
+            return Err(CoreError::DomainError(format!(
+                "ChiralPair4 value outside 0..15: {raw}"
+            )));
+        }
+        Ok(Self(raw))
+    }
+
+    #[inline]
+    pub const fn raw(self) -> u8 {
+        self.0 & 0x0F
+    }
+
+    #[inline]
+    pub const fn lead(self) -> TritLane2 {
+        TritLane2::from_code_masked(self.0 & 0b11)
+    }
+
+    #[inline]
+    pub const fn lag(self) -> TritLane2 {
+        TritLane2::from_code_masked((self.0 >> 2) & 0b11)
+    }
+
+    #[inline]
+    pub const fn decode(self) -> (TritLane2, TritLane2) {
+        (self.lead(), self.lag())
+    }
+
+    #[inline]
+    pub const fn delta_chi_lag(self) -> i8 {
+        self.lead().signed_val() - self.lag().signed_val()
+    }
+
+    #[inline]
+    pub const fn net_current(self) -> i8 {
+        self.lead().signed_val() + self.lag().signed_val()
+    }
+
+    #[inline]
+    pub const fn is_chiral_balanced(self) -> bool {
+        self.net_current() == 0
+    }
+
+    #[inline]
+    pub const fn has_hinge(self) -> bool {
+        self.lead().is_structural_hinge() || self.lag().is_structural_hinge()
+    }
+
+    #[inline]
+    pub const fn phase_flip(self) -> Self {
+        Self::encode(self.lead().phase_flip(), self.lag().phase_flip())
+    }
+}
+
+/// Exact non-backtracking Markov occupancy across the 5 Hamming shells `d_H in 0..=4`
+/// of the 64-state directed `Q_4` incidence graph `(v, incoming_axis)` after `steps` transitions.
+pub fn nonbacktracking_q4_shell_distribution(steps: usize) -> CoreResult<[crate::ratio::Ratio; 5]> {
+    use crate::ratio::Ratio;
+
+    if steps == 0 {
+        return Ok([
+            Ratio::one(),
+            Ratio::zero(),
+            Ratio::zero(),
+            Ratio::zero(),
+            Ratio::zero(),
+        ]);
+    }
+    let mut probs = vec![Ratio::zero(); 64];
+    let init_w = Ratio::from_i64(1, 4)?;
+    for (axis, next_v) in Q4::new(0)?.nonbacktracking_neighbors(None) {
+        let idx = ((next_v.value() as usize) << 2) | (axis as usize);
+        probs[idx] = init_w.clone();
+    }
+    let step_w = Ratio::from_i64(1, 3)?;
+    for _ in 1..steps {
+        let mut next_probs = vec![Ratio::zero(); 64];
+        for idx in 0..64usize {
+            if probs[idx].is_zero() {
+                continue;
+            }
+            let v = Q4::new((idx >> 2) as u8)?;
+            let anc = (idx & 3) as u8;
+            let contrib = probs[idx].clone() * step_w.clone();
+            for (next_axis, next_v) in v.nonbacktracking_neighbors(Some(anc)) {
+                let next_idx = ((next_v.value() as usize) << 2) | (next_axis as usize);
+                next_probs[next_idx] = next_probs[next_idx].clone() + contrib.clone();
+            }
+        }
+        probs = next_probs;
+    }
+
+    let mut shells = [
+        Ratio::zero(),
+        Ratio::zero(),
+        Ratio::zero(),
+        Ratio::zero(),
+        Ratio::zero(),
+    ];
+    for v in 0..16u8 {
+        let d_h = (v.count_ones()) as usize;
+        let mut mass = Ratio::zero();
+        for anc in 0..4usize {
+            mass = mass + probs[((v as usize) << 2) | anc].clone();
+        }
+        shells[d_h] = shells[d_h].clone() + mass;
+    }
+    Ok(shells)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ratio::Ratio;
+
+    #[test]
+    fn chiral_pair4_covers_all_16_states_and_preserves_hinges() {
+        for raw in 0..16u8 {
+            let pair = ChiralPair4::new(raw).unwrap();
+            let flipped = pair.phase_flip();
+            assert_eq!(flipped.phase_flip(), pair);
+            assert_eq!(flipped.has_hinge(), pair.has_hinge());
+            assert_eq!(flipped.net_current(), -pair.net_current());
+        }
+        let open_duon = ChiralPair4::encode(TritLane2::Dwell0, TritLane2::Hinge0);
+        assert!(open_duon.has_hinge());
+        assert_eq!(open_duon.phase_flip(), open_duon);
+
+        let seated_duad = ChiralPair4::encode(TritLane2::Plus1, TritLane2::Hinge0);
+        assert!(seated_duad.has_hinge());
+        assert_eq!(seated_duad.net_current(), 1);
+        assert_eq!(seated_duad.phase_flip().net_current(), -1);
+    }
+
+    #[test]
+    fn nonbacktracking_q4_distribution_exact_shells() {
+        let d0 = nonbacktracking_q4_shell_distribution(0).unwrap();
+        assert_eq!(d0[0], Ratio::one());
+
+        let d4 = nonbacktracking_q4_shell_distribution(4).unwrap();
+        assert_eq!(d4[0], Ratio::from_i64(1, 9).unwrap());
+        assert_eq!(d4[1], Ratio::zero());
+        assert_eq!(d4[2], Ratio::from_i64(2, 3).unwrap());
+        assert_eq!(d4[3], Ratio::zero());
+        assert_eq!(d4[4], Ratio::from_i64(2, 9).unwrap());
+
+        let sum = d4
+            .iter()
+            .fold(Ratio::zero(), |acc, x| acc + x.clone());
+        assert_eq!(sum, Ratio::one());
+    }
 }

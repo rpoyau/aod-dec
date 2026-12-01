@@ -216,8 +216,9 @@ fn ac02_zero_transitional_v2_and_45_file_6hook_audit_dec_sweep() {
         }
     }
 
-    // 3. Sweep all 47 positive clean-break `.dec` files:
-    //    7 `examples/first_principles/*.dec` + 8 `stdlib/aod/*.dec` + 11 `manual_examples/*.dec`
+    // 3. Sweep all 48 positive clean-break `.dec` files:
+    //    7 `examples/first_principles/*.dec` + 1 `examples/fractal_shells/*.dec`
+    //    + 8 `stdlib/aod/*.dec` + 11 `manual_examples/*.dec`
     //    + 6 `tests/fixtures/v2_smoke/*.dec` + 4 `tests/fixtures/v2_bench/*.dec`
     //    + 10 `tests/fixtures/v3_examples/*.dec` + 1 `self_host/aodc_self.dec`!
     let read_dec_dir = |rel: &str| -> Vec<PathBuf> {
@@ -230,6 +231,7 @@ fn ac02_zero_transitional_v2_and_45_file_6hook_audit_dec_sweep() {
         v
     };
     let fp_files = read_dec_dir("examples/first_principles");
+    let fractal_files = read_dec_dir("examples/fractal_shells");
     let stdlib_files = read_dec_dir("stdlib/aod");
     let manual_files = read_dec_dir("manual_examples");
     let smoke_files = read_dec_dir("tests/fixtures/v2_smoke");
@@ -237,14 +239,16 @@ fn ac02_zero_transitional_v2_and_45_file_6hook_audit_dec_sweep() {
     let v3_files = read_dec_dir("tests/fixtures/v3_examples");
     let self_host_file = vec![root.join("self_host/aodc_self.dec")];
     assert_eq!(fp_files.len(), 7);
+    assert_eq!(fractal_files.len(), 1);
     assert_eq!(stdlib_files.len(), 8);
     assert_eq!(manual_files.len(), 11);
     assert_eq!(smoke_files.len(), 6);
     assert_eq!(bench_files.len(), 4);
     assert_eq!(v3_files.len(), 10);
 
-    let all_47: Vec<&PathBuf> = fp_files
+    let all_pos: Vec<&PathBuf> = fp_files
         .iter()
+        .chain(&fractal_files)
         .chain(&stdlib_files)
         .chain(&manual_files)
         .chain(&smoke_files)
@@ -252,9 +256,9 @@ fn ac02_zero_transitional_v2_and_45_file_6hook_audit_dec_sweep() {
         .chain(&v3_files)
         .chain(&self_host_file)
         .collect();
-    assert_eq!(all_47.len(), 47);
+    assert_eq!(all_pos.len(), 48);
 
-    for p in all_47 {
+    for p in all_pos {
         let raw = fs::read_to_string(p).unwrap();
         if stdlib_files.contains(p) {
             let loaded = aodc::modules::load_from_source_with_options(

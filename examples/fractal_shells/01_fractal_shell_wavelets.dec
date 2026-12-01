@@ -1,0 +1,53 @@
+##! Scale-Invariant Concentric Shell Ladder, Non-Backtracking Q_4 Markov Shells, and Localized Duon-Wavelet Packets.
+##!
+##! Verifies Coord-0 counter-chiral beats (`61/52` vs `137/76`), exact step-4 non-backtracking `Q_4`
+##! Hamming shell occupancy (`1/9`, `0`, `2/3`, `0`, `2/9`), Balmer normalized optical transitions
+##! (`1/1`, `27/20`, `189/125`, `8/5`), planetary ring gap shedding vs seated duad retention across
+##! `0_H`, and opposing-chiral current cancellation with retained packet histories (`2`).
+
+use stdlib::aod::wavelet:
+    DuadSeat, audit_ring_wavelet_shedding, balmer_normalized_ratio, cancel_opposing_currents, coord0_counter_chiral_beats, q4_nonbacktracking_step4_shell, seat_duad, shell_transition_delta
+
+dec main:
+    () -> trit:
+        let beats = coord0_counter_chiral_beats(61, 137, 9)
+        assert (beats.protium_counter == 61/52tr)
+        assert (beats.deuterium_counter == 137/76tr)
+        assert (beats.protium_co == 61/70tr)
+        assert (beats.deuterium_co == 137/198tr)
+        let p0 = q4_nonbacktracking_step4_shell(0)
+        let p1 = q4_nonbacktracking_step4_shell(1)
+        let p2 = q4_nonbacktracking_step4_shell(2)
+        let p3 = q4_nonbacktracking_step4_shell(3)
+        let p4 = q4_nonbacktracking_step4_shell(4)
+        assert (((((p0 == 1/9tr) and (p1 == 0/1tr)) and (p2 == 2/3tr)) and (p3 == 0/1tr)) and (p4 == 2/9tr))
+        assert (((((p0 + p1) + p2) + p3) + p4) == 1/1tr)
+        let d32 = shell_transition_delta(3, 2)
+        assert (d32 == 5/36tr)
+        let r3 = balmer_normalized_ratio(3)
+        let r4 = balmer_normalized_ratio(4)
+        let r5 = balmer_normalized_ratio(5)
+        let r6 = balmer_normalized_ratio(6)
+        assert ((((r3 == 1/1tr) and (r4 == 27/20tr)) and (r5 == 189/125tr)) and (r6 == 8/5tr))
+        let ring_gap = audit_ring_wavelet_shedding(27, 24, false)
+        let ring_seated = audit_ring_wavelet_shedding(18, 18, true)
+        assert ((ring_gap.x_shedding == 3) and ring_gap.has_hinge_0h)
+        assert ((ring_seated.x_shedding == 0) and ring_seated.has_hinge_0h)
+        let duad = seat_duad(1, 1, true)
+        assert ((duad.seat == DuadSeat::SeatedDuad) and duad.has_hinge_0h)
+        let opp = cancel_opposing_currents(1, -1)
+        assert ((opp.net_current == 0) and (opp.retained_histories == 2))
+        emit beats.protium_counter
+        emit beats.deuterium_counter
+        emit p0
+        emit p2
+        emit p4
+        emit r3
+        emit r4
+        emit r5
+        emit r6
+        emit ring_gap.x_shedding
+        emit ring_seated.x_shedding
+        emit opp.net_current
+        emit opp.retained_histories
+        return 0

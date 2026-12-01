@@ -2,9 +2,9 @@ name: AOD-DEC Clean-Break & Self-Host CI
 
 on:
   push:
-    branches: ["main", "v3/clear-integration-blockers", "v3/ternary-rank-selfhost", "v2/native-reference-engine", "v2/zero-python-evolution"]
+    branches: ["main", "v3/clear-integration-blockers", "v3/ternary-rank-selfhost", "v3/pure-trit-layer-and-typst-docs", "v3/markov-q4-and-fractal-shell-wavelets", "v2/native-reference-engine", "v2/zero-python-evolution"]
   pull_request:
-    branches: ["main", "v3/clear-integration-blockers", "v3/ternary-rank-selfhost", "v2/native-reference-engine", "v2/zero-python-evolution"]
+    branches: ["main", "v3/clear-integration-blockers", "v3/ternary-rank-selfhost", "v3/pure-trit-layer-and-typst-docs", "v3/markov-q4-and-fractal-shell-wavelets", "v2/native-reference-engine", "v2/zero-python-evolution"]
 
 permissions:
   contents: read
@@ -52,14 +52,15 @@ jobs:
           ./target/release/aodc test tests/fixtures/v2_smoke
           ./target/release/aodc test manual_examples
           ./target/release/aodc test examples/first_principles
-          for f in examples/first_principles/*.dec; do
+          ./target/release/aodc test examples/fractal_shells
+          for f in examples/first_principles/*.dec examples/fractal_shells/*.dec; do
             ./target/release/aodc fmt --check "$f"
           done
           ./target/release/aodc doc --check -o docs/manual/chapters/07_api_reference.typ stdlib/aod examples/first_principles
 
-      - name: Audit all 47 positive Clean-Break .dec files via 6-hook native auditor (aodc audit-dec --json)
+      - name: Audit all positive Clean-Break .dec files via 6-hook native auditor (aodc audit-dec --json)
         run: |
-          for f in examples/first_principles/*.dec stdlib/aod/*.dec manual_examples/*.dec tests/fixtures/v2_smoke/*.dec tests/fixtures/v2_bench/*.dec tests/fixtures/v3_examples/*.dec self_host/aodc_self.dec; do
+          for f in examples/first_principles/*.dec examples/fractal_shells/*.dec stdlib/aod/*.dec manual_examples/*.dec tests/fixtures/v2_smoke/*.dec tests/fixtures/v2_bench/*.dec tests/fixtures/v3_examples/*.dec self_host/aodc_self.dec; do
             ./target/release/aodc audit-dec --json "$f"
           done
 

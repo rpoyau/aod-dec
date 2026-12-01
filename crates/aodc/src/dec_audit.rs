@@ -29,7 +29,7 @@ pub const DEC_AUDIT_SCHEMA: &str = "aod.dec.audit.v1";
 /// Sheddic route invariant (§5.17.5): positive shedding excess requires an even enclosure route `>= 2`.
 #[inline]
 pub fn verify_sheddic_route(x_shedding: i64, target_enclosure: u8) -> bool {
-    x_shedding <= 0 || (target_enclosure >= 2 && target_enclosure.is_multiple_of(2))
+    x_shedding <= 0 || (target_enclosure >= 2 && (target_enclosure & 1) == 0)
 }
 
 /// FRG cross-return field-ring identity (§5.17.9): `t_cross - t_zero == c_cross`.
@@ -1060,7 +1060,7 @@ fn audit_call(
                 _ => None,
             };
             if let (Some(xs), Some(enc)) = (xs_opt, enc_opt) {
-                if xs.is_positive() && (enc < 2 || !enc.is_multiple_of(2)) {
+                if xs.is_positive() && (enc < 2 || (enc & 1) != 0) {
                     acc.sheddic_path_audit.record(format!(
                         "line {line}: sheddic route audit failed: x_shedding={xs} > 0 requires even enclosure >= 2, got {enc}"
                     ));
@@ -1325,7 +1325,7 @@ fn audit_folded_builtin(cb_leaf: &str, cb_args: &[FoldVal], line: usize, acc: &m
                 _ => None,
             };
             if let Some(enc) = enc_opt {
-                if xs.is_positive() && (enc < 2 || !enc.is_multiple_of(2)) {
+                if xs.is_positive() && (enc < 2 || (enc & 1) != 0) {
                     acc.sheddic_path_audit.record(format!(
                         "line {line}: sheddic route audit failed: x_shedding={xs} > 0 requires even enclosure >= 2, got {enc}"
                     ));
