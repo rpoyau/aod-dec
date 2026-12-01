@@ -1465,7 +1465,7 @@ pub fn exact_unpack_t9_bits(bits: u64) -> Result<BigInt, String> {
 }
 
 pub fn exact_verify_sheddic_route(x_shed: &BigInt, target_enclosure: u8) -> bool {
-    !x_shed.is_positive() || (target_enclosure >= 2 && (target_enclosure & 1) == 0)
+    !x_shed.is_positive() || (target_enclosure >= 2 && target_enclosure.is_multiple_of(2))
 }
 
 pub fn exact_verify_sheddic_route_int(x_shed: &BigInt, target_enclosure: &BigInt) -> bool {

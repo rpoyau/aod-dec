@@ -669,8 +669,8 @@ fn pure_wave_dec_v2_repository_guard() {
     dec_files.sort();
     assert_eq!(
         dec_files.len(),
-        55,
-        "expected exactly 55 clean-break .dec files in repository, found {}",
+        56,
+        "expected exactly 56 clean-break .dec files in repository, found {}",
         dec_files.len()
     );
 
@@ -722,7 +722,7 @@ fn pure_wave_dec_v2_repository_guard() {
             );
         }
     }
-    assert_eq!(positive_count, 48, "expected 48 positive clean-break .dec files");
+    assert_eq!(positive_count, 49, "expected 49 positive clean-break .dec files");
     assert_eq!(negative_count, 7, "expected 7 negative-control clean-break .dec files");
 
     // 2. Scan all inline ```dec and ```dec-fail blocks in docs/manual/**/*.typ
@@ -766,5 +766,65 @@ fn pure_wave_dec_v2_repository_guard() {
         inline_blocks_scanned, 14,
         "expected 14 inline dec/dec-fail blocks across docs/manual"
     );
+}
+
+#[test]
+fn rust_stage0_bootstrap_only_no_new_domain_code_guard() {
+    use aod_core::sha256::Sha256;
+
+    let root = repo_root();
+
+    // 1. Frozen PR #14 Stage-0 boundary: no new domain/simulation Rust may be added to
+    //    `ternary.rs`, `wavelet.rs`, or `sim.rs` (all new models live strictly in pure `.dec`).
+    let frozen_stage0_files = [
+        (
+            "crates/aod-core/src/ternary.rs",
+            "da9976f57f153ed62343f99a3fc9d751a08ae242a0c723081ebdc2dd6a87766f",
+        ),
+        (
+            "crates/aod-core/src/wavelet.rs",
+            "815e5b568909215bd474968a562ff0a364ceb6eaf8e1b4acf096cba0d87a4737",
+        ),
+        (
+            "crates/aod-rt/src/sim.rs",
+            "41999ce69242520c7ca354207417030357474417e821b7a985bbd4cb2fd796ac",
+        ),
+    ];
+    for (rel, expected_sha) in frozen_stage0_files {
+        let bytes = std::fs::read(root.join(rel))
+            .unwrap_or_else(|e| panic!("failed to read frozen Stage-0 Rust file {rel}: {e}"));
+        let actual_sha = Sha256::digest_hex(&bytes);
+        assert_eq!(
+            actual_sha, expected_sha,
+            "Rust Stage-0 bootstrap-only violation: {rel} drifted from frozen Stage-0 baseline (new domain/simulation logic must live in pure `.dec`)"
+        );
+    }
+
+    // 2. Forbid post-PR-14 domain/Markov simulation symbols anywhere in `crates/aod-core/src` or `crates/aod-rt/src`.
+    let forbidden_rust_domain_syms = [
+        "Q4WalkPolicy",
+        "MarkovNonBacktracking",
+        "DuonWaveletPacket",
+        "superpose_opposing_wavelets",
+        "balmer_normalized_ratio",
+        "coord0_counter_chiral_beats",
+        "nonbacktracking_q4_shell_distribution",
+    ];
+    for dir_rel in ["crates/aod-core/src", "crates/aod-rt/src"] {
+        for entry in std::fs::read_dir(root.join(dir_rel)).unwrap() {
+            let p = entry.unwrap().path();
+            if p.extension().and_then(|s| s.to_str()) != Some("rs") {
+                continue;
+            }
+            let txt = std::fs::read_to_string(&p).unwrap();
+            for sym in forbidden_rust_domain_syms {
+                assert!(
+                    !txt.contains(sym),
+                    "Rust Stage-0 bootstrap-only violation: forbidden domain symbol `{sym}` found in {}",
+                    p.display()
+                );
+            }
+        }
+    }
 }
 

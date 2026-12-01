@@ -50,7 +50,7 @@ to execute double-build deterministic PDF compilation (`--root . --creation-time
 `pdfimages -list` against the compiled PDFs without installing LLVM in the Typst job.
 
 #aod-paragraph("Falsification and Declared Limits.")
-Four explicit limits remain permanently enforced and auditable (#tabref("tab:verification-matrix")):
+Five explicit limits remain permanently enforced and auditable (#tabref("tab:verification-matrix")):
 1. *No Universal Seconds-Per-Bip Constant:* native AOD cadence ratios stay dimensionless exact rationals;
    all SI frequencies, post-freeze Higgs energy maps, and rounding displays remain quarantined behind
    `quarantine Q_ext` (`R01`/`R02`).
@@ -63,3 +63,7 @@ Four explicit limits remain permanently enforced and auditable (#tabref("tab:ver
 4. *No Fabricated Local PDF Claims:* local offline runs never claim to have executed `typst compile`; PDF
    determinism and zero-raster checks are gated in CI and unit-tested offline on synthetic valid and hostile
    PDF byte streams.
+5. *Rust Strictly Stage-0 Self-Host Bootstrap Only:* new AOD domain models, Markovian stochastic kernels, and
+   transparent chamber simulations are forbidden in `crates/`; they live exclusively in pure balanced-ternary
+   `.dec` (`stdlib/aod/` and `examples/fractal_shells/`), enforced by `rust_stage0_bootstrap_only_no_new_domain_code_guard`
+   and compiled directly by the self-hosted `stage2` ELF64 binary (`self_host/aodc_self.dec`).

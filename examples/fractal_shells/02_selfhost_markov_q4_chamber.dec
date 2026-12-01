@@ -1,0 +1,146 @@
+##! Self-Hosted Pure-Dec Transparent Non-Backtracking Q_4 Markov Chamber & Duon-Wavelet Simulation.
+##!
+##! Zero Rust runtime, zero external stdlib imports: compiles and executes directly via the
+##! self-hosted `stage2` ELF64 compiler (`self_host/aodc_self.dec`) as well as `aodc`, verifying
+##! 2-to-1 SWAR `ChiralPair` (`00=0_D`, `01=+1`, `10=-1`, `11=0_H`), genuine non-monotonic
+##! non-backtracking `Q_4` traversal across all 5 Hamming shells with `0` backtrack violations,
+##! exact 108-trajectory (`4 * 3^3`) step-4 ensemble parity `(12, 0, 72, 0, 24) / 108 = (1/9, 0, 2/3, 0, 2/9)`,
+##! and opposing-chiral duon-wavelet packet cancellation with retained standing pressure (`36`).
+
+struct ChiralPair:
+    lead: trit
+    lag: trit
+
+struct MarkovState:
+    seed: trit
+    hinge_after: trit
+    q4: trit
+    incoming_axis: trit
+    has_hinged: bool
+    outbound_steps: trit
+    hinge_count: trit
+    return_count: trit
+    max_hamming: trit
+    chiral: ChiralPair
+    h0: trit
+    h1: trit
+    h2: trit
+    h3: trit
+    h4: trit
+    nonmono: trit
+    backtracks: trit
+
+struct Ensemble4:
+    c0: trit
+    c1: trit
+    c2: trit
+    c3: trit
+    c4: trit
+
+dec lane_signed:
+    (1: trit) -> trit:
+        return 1
+    (2: trit) -> trit:
+        return -1
+    (_: trit) -> trit:
+        return 0
+
+dec lane_flip:
+    (1: trit) -> trit:
+        return 2
+    (2: trit) -> trit:
+        return 1
+    (code: trit) -> trit:
+        return code
+
+dec pair_flip:
+    (p: ChiralPair) -> ChiralPair:
+        return ChiralPair(lane_flip(p.lead), lane_flip(p.lag))
+
+dec pair_net:
+    (p: ChiralPair) -> trit:
+        return (lane_signed(p.lead) + lane_signed(p.lag))
+
+dec pair_has_hinge:
+    (p: ChiralPair) -> bool:
+        return ((p.lead == 3) or (p.lag == 3))
+
+dec q4_hamming:
+    (v: trit) -> trit:
+        return ((((v % 2) + ((v // 2) % 2)) + ((v // 4) % 2)) + ((v // 8) % 2))
+
+dec q4_flip_axis:
+    (v: trit, axis: trit) -> trit:
+        let bit_w = select((axis == 0), 1, select((axis == 1), 2, select((axis == 2), 4, 8)))
+        let is_set = ((v // bit_w) % 2)
+        return select((is_set == 1), (v - bit_w), (v + bit_w))
+
+dec q4_pick_axis:
+    (incoming: trit, slot: trit) -> trit:
+        let pos_slot = select((slot < 0), -slot, slot)
+        let c3 = (pos_slot % 3)
+        return select((incoming < 0), (pos_slot % 4), select((c3 >= incoming), (c3 + 1), c3))
+
+dec q4_mix:
+    (seed: trit, tick: trit, v: trit, anc: trit, cyc: trit) -> trit:
+        let raw = ((((((seed * 131) + (tick * 977)) + (v * 353)) + ((anc + 2) * 193)) + (cyc * 617)) % 1000003)
+        let m = (((((raw * raw) + (tick * 37)) + (v * 11)) + (seed * 7)) % 1000003)
+        return select((m < 0), -m, m)
+
+dec markov_step:
+    (st: MarkovState, tick: trit) -> MarkovState:
+        let do_hinge = ((not st.has_hinged and (st.outbound_steps >= st.hinge_after)) and (st.q4 != 0))
+        let slot = q4_mix(st.seed, tick, st.q4, st.incoming_axis, st.return_count)
+        let nxt_ax = q4_pick_axis(st.incoming_axis, slot)
+        let nxt_q4 = q4_flip_axis(st.q4, nxt_ax)
+        let cur_d = q4_hamming(st.q4)
+        let nxt_d = q4_hamming(nxt_q4)
+        let is_nm = select(not st.has_hinged, (nxt_d < cur_d), (nxt_d > cur_d))
+        let bad_bt = select(((st.incoming_axis >= 0) and (nxt_ax == st.incoming_axis)), 1, 0)
+        let closes = (st.has_hinged and (nxt_q4 == 0))
+        let stepped = MarkovState(st.seed, st.hinge_after, nxt_q4, select(closes, -1, nxt_ax), select(closes, false, st.has_hinged), select(closes, 0, select(st.has_hinged, st.outbound_steps, (st.outbound_steps + 1))), st.hinge_count, select(closes, (st.return_count + 1), st.return_count), select((nxt_d > st.max_hamming), nxt_d, st.max_hamming), st.chiral, (st.h0 + select((nxt_d == 0), 1, 0)), (st.h1 + select((nxt_d == 1), 1, 0)), (st.h2 + select((nxt_d == 2), 1, 0)), (st.h3 + select((nxt_d == 3), 1, 0)), (st.h4 + select((nxt_d == 4), 1, 0)), (st.nonmono + select(is_nm, 1, 0)), (st.backtracks + bad_bt))
+        let hinged = MarkovState(st.seed, st.hinge_after, st.q4, -1, true, st.outbound_steps, (st.hinge_count + 1), st.return_count, st.max_hamming, pair_flip(st.chiral), st.h0, st.h1, st.h2, st.h3, st.h4, st.nonmono, st.backtracks)
+        return select(do_hinge, hinged, stepped)
+
+dec ensemble4_one:
+    (acc: Ensemble4, idx: trit) -> Ensemble4:
+        let a1 = q4_pick_axis(-1, idx)
+        let v1 = q4_flip_axis(0, a1)
+        let a2 = q4_pick_axis(a1, (idx // 4))
+        let v2 = q4_flip_axis(v1, a2)
+        let a3 = q4_pick_axis(a2, (idx // 12))
+        let v3 = q4_flip_axis(v2, a3)
+        let a4 = q4_pick_axis(a3, (idx // 36))
+        let v4 = q4_flip_axis(v3, a4)
+        let d4 = q4_hamming(v4)
+        return Ensemble4((acc.c0 + select((d4 == 0), 1, 0)), (acc.c1 + select((d4 == 1), 1, 0)), (acc.c2 + select((d4 == 2), 1, 0)), (acc.c3 + select((d4 == 3), 1, 0)), (acc.c4 + select((d4 == 4), 1, 0)))
+
+dec main:
+    () -> trit:
+        let open_duon = ChiralPair(0, 3)
+        let seated = ChiralPair(1, 3)
+        let opp = pair_flip(seated)
+        assert (pair_has_hinge(open_duon) and pair_has_hinge(seated))
+        assert (pair_has_hinge(opp) and ((pair_flip(open_duon).lead == 0) and (pair_flip(open_duon).lag == 3)))
+        let net_cur = ((18 * pair_net(seated)) + (18 * pair_net(opp)))
+        let standing = (18 + 18)
+        assert ((net_cur == 0) and (standing == 36))
+        let init_walk = MarkovState(17, 4, 0, -1, false, 0, 0, 0, 0, seated, 0, 0, 0, 0, 0, 0, 0)
+        let walk = fold(range_seq(1, 161), init_walk, markov_step)
+        assert (walk.max_hamming == 4)
+        assert ((walk.hinge_count >= 2) and (walk.return_count >= 2))
+        assert (((((walk.h0 >= 1) and (walk.h1 >= 1)) and (walk.h2 >= 1)) and (walk.h3 >= 1)) and (walk.h4 >= 1))
+        assert ((walk.nonmono >= 1) and (walk.backtracks == 0))
+        let exp_lead = select(((walk.hinge_count % 2) == 1), 2, 1)
+        assert ((walk.chiral.lead == exp_lead) and (walk.chiral.lag == 3))
+        let ens = fold(range_seq(0, 108), Ensemble4(0, 0, 0, 0, 0), ensemble4_one)
+        assert (((((ens.c0 == 12) and (ens.c1 == 0)) and (ens.c2 == 72)) and (ens.c3 == 0)) and (ens.c4 == 24))
+        assert (((((ens.c0 + ens.c1) + ens.c2) + ens.c3) + ens.c4) == 108)
+        emit walk.max_hamming
+        emit walk.backtracks
+        emit ens.c0
+        emit ens.c2
+        emit ens.c4
+        emit net_cur
+        emit standing
+        return 0

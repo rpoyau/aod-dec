@@ -157,5 +157,34 @@ dec main() -> trit:
     );
     assert!(!hw_elf.exists());
 
+    // 5. Compile and execute the pure-Dec Markov Q_4 chamber simulation directly via stage2 ELF64 (zero Rust!)
+    let markov_src = root.join("examples/fractal_shells/02_selfhost_markov_q4_chamber.dec");
+    let markov_expected =
+        std::fs::read_to_string(root.join("examples/fractal_shells/02_selfhost_markov_q4_chamber.stdout"))
+            .expect("read 02_selfhost_markov_q4_chamber.stdout");
+    let markov_elf = tmp_dir.join("markov_q4_chamber_stage2.elf");
+    let compile_markov = Command::new(&stage2_bin)
+        .args([&markov_src, &markov_elf])
+        .output()
+        .expect("compile 02_selfhost_markov_q4_chamber.dec via stage2");
+    assert!(
+        compile_markov.status.success(),
+        "stage2 failed to compile 02_selfhost_markov_q4_chamber.dec: stderr={}",
+        String::from_utf8_lossy(&compile_markov.stderr)
+    );
+    let run_markov = Command::new(&markov_elf)
+        .output()
+        .expect("execute stage2-emitted markov_q4_chamber ELF64");
+    assert!(
+        run_markov.status.success(),
+        "stage2-emitted markov_q4_chamber ELF64 exited nonzero: {:?}",
+        run_markov.status
+    );
+    let actual_stdout = String::from_utf8(run_markov.stdout).unwrap();
+    assert_eq!(
+        actual_stdout, markov_expected,
+        "stage2-compiled 02_selfhost_markov_q4_chamber.dec stdout mismatch"
+    );
+
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

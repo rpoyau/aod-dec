@@ -34,6 +34,7 @@ const TK_WHERE: trit = 17
 const TK_AND: trit = 18
 const TK_OR: trit = 19
 const TK_NOT: trit = 20
+const TK_RETURN: trit = 21
 
 const TK_LPAREN: trit = 30
 const TK_RPAREN: trit = 31
@@ -1656,7 +1657,11 @@ dec classify_word_len456(w: bytes, wl: trit, e: bytes) -> Tok:
             select(
                 w == b"assert",
                 Tok(TK_ASSERT, 0, e),
-                select(w == b"struct", Tok(TK_STRUCT, 0, e), Tok(TK_IDENT, 0, w)),
+                select(
+                    w == b"struct",
+                    Tok(TK_STRUCT, 0, e),
+                    select(w == b"return", Tok(TK_RETURN, 0, e), Tok(TK_IDENT, 0, w)),
+                ),
             ),
         ),
     )
@@ -3322,7 +3327,11 @@ dec compile_stmt(env: CgEnv, pos: trit) -> StmtOut:
             select(
                 k == TK_EMIT,
                 compile_emit_stmt(env, pos + 1),
-                compile_expr_stmt(env, pos),
+                select(
+                    k == TK_RETURN,
+                    compile_expr_stmt(env, pos + 1),
+                    compile_expr_stmt(env, pos),
+                ),
             ),
         ),
     )

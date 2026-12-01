@@ -216,8 +216,8 @@ fn ac02_zero_transitional_v2_and_45_file_6hook_audit_dec_sweep() {
         }
     }
 
-    // 3. Sweep all 48 positive clean-break `.dec` files:
-    //    7 `examples/first_principles/*.dec` + 1 `examples/fractal_shells/*.dec`
+    // 3. Sweep all 49 positive clean-break `.dec` files:
+    //    7 `examples/first_principles/*.dec` + 2 `examples/fractal_shells/*.dec`
     //    + 8 `stdlib/aod/*.dec` + 11 `manual_examples/*.dec`
     //    + 6 `tests/fixtures/v2_smoke/*.dec` + 4 `tests/fixtures/v2_bench/*.dec`
     //    + 10 `tests/fixtures/v3_examples/*.dec` + 1 `self_host/aodc_self.dec`!
@@ -239,7 +239,7 @@ fn ac02_zero_transitional_v2_and_45_file_6hook_audit_dec_sweep() {
     let v3_files = read_dec_dir("tests/fixtures/v3_examples");
     let self_host_file = vec![root.join("self_host/aodc_self.dec")];
     assert_eq!(fp_files.len(), 7);
-    assert_eq!(fractal_files.len(), 1);
+    assert_eq!(fractal_files.len(), 2);
     assert_eq!(stdlib_files.len(), 8);
     assert_eq!(manual_files.len(), 11);
     assert_eq!(smoke_files.len(), 6);
@@ -256,7 +256,7 @@ fn ac02_zero_transitional_v2_and_45_file_6hook_audit_dec_sweep() {
         .chain(&v3_files)
         .chain(&self_host_file)
         .collect();
-    assert_eq!(all_pos.len(), 48);
+    assert_eq!(all_pos.len(), 49);
 
     for p in all_pos {
         let raw = fs::read_to_string(p).unwrap();

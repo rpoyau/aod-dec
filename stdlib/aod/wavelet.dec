@@ -264,6 +264,89 @@ struct RingWaveletAudit:
     ## Mandatory `0_H` structural hinge retention flag (`true`).
     has_hinge_0h: bool
 
+## Canonical 2-bit balanced-ternary lane code (`0=0_D`, `1=+1`, `2=-1`, `3=0_H`) for a `(lead, lag)` chiral pair.
+struct ChiralPair:
+    ## Lead 2-bit balanced-ternary lane code in `0..3`.
+    lead: trit
+    ## Lag 2-bit balanced-ternary lane code in `0..3`.
+    lag: trit
+
+## Localized duon wavelet packet tracking concentric rank `rank_r`, window `[win_start, win_end]`, chiral pair, and standing amplitude.
+struct DuonWaveletPacket:
+    ## Concentric fractal shell rank `r >= 0`.
+    rank_r: trit
+    ## Ordered window start coordinate (`win_start < win_end`).
+    win_start: trit
+    ## Ordered window end coordinate.
+    win_end: trit
+    ## Two-lane balanced-ternary chiral pair carrying `0_H` structural hinge status.
+    chiral: ChiralPair
+    ## Wavelet packet amplitude.
+    amplitude: trit
+    ## Whether the packet is seated inside its enclosure.
+    seated: bool
+
+## Outcome of opposing-chiral duon-wavelet superposition preserving standing pressure and `0_H` hinges.
+struct WaveletSuperposition:
+    ## Propagating net signed current after superposition (`0` on exact opposition).
+    net_current: trit
+    ## Strictly non-negative retained standing pressure sum `|a| + |b|`.
+    retained_standing_pressure: trit
+    ## Number of superposed packets (`2`).
+    packet_count: trit
+    ## Whether every participating packet retains a `0_H` structural hinge.
+    all_preserve_hinge: bool
+
+## Pure-Dec state of a genuine non-backtracking `Q_4` Markovian walk with `0_H` hinge reversals and closure tracking.
+struct Q4MarkovWalkState:
+    ## Deterministic ledger seed key (zero hidden RNG).
+    seed: trit
+    ## Minimum outbound steps off origin before a `0_H` hinge reversal.
+    hinge_after: trit
+    ## Current hypercube vertex index in `0..15`.
+    q4: trit
+    ## Most recent traversed axis in `0..3`, or `-1` at origin / immediately after a `0_H` hinge.
+    incoming_axis: trit
+    ## Whether the active cycle has crossed its mediating `0_H` hinge.
+    has_hinged: bool
+    ## Outbound move count in the active cycle before hinge.
+    outbound_steps: trit
+    ## Total committed `0_H` hinge reversals.
+    hinge_count: trit
+    ## Total genuine closures upon returning to `q4 == 0` after hinging.
+    return_count: trit
+    ## Maximum Hamming distance `d_H in 0..4` attained.
+    max_hamming: trit
+    ## Active `(lead, lag)` chiral pair flipped at each `0_H` hinge.
+    chiral: ChiralPair
+    ## Visit count at shell `d_H = 0`.
+    h0: trit
+    ## Visit count at shell `d_H = 1`.
+    h1: trit
+    ## Visit count at shell `d_H = 2`.
+    h2: trit
+    ## Visit count at shell `d_H = 3`.
+    h3: trit
+    ## Visit count at shell `d_H = 4`.
+    h4: trit
+    ## Count of non-monotonic `d_H` moves proving unbiased non-geodesic traversal.
+    nonmonotonic_steps: trit
+    ## Count of immediate edge reversals within a branch (invariant: `0`).
+    backtrack_violations: trit
+
+## Accumulator for pure-Dec multi-trajectory 4-step non-backtracking `Q_4` Markov ensemble counts.
+struct Q4EnsembleAcc:
+    ## Count of trajectories landing on shell `d_H = 0`.
+    c0: trit
+    ## Count of trajectories landing on shell `d_H = 1`.
+    c1: trit
+    ## Count of trajectories landing on shell `d_H = 2`.
+    c2: trit
+    ## Count of trajectories landing on shell `d_H = 3`.
+    c3: trit
+    ## Count of trajectories landing on shell `d_H = 4`.
+    c4: trit
+
 ## Compute exact Coord-0 beat ratios from positive reflection durations `rd_protium > rd_dimon` and `rd_neutron > rd_protium`.
 dec coord0_counter_chiral_beats(rd_protium: trit, rd_neutron: trit, rd_dimon: trit) -> Coord0BeatPair:
     assert rd_dimon >= 1 and rd_protium > rd_dimon and rd_neutron > rd_protium
@@ -351,3 +434,182 @@ dec audit_ring_wavelet_shedding(p_d: trit, c_close: trit, seated: bool) -> RingW
     assert not (seated and p_d > c_close)
     let surplus = select(p_d > c_close, p_d - c_close, 0)
     RingWaveletAudit(p_d, c_close, surplus, seated, true)
+
+## Signed balanced-ternary value of a 2-bit lane code (`0=0_D -> 0`, `1=+1 -> 1`, `2=-1 -> -1`, `3=0_H -> 0`).
+dec trit_lane_signed:
+    (1: trit) -> trit:
+        1
+    (2: trit) -> trit:
+        -1
+    (_: trit) -> trit:
+        0
+
+## Chirality negation of a 2-bit lane code swapping `1 <-> 2` while preserving `0` (`0_D`) and `3` (`0_H`).
+dec trit_lane_flip:
+    (1: trit) -> trit:
+        2
+    (2: trit) -> trit:
+        1
+    (code: trit) -> trit:
+        code
+
+## Construct a validated 2-lane `ChiralPair` with `lead, lag in 0..3`.
+dec chiral_pair_encode(lead: trit, lag: trit) -> ChiralPair:
+    assert lead >= 0 and lead <= 3 and lag >= 0 and lag <= 3
+    ChiralPair(lead, lag)
+
+## Flip polarity of a `ChiralPair` while preserving `0_D` (`0`) and `0_H` (`3`) lanes.
+dec chiral_pair_flip(p: ChiralPair) -> ChiralPair:
+    ChiralPair(trit_lane_flip(p.lead), trit_lane_flip(p.lag))
+
+## Net signed current `signed(lead) + signed(lag)` of a `ChiralPair`.
+dec chiral_pair_net_current(p: ChiralPair) -> trit:
+    trit_lane_signed(p.lead) + trit_lane_signed(p.lag)
+
+## Return `true` iff either lane of `p` holds a `0_H` structural hinge (`code == 3`).
+dec chiral_pair_has_hinge(p: ChiralPair) -> bool:
+    p.lead == 3 or p.lag == 3
+
+## Superpose two localized duon-wavelet packets cleanly, cancelling opposing current while retaining standing pressure and `0_H` hinges.
+dec superpose_two_wavelets(a: DuonWaveletPacket, b: DuonWaveletPacket) -> WaveletSuperposition:
+    assert a.win_start < a.win_end and b.win_start < b.win_end
+    let net = chiral_pair_net_current(a.chiral) * a.amplitude + chiral_pair_net_current(b.chiral) * b.amplitude
+    let abs_a = select(a.amplitude < 0, -a.amplitude, a.amplitude)
+    let abs_b = select(b.amplitude < 0, -b.amplitude, b.amplitude)
+    let hinges = chiral_pair_has_hinge(a.chiral) and chiral_pair_has_hinge(b.chiral)
+    WaveletSuperposition(net, abs_a + abs_b, 2, hinges)
+
+## Exact Hamming weight `d_H in 0..4` of a `Q_4` vertex `v in 0..15` in pure balanced-ternary arithmetic.
+dec q4_hamming(v: trit) -> trit:
+    assert v >= 0 and v <= 15
+    (v % 2) + ((v // 2) % 2) + ((v // 4) % 2) + ((v // 8) % 2)
+
+## Flip hypercube coordinate `axis in 0..3` of `Q_4` vertex `v in 0..15` using pure arithmetic.
+dec q4_flip_axis(v: trit, axis: trit) -> trit:
+    assert v >= 0 and v <= 15 and axis >= 0 and axis <= 3
+    let bit_w = select(axis == 0, 1, select(axis == 1, 2, select(axis == 2, 4, 8)))
+    let is_set = (v // bit_w) % 2
+    select(is_set == 1, v - bit_w, v + bit_w)
+
+## Select a non-backtracking `Q_4` axis strictly distinct from `incoming_axis` (`-1` permits all 4 axes).
+dec q4_pick_nonbacktracking_axis(incoming_axis: trit, slot: trit) -> trit:
+    let pos_slot = select(slot < 0, -slot, slot)
+    let cand3 = pos_slot % 3
+    select(
+        incoming_axis < 0,
+        pos_slot % 4,
+        select(cand3 >= incoming_axis, cand3 + 1, cand3)
+    )
+
+## Deterministic integer transition mixer over walk state (zero floats, zero Hamming-distance bias).
+dec q4_ledger_mix(seed: trit, tick: trit, v: trit, anc: trit, cycles: trit) -> trit:
+    let raw = (seed * 131 + tick * 977 + v * 353 + (anc + 2) * 193 + cycles * 617) % 1000003
+    let mixed = (raw * raw + tick * 37 + v * 11 + seed * 7) % 1000003
+    select(mixed < 0, -mixed, mixed)
+
+## Advance one tick of a transparent pure-Dec non-backtracking `Q_4` Markovian walk with `0_H` hinge reversals.
+dec q4_markov_walk_step(st: Q4MarkovWalkState, tick: trit) -> Q4MarkovWalkState:
+    let do_hinge = (not st.has_hinged) and (st.outbound_steps >= st.hinge_after) and (st.q4 != 0)
+    let slot = q4_ledger_mix(st.seed, tick, st.q4, st.incoming_axis, st.return_count)
+    let nxt_axis = q4_pick_nonbacktracking_axis(st.incoming_axis, slot)
+    let nxt_q4 = q4_flip_axis(st.q4, nxt_axis)
+    let cur_d = q4_hamming(st.q4)
+    let nxt_d = q4_hamming(nxt_q4)
+    let is_nonmono = select(not st.has_hinged, nxt_d < cur_d, nxt_d > cur_d)
+    let back_bad = select((st.incoming_axis >= 0) and (nxt_axis == st.incoming_axis), 1, 0)
+    let closes = st.has_hinged and (nxt_q4 == 0)
+    let step_state = Q4MarkovWalkState(
+        st.seed,
+        st.hinge_after,
+        nxt_q4,
+        select(closes, -1, nxt_axis),
+        select(closes, false, st.has_hinged),
+        select(closes, 0, select(st.has_hinged, st.outbound_steps, st.outbound_steps + 1)),
+        st.hinge_count,
+        select(closes, st.return_count + 1, st.return_count),
+        select(nxt_d > st.max_hamming, nxt_d, st.max_hamming),
+        st.chiral,
+        st.h0 + select(nxt_d == 0, 1, 0),
+        st.h1 + select(nxt_d == 1, 1, 0),
+        st.h2 + select(nxt_d == 2, 1, 0),
+        st.h3 + select(nxt_d == 3, 1, 0),
+        st.h4 + select(nxt_d == 4, 1, 0),
+        st.nonmonotonic_steps + select(is_nonmono, 1, 0),
+        st.backtrack_violations + back_bad
+    )
+    let hinge_state = Q4MarkovWalkState(
+        st.seed,
+        st.hinge_after,
+        st.q4,
+        -1,
+        true,
+        st.outbound_steps,
+        st.hinge_count + 1,
+        st.return_count,
+        st.max_hamming,
+        chiral_pair_flip(st.chiral),
+        st.h0,
+        st.h1,
+        st.h2,
+        st.h3,
+        st.h4,
+        st.nonmonotonic_steps,
+        st.backtrack_violations
+    )
+    select(do_hinge, hinge_state, step_state)
+
+## Run a transparent pure-Dec non-backtracking `Q_4` Markovian walk for `ticks >= 1` ticks.
+dec run_q4_markov_walk(seed: trit, hinge_after: trit, ticks: trit) -> Q4MarkovWalkState:
+    assert hinge_after >= 1 and ticks >= 1
+    let init = Q4MarkovWalkState(
+        seed,
+        hinge_after,
+        0,
+        -1,
+        false,
+        0,
+        0,
+        0,
+        0,
+        chiral_pair_encode(1, 3),
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+    )
+    fold(range_seq(1, ticks + 1), init, q4_markov_walk_step)
+
+## Accumulate one 4-step non-backtracking `Q_4` trajectory `traj_idx` into `Q4EnsembleAcc`.
+dec q4_ensemble_step4_one(acc: Q4EnsembleAcc, traj_idx: trit) -> Q4EnsembleAcc:
+    let a1 = q4_pick_nonbacktracking_axis(-1, traj_idx)
+    let v1 = q4_flip_axis(0, a1)
+    let a2 = q4_pick_nonbacktracking_axis(a1, traj_idx // 4)
+    let v2 = q4_flip_axis(v1, a2)
+    let a3 = q4_pick_nonbacktracking_axis(a2, traj_idx // 12)
+    let v3 = q4_flip_axis(v2, a3)
+    let a4 = q4_pick_nonbacktracking_axis(a3, traj_idx // 36)
+    let v4 = q4_flip_axis(v3, a4)
+    let d4 = q4_hamming(v4)
+    Q4EnsembleAcc(
+        acc.c0 + select(d4 == 0, 1, 0),
+        acc.c1 + select(d4 == 1, 1, 0),
+        acc.c2 + select(d4 == 2, 1, 0),
+        acc.c3 + select(d4 == 3, 1, 0),
+        acc.c4 + select(d4 == 4, 1, 0)
+    )
+
+## Enumerate the exact 108-trajectory (`4 * 3 * 3 * 3`) non-backtracking 4-step `Q_4` ensemble as exact `trit_ratio` occupancies.
+dec run_q4_markov_ensemble_step4(num_trajectories: trit) -> Q4ShellDistribution:
+    assert num_trajectories >= 1
+    let init = Q4EnsembleAcc(0, 0, 0, 0, 0)
+    let out = fold(range_seq(0, num_trajectories), init, q4_ensemble_step4_one)
+    Q4ShellDistribution(
+        trit_ratio(out.c0, num_trajectories),
+        trit_ratio(out.c1, num_trajectories),
+        trit_ratio(out.c2, num_trajectories),
+        trit_ratio(out.c3, num_trajectories),
+        trit_ratio(out.c4, num_trajectories)
+    )
