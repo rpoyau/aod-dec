@@ -1,0 +1,105 @@
+# Pure `num`-only Q_4 Hypercube Geometry & Exact Non-Backtracking Markov Kernel (`stdlib::num::q4`)
+# ZERO lower numeric primitives (`trit`, `t1`, `int`, `ratio`, `trit_ratio`, `b8`, `b64`, `float`); ZERO coercions.
+
+enum Q4Parity:
+    EvenShell
+    OddShell
+
+struct Q4DirectedState:
+    s0_in: num
+    s1_out: num
+    s1_in: num
+    s2_out: num
+    s2_in: num
+    s3_out: num
+    s3_in: num
+    s4_out: num
+
+struct Q4ShellDist:
+    p0: num
+    p1: num
+    p2: num
+    p3: num
+    p4: num
+
+dec q4_bit(v: num, axis: num) -> num:
+    select(
+        axis == 0,
+        v % 2,
+        select(
+            axis == 1,
+            (v // 2) % 2,
+            select(axis == 2, (v // 4) % 2, (v // 8) % 2),
+        ),
+    )
+
+dec q4_flip_axis(v: num, axis: num) -> num:
+    assert v >= 0 and v <= 15 and axis >= 0 and axis <= 3
+    let w = select(axis == 0, 1, select(axis == 1, 2, select(axis == 2, 4, 8)))
+    select(q4_bit(v, axis) == 1, v - w, v + w)
+
+dec q4_hamming(v: num) -> num:
+    assert v >= 0 and v <= 15
+    q4_bit(v, 0) + q4_bit(v, 1) + q4_bit(v, 2) + q4_bit(v, 3)
+
+dec q4_parity(v: num) -> Q4Parity:
+    select(q4_hamming(v) % 2 == 0, Q4Parity::EvenShell, Q4Parity::OddShell)
+
+dec q4_pick_nonback_axis(incoming_axis: num, slot: num) -> num:
+    let pos_slot = abs(slot)
+    let cand3 = pos_slot % 3
+    select(
+        incoming_axis < 0,
+        pos_slot % 4,
+        select(cand3 >= incoming_axis, cand3 + 1, cand3),
+    )
+
+dec q4_markov_step(s: Q4DirectedState) -> Q4DirectedState:
+    let next_s0_in = s.s1_in * (1 / 3)
+    let next_s1_out = s.s0_in
+    let next_s1_in = s.s2_out * (1 / 3) + s.s2_in * (2 / 3)
+    let next_s2_out = s.s1_out + s.s1_in * (2 / 3)
+    let next_s2_in = s.s3_out * (2 / 3) + s.s3_in
+    let next_s3_out = s.s2_out * (2 / 3) + s.s2_in * (1 / 3)
+    let next_s3_in = s.s4_out
+    let next_s4_out = s.s3_out * (1 / 3)
+    Q4DirectedState(
+        next_s0_in,
+        next_s1_out,
+        next_s1_in,
+        next_s2_out,
+        next_s2_in,
+        next_s3_out,
+        next_s3_in,
+        next_s4_out,
+    )
+
+dec q4_shell_dist(steps: num) -> Q4ShellDist:
+    assert steps >= 0
+    let s1 = Q4DirectedState(0, 1, 0, 0, 0, 0, 0, 0)
+    let st = select(steps <= 1, s1, walk(s1, steps - 1, q4_markov_step))
+    select(
+        steps == 0,
+        Q4ShellDist(1, 0, 0, 0, 0),
+        Q4ShellDist(
+            st.s0_in,
+            st.s1_out + st.s1_in,
+            st.s2_out + st.s2_in,
+            st.s3_out + st.s3_in,
+            st.s4_out,
+        ),
+    )
+
+dec q4_shell_prob:
+    (d: Q4ShellDist, 0: num) -> num:
+        d.p0
+    (d: Q4ShellDist, 1: num) -> num:
+        d.p1
+    (d: Q4ShellDist, 2: num) -> num:
+        d.p2
+    (d: Q4ShellDist, 3: num) -> num:
+        d.p3
+    (d: Q4ShellDist, 4: num) -> num:
+        d.p4
+    (_: Q4ShellDist, _: num) -> num:
+        0

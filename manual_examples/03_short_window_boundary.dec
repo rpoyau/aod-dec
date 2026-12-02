@@ -9,7 +9,7 @@ use stdlib::aod::boundary:
     scoped_channel_flux, stokes_cancellation, proton_support,
     electron_support, saddle_337_support
 
-dec main() -> int:
+dec main() -> trit:
     # 1. 11-bin Dimonhexon double-slit cross-return delta_3 tally
     let ds = double_slit_eval()
     assert ds.sum_t0 == 410 and ds.sum_cx == 38 and ds.sum_tx == 448 and ds.sum_obs == 448
@@ -36,10 +36,10 @@ dec main() -> int:
 
     # 4. Moving boundary (8 - 3 + 2 = 7), scoped channel (4/1, -4/1), Stokes cancellation (0/1)
     let mov = moving_boundary_flux(8, 3, 2)
-    let phi_fwd = scoped_channel_flux(3, 5, 4, 1/3r)
-    let phi_rev = scoped_channel_flux(3, 5, 4, -1/3r)
+    let phi_fwd = scoped_channel_flux(3, 5, 4, 1/3tr)
+    let phi_rev = scoped_channel_flux(3, 5, 4, -1/3tr)
     let stokes = stokes_cancellation(phi_fwd, phi_rev)
-    assert mov == 7 and phi_fwd == 4/1r and phi_rev == -4/1r and stokes == 0/1r
+    assert mov == 7 and phi_fwd == 4/1tr and phi_rev == -4/1tr and stokes == 0/1tr
 
     # 5. Native proton (3:3:6) and electron (1:2:6) support accessors
     let p_sup = proton_support()

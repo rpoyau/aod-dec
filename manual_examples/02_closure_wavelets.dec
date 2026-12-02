@@ -9,7 +9,7 @@ use stdlib::aod::wavelet:
     DUON_VARIANT_COUNT, DuadSeat, seat_duad, count_cuts_window,
     cancel_opposing_currents, dft_z12_mode, dft_z12_parseval
 
-dec main() -> int:
+dec main() -> trit:
     # 1. 12 canonical Duon variants & same-current Duad seating (eq:duad-same-current)
     assert DUON_VARIANT_COUNT == 12
     let seated = seat_duad(1, 1, true)
@@ -59,14 +59,14 @@ dec main() -> int:
     let cad_35 = native_cadence_ratio(b"a", 3, b"r", 5, true, 2)
     let cad_0 = native_cadence_ratio(b"a", 0, b"r", 10, true, 2)
     let sc = single_contact_association(b"w1", b"p1", b"r1", (0, 4], 1)
-    assert cad_35 == 3/5r and cad_0 == 0/1r and sc.is_cadence_ratio == false
+    assert cad_35 == 3/5tr and cad_0 == 0/1tr and sc.is_cadence_ratio == false
 
     # 7. Exact cyclotomic Z_12 DFT on pulse {0, 4, 8} over Q[x]/(x^4 - x^2 + 1) (ZERO floats!)
     let pulse = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]
     let m3 = dft_z12_mode(pulse, 3)
-    assert m3.c0 == 1/4r and m3.c1 == 0/1r and m3.c2 == 0/1r and m3.c3 == 0/1r
+    assert m3.c0 == 1/4tr and m3.c1 == 0/1tr and m3.c2 == 0/1tr and m3.c3 == 0/1tr
     let pars = dft_z12_parseval(pulse)
-    assert pars.c0 == 1/4r and pars.c1 == 0/1r and pars.c2 == 0/1r and pars.c3 == 0/1r
+    assert pars.c0 == 1/4tr and pars.c1 == 0/1tr and pars.c2 == 0/1tr and pars.c3 == 0/1tr
 
     emit DUON_VARIANT_COUNT
     emit seated.seat

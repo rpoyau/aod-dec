@@ -1,0 +1,44 @@
+{
+  "schema": "aod.selfhost.num_witnesses.v1",
+  "model_status": "DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED",
+  "coord0_alpha_beat": "61/52",
+  "coord0_mu_beat": "137/76",
+  "balmer_4_to_2": "27/20",
+  "balmer_5_to_2": "189/125",
+  "chamber_open_24": {
+    "ticks": 24,
+    "carriers": 2,
+    "resonant_contacts": 5,
+    "shed_events": 42,
+    "returns": 1,
+    "hinges": 2,
+    "backtrack_violations": 0,
+    "observer_back_reaction_bytes": 0,
+    "state_digest": "664094811815258491"
+  },
+  "chamber_reflective_48": {
+    "ticks": 48,
+    "returns": 3,
+    "hinges": 9,
+    "backtrack_violations": 0,
+    "observer_back_reaction_bytes": 0,
+    "state_digest": "87402033755607018"
+  },
+  "markov_q4": {
+    "step4_p0": "1/9",
+    "step4_p2": "2/3",
+    "step4_p4": "2/9",
+    "step40_p0": "168856465056775105/1350851717672992089",
+    "step40_p2": "871696100/1162261467",
+    "step40_p4": "168856464652038284/1350851717672992089",
+    "analytical_tv_step4": "25/432",
+    "analytical_tv_step10": "871/314928",
+    "stochastic_steps": 4800,
+    "stochastic_closures": 301,
+    "stochastic_backtracks": 0,
+    "stochastic_tv_4800": "7/4800",
+    "stochastic_p0_4800": "301/4800",
+    "stochastic_p2_4800": "1801/4800",
+    "stochastic_p4_4800": "149/2400"
+  }
+}

@@ -1,0 +1,76 @@
+# Self-Hosted Pure-`num` `aod-net` Stream I/O Daemon & Client (`tools/selfhost/aod_net_daemon.dec`)
+# Mounts `accept_stream`, `connect_stream`, `read_stream_line`, `write_stream_bytes`,
+# `read_stream_frame`, and `write_stream_frame` strictly under `aod::sys` on `stage2` ELF64.
+# Usage: aod_net_daemon server <sock_path_or_/net/bus>
+#        aod_net_daemon client <sock_path>
+
+use aod::sys:
+    cli_args, sha256_hex, num_to_bytes,
+    accept_stream, connect_stream, read_stream_line, write_stream_bytes, read_stream_frame, write_stream_frame
+use stdlib::num::q4:
+    q4_shell_dist
+use stdlib::num::text:
+    join_bytes
+
+dec serve_loop(bus: bytes, rem: num) -> num:
+    select(
+        rem <= 0,
+        0,
+        serve_one_cmd(bus, rem),
+    )
+
+dec serve_one_cmd(bus: bytes, rem: num) -> num:
+    let line = read_stream_line(bus, 8192)
+    select(
+        len(line) == 0 or line == b"QUIT\n",
+        finish_bye(bus),
+        handle_cmd_line(bus, line, rem),
+    )
+
+dec finish_bye(bus: bytes) -> num:
+    let _w = write_stream_bytes(bus, b"BYE\n")
+    0
+
+dec handle_cmd_line(bus: bytes, line: bytes, rem: num) -> num:
+    let d4 = q4_shell_dist(4)
+    let resp = select(
+        line == b"STATUS\n",
+        join_bytes([b"OK ", num_to_bytes(d4.p0), b" ", num_to_bytes(d4.p2), b" ", num_to_bytes(d4.p4), b"\n"]),
+        join_bytes([b"OK ", sha256_hex(line), b"\n"]),
+    )
+    let _w = write_stream_bytes(bus, resp)
+    serve_loop(bus, rem - 1)
+
+dec run_server(bus: bytes) -> num:
+    assert accept_stream(bus)
+    let _rc = serve_loop(bus, 16)
+    let frm = read_stream_frame(bus, 8192)
+    let _wf = select(
+        len(frm) > 0,
+        write_stream_frame(bus, join_bytes([b"ACK:", sha256_hex(frm)])),
+        0,
+    )
+    0
+
+dec run_client(sock: bytes) -> num:
+    assert connect_stream(sock)
+    let _w1 = write_stream_bytes(sock, b"STATUS\n")
+    let r1 = read_stream_line(sock, 8192)
+    assert r1 == b"OK 1/9 2/3 2/9\n"
+    let _w2 = write_stream_bytes(sock, b"QUIT\n")
+    let r2 = read_stream_line(sock, 8192)
+    assert r2 == b"BYE\n"
+    let _w3 = write_stream_frame(sock, b"DN03_WAVELET_0H")
+    let rf = read_stream_frame(sock, 8192)
+    assert rf == join_bytes([b"ACK:", sha256_hex(b"DN03_WAVELET_0H")])
+    emit rf
+    0
+
+dec main() -> num:
+    let args = cli_args()
+    assert len(args) >= 3
+    select(
+        args[1] == b"server",
+        run_server(args[2]),
+        run_client(args[2]),
+    )

@@ -1,6 +1,6 @@
 # Compiler input: exact occurrence classification, followed by exact host current assembly.
 # mode 0 packs orientation and flags; mode 1 computes swept membership.
-dec coefficient(mode: int, left: int, right: int, available: int, kind: int) -> int:
+dec coefficient(mode: trit, left: trit, right: trit, available: trit, kind: trit) -> trit:
     assert mode == 0 or mode == 1
     assert left == 0 or left == 1
     assert right == 0 or right == 1
@@ -18,5 +18,5 @@ dec coefficient(mode: int, left: int, right: int, available: int, kind: int) -> 
         orientation,
     )
 
-dec main() -> int:
+dec main() -> trit:
     coefficient(0, 1, 0, 1, 0)

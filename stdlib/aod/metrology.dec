@@ -1,100 +1,129 @@
-# AOD Manual M3 (PRs #45/#46) — Conditional SI Metrology Interface
-# Reference binding: rpoyau/aod@98ddfa0 (03_temporal_observation.tex)
-#
-# All SI defining frequencies, Hellwig hydrogen maser reports, and NIST-F2 uncertainty budgets
-# are STRICTLY quarantined inside `quarantine Q_ext SiMetrology:` and CANNOT leak into native AOD.
+##! Conditional SI Metrology and Post-Freeze Display Quarantine (`stdlib::aod::metrology`).
+##!
+##! Separates strictly native dimensionless turn advances and the atomic-gain identifiability family
+##! from quarantined external SI defining frequencies (`SiMetrology`) and post-freeze Higgs GeV
+##! display rounding and half-ULP enclosures (`DisplayQuarantine`). No `QExt<T>` value can leak back
+##! into native AOD scopes.
 
 use aod::core:
-    abs, pow, ratio
+    abs, pow, trit_ratio
 use aod::qext:
-    ext_decimal, qext_from_ratio, qext_render, qext_round_half_even, qext_format_fixed
+    ext_decimal, qext_from_trit_ratio, qext_render, qext_round_half_even, qext_format_fixed
 
-# Pure native exact integer exponentiation helper (zero external units)
-dec int_pow(base: int, exp: int) -> int:
+## Pure native non-negative balanced-ternary exponentiation `base^exp` with zero external units.
+dec trit_pow(base: trit, exp: trit) -> trit:
     assert exp >= 0
     pow(base, exp)
 
-# Native observed turn advance on W = (k_0, k_1]: A(W) = C(W) + phi_1 - phi_0
-dec observed_advance(winding: int, phi0: ratio, phi1: ratio) -> ratio:
-    ratio(winding, 1) + phi1 - phi0
+## Compute native observed turn advance `A(W) = winding + phi1 - phi0` on half-open window `(k_0, k_1]`.
+dec observed_advance(winding: trit, phi0: trit_ratio, phi1: trit_ratio) -> trit_ratio:
+    trit_ratio(winding, 1) + phi1 - phi0
 
-# prop:m3-atomic-gain identifiability family: g_lambda(Z) = 1 + lambda * (55 - Z) / 54
-# Preserves g_lambda(55) == 1 (Cs anchor) while varying g_lambda(1) == 1 + lambda.
-dec atomic_gain_family(z: int, lam: ratio) -> ratio:
-    1/1r + lam * ratio(55 - z, 54)
+## Evaluate native atomic-gain identifiability family `1 + lam * (55 - z) / 54` anchored at `z = 55`.
+dec atomic_gain_family(z: trit, lam: trit_ratio) -> trit_ratio:
+    1/1tr + lam * trit_ratio(55 - z, 54)
 
+## Quarantined SI timing and frequency interface isolating Cs-133, Hellwig H-maser, and NIST-F2 constants.
 quarantine Q_ext SiMetrology:
-    # Exact SI defining Cs-133 hyperfine frequency (Hz)
+    ## Exact SI defining Cs-133 hyperfine transition frequency (`9192631770 Hz`).
     const DELTA_NU_CS = ext_decimal(b"9192631770")
 
-    # Hellwig et al. (1970) published H-maser reductions (Hz), kept separate
+    ## Published Hellwig (1970) Table IV hydrogen-maser frequency reduction (`Hz`), kept distinct from Table VI.
     const H_HELLWIG_TABLE_IV = ext_decimal(b"1420405751.7691")
+
+    ## Published Hellwig (1970) Table VI hydrogen-maser frequency reduction (`Hz`), kept distinct from Table IV.
     const H_HELLWIG_TABLE_VI = ext_decimal(b"1420405751.7667")
 
-    # Heavner et al. (2014) NIST-F2 fractional uncertainties — Aug 2013 vs Table 1 kept strictly separate!
+    ## NIST-F2 Aug 2013 fractional Type A uncertainty (`u_A`), kept strictly separate from Table 1.
     const NIST_F2_AUG2013_UA = ext_decimal(b"0.00000000000000044")
+
+    ## NIST-F2 Aug 2013 fractional Type B uncertainty (`u_B`), kept strictly separate from Table 1.
     const NIST_F2_AUG2013_UB = ext_decimal(b"0.00000000000000016")
+
+    ## NIST-F2 Table 1 fractional Type B uncertainty (`u_B`), kept strictly separate from Aug 2013.
     const NIST_F2_TABLE1_UB = ext_decimal(b"0.00000000000000011")
 
-    dec duration_seconds(a_ref: ratio) -> QExt<ratio>:
-        qext_from_ratio(a_ref) / DELTA_NU_CS
+    ## Convert a frozen native turn advance `a_ref` to quarantined SI seconds `a_ref / DELTA_NU_CS`.
+    dec duration_seconds(a_ref: trit_ratio) -> QExt<trit_ratio>:
+        qext_from_trit_ratio(a_ref) / DELTA_NU_CS
 
-    dec mean_frequency_hz(a_cmp: ratio, a_ref: ratio) -> QExt<ratio>:
-        qext_from_ratio(a_cmp) * DELTA_NU_CS / qext_from_ratio(a_ref)
+    ## Convert frozen native advances `(a_cmp, a_ref)` into quarantined SI frequency `(a_cmp / a_ref) * DELTA_NU_CS`.
+    dec mean_frequency_hz(a_cmp: trit_ratio, a_ref: trit_ratio) -> QExt<trit_ratio>:
+        qext_from_trit_ratio(a_cmp) * DELTA_NU_CS / qext_from_trit_ratio(a_ref)
 
-    dec hellwig_midpoint_hz() -> QExt<ratio>:
+    ## Compute the exact midpoint of the two separate Hellwig (1970) H-maser reductions (`Hz`).
+    dec hellwig_midpoint_hz() -> QExt<trit_ratio>:
         (H_HELLWIG_TABLE_IV + H_HELLWIG_TABLE_VI) / ext_decimal(b"2")
 
-    dec nist_f2_hz_uncertainty(frac_u: QExt<ratio>) -> QExt<ratio>:
+    ## Scale a quarantined fractional NIST-F2 uncertainty `frac_u` into absolute `Hz` uncertainty.
+    dec nist_f2_hz_uncertainty(frac_u: QExt<trit_ratio>) -> QExt<trit_ratio>:
         frac_u * DELTA_NU_CS
 
+## Quarantined post-freeze Higgs energy map, LHC comparison metrics, half-to-even rounding, and half-ULP bounds.
 quarantine Q_ext DisplayQuarantine:
-    # Post-freeze Higgs external energy map, LHC comparisons, half-to-even rounding + exact
-    # residuals, and half-ULP printed-token enclosures (P0-1, P0-2, SD-004..SD-006).
+    ## CMS `H -> 4l` reported mass token (`125.04 GeV`) quarantined strictly post-freeze.
     const LHC_CMS_H4L_MASS_GEV = ext_decimal(b"125.04")
+
+    ## CMS `H -> 4l` reported uncertainty token (`0.12 GeV`).
     const LHC_CMS_H4L_SIGMA_GEV = ext_decimal(b"0.12")
+
+    ## ATLAS `H -> gamma gamma` reported mass token (`125.22 GeV`) quarantined strictly post-freeze.
     const LHC_ATLAS_HGG_MASS_GEV = ext_decimal(b"125.22")
+
+    ## ATLAS `H -> gamma gamma` reported uncertainty token (`0.14 GeV`).
     const LHC_ATLAS_HGG_SIGMA_GEV = ext_decimal(b"0.14")
 
-    dec qext_abs(x: QExt<ratio>) -> QExt<ratio>:
+    ## Compute exact absolute value of a quarantined `QExt<trit_ratio>`.
+    dec qext_abs(x: QExt<trit_ratio>) -> QExt<trit_ratio>:
         abs(x)
 
-    dec higgs_freeze_mev(frozen_rd: int, frozen_l: int) -> QExt<ratio>:
+    ## Map frozen native trit values `(frozen_rd, frozen_l)` to quarantined post-freeze energy in `MeV`.
+    dec higgs_freeze_mev(frozen_rd: trit, frozen_l: trit) -> QExt<trit_ratio>:
         assert frozen_rd > 0 and frozen_l >= 0
-        let e_mev = frozen_rd * int_pow(2, frozen_l + 4)
-        qext_from_ratio(ratio(e_mev, 1))
+        let e_mev = frozen_rd * trit_pow(2, frozen_l + 4)
+        qext_from_trit_ratio(trit_ratio(e_mev, 1))
 
-    dec higgs_freeze_gev(frozen_rd: int, frozen_l: int) -> QExt<ratio>:
+    ## Map frozen native trit values `(frozen_rd, frozen_l)` to quarantined post-freeze energy in `GeV`.
+    dec higgs_freeze_gev(frozen_rd: trit, frozen_l: trit) -> QExt<trit_ratio>:
         assert frozen_rd > 0 and frozen_l >= 0
-        let e_mev = frozen_rd * int_pow(2, frozen_l + 4)
-        qext_from_ratio(ratio(e_mev, 1000))
+        let e_mev = frozen_rd * trit_pow(2, frozen_l + 4)
+        qext_from_trit_ratio(trit_ratio(e_mev, 1000))
 
-    dec lhc_delta_gev(pred_gev: QExt<ratio>, mass_gev: QExt<ratio>) -> QExt<ratio>:
+    ## Compute signed quarantined difference `pred_gev - mass_gev`.
+    dec lhc_delta_gev(pred_gev: QExt<trit_ratio>, mass_gev: QExt<trit_ratio>) -> QExt<trit_ratio>:
         pred_gev - mass_gev
 
-    dec lhc_z_score_exact(pred_gev: QExt<ratio>, mass_gev: QExt<ratio>, sigma_gev: QExt<ratio>) -> QExt<ratio>:
+    ## Compute exact quarantined tension z-score `(pred_gev - mass_gev) / sigma_gev`.
+    dec lhc_z_score_exact(pred_gev: QExt<trit_ratio>, mass_gev: QExt<trit_ratio>, sigma_gev: QExt<trit_ratio>) -> QExt<trit_ratio>:
         (pred_gev - mass_gev) / sigma_gev
 
-    dec lhc_abs_percent_error_exact(pred_gev: QExt<ratio>, mass_gev: QExt<ratio>) -> QExt<ratio>:
+    ## Compute exact quarantined absolute percent discrepancy `|pred_gev - mass_gev| * 100 / mass_gev`.
+    dec lhc_abs_percent_error_exact(pred_gev: QExt<trit_ratio>, mass_gev: QExt<trit_ratio>) -> QExt<trit_ratio>:
         qext_abs(pred_gev - mass_gev) * ext_decimal(b"100") / mass_gev
 
-    dec round_half_even_value(val: QExt<ratio>, decimals: int) -> QExt<ratio>:
+    ## Round a quarantined rational using exact ties-to-even (banker's rounding) to `decimals` places.
+    dec round_half_even_value(val: QExt<trit_ratio>, decimals: trit) -> QExt<trit_ratio>:
         qext_round_half_even(val, decimals)
 
-    dec round_display(val: QExt<ratio>, decimals: int) -> QExt<bytes>:
+    ## Format a quarantined rational to fixed-point decimal display bytes using exact ties-to-even rounding.
+    dec round_display(val: QExt<trit_ratio>, decimals: trit) -> QExt<bytes>:
         qext_format_fixed(val, decimals)
 
-    dec rounding_residual(val: QExt<ratio>, decimals: int) -> QExt<ratio>:
+    ## Compute exact absolute rounding residual `|round_half_even(val, decimals) - val|`.
+    dec rounding_residual(val: QExt<trit_ratio>, decimals: trit) -> QExt<trit_ratio>:
         let rnd = qext_round_half_even(val, decimals)
         qext_abs(rnd - val)
 
-    dec half_ulp_bound(decimal_places: int) -> QExt<ratio>:
+    ## Compute exact half-ULP enclosure radius `1 / (2 * 10^decimal_places)`.
+    dec half_ulp_bound(decimal_places: trit) -> QExt<trit_ratio>:
         assert decimal_places >= 0
-        let scale = int_pow(10, decimal_places)
-        qext_from_ratio(ratio(1, 2 * scale))
+        let scale = trit_pow(10, decimal_places)
+        qext_from_trit_ratio(trit_ratio(1, 2 * scale))
 
-    dec half_ulp_lower(val: QExt<ratio>, decimal_places: int) -> QExt<ratio>:
+    ## Compute exact half-ULP lower enclosure endpoint `val - half_ulp_bound(decimal_places)`.
+    dec half_ulp_lower(val: QExt<trit_ratio>, decimal_places: trit) -> QExt<trit_ratio>:
         val - half_ulp_bound(decimal_places)
 
-    dec half_ulp_upper(val: QExt<ratio>, decimal_places: int) -> QExt<ratio>:
+    ## Compute exact half-ULP upper enclosure endpoint `val + half_ulp_bound(decimal_places)`.
+    dec half_ulp_upper(val: QExt<trit_ratio>, decimal_places: trit) -> QExt<trit_ratio>:
         val + half_ulp_bound(decimal_places)

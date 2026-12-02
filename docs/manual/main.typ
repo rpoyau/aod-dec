@@ -7,8 +7,8 @@
 #show: aod-document.with(
   title: "AOD-DEC v2: Native Reference Engine, Standard Library, and Verification Manual",
   author: AODDocumentAuthor,
-  subject: "Exact Dec v2 compiler, std-only Rust core, LLVM 18 AOT/ORC LLJIT backend, native AOD standard library, and hardware-informed policy learner",
-  keywords: ("AOD", "Dec", "AFC", "exact arithmetic", "LLVM 18", "ORC LLJIT", "Typst"),
+  subject: "Exact pure balanced-ternary Dec compiler, std-only Rust core, LLVM 18 AOT/ORC LLJIT backend, native AOD standard library, and hardware-informed policy learner",
+  keywords: ("AOD", "Dec", "AFC", "exact arithmetic", "balanced ternary", "LLVM 18", "ORC LLJIT", "Typst"),
   bib-path: "/docs/manual/refs.bib",
   is-manual: true,
   main-registry-path: "/bindings/aod/main_registry.json",
@@ -18,7 +18,7 @@
 #align(center)[
   #text(size: 17pt, weight: "bold")[AOD-DEC v2 Reference Engine and Verification Manual] \
   #v(0.35em)
-  #text(size: 11.5pt)[Exact Dec v2 Language, Compile-Time Firewalls, Native Standard Library, LLVM 18 Backend, and Hardware Policy Learner] \
+  #text(size: 11.5pt)[Pure Balanced-Ternary Dec Language, Compile-Time Firewalls, Native Standard Library, LLVM 18 Backend, and Hardware Policy Learner] \
   #v(0.4em)
   #text(size: 10.5pt)[#AODDocumentAuthor --- Release Line `v2/native-reference-engine` (Bound to AOD `v41.02`)]
 ]
@@ -26,13 +26,20 @@
 #v(0.5em)
 
 #aod-noteblock("Scope")[
-  This manual documents the downstream executable reference compiler `rpoyau/aod-dec` v2
+  This manual documents the downstream executable reference compiler `rpoyau/aod-dec`
   (#aod-cite("aod-main-v41, aod-manual-v41, afc-foundation, general-mechanics-style")).
-  Every mathematical construct is exact (`BigInt`, canonical `Ratio`, checked balanced ternary `t1`/`t32`,
-  finite `Q_4`, leading-zero-preserving `addr8`, and exact cyclotomic arithmetic), with zero IEEE-754
-  floating-point types across all four `std`-only Rust crates. All chamber apparatus models remain explicitly
-  tagged `DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED`, and all JIT hardware-learning policies remain
-  explicitly tagged `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`.
+  Under the Phase S1--S3 self-hosting purification contract, the unified `num`-only Dec core exposes *zero*
+  binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed-width integers, or IEEE-754 floats) and
+  collapses lower numeric primitives into a single exact 2-to-1 balanced-ternary rational `num`
+  (`00 = 0_D`, `01 = +1`, `10 = -1`, `11 = 0_H` carry-barrier firewall, with automatic arbitrary-precision
+  `BigNum` spill and transparent unboxed 31-trit fast paths). Rust exists strictly inside the frozen,
+  zero-dependency `#![forbid(unsafe_code)]` Stage-0 bootstrap crate (`stage0_bootstrap/`) whose sole purpose
+  is compiling `self_host/aodc_self.dec` to `stage1`; from `stage2 == stage3` onward, the compiler, pure-`num`
+  standard library (`stdlib/num/`), transparent chamber & Markovian stochastic engines, `aod-net` stream
+  daemon, and all verification/audit tools (`tools/selfhost/`) compile and run as standalone static libc-free
+  Linux x86-64 ELF64 binaries. All target byte and stream I/O primitives reside strictly behind `aod::sys`.
+  All chamber apparatus models remain explicitly tagged `DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED`,
+  and compiler optimization policies remain explicitly tagged `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`.
 ]
 
 #aod-provenance[
@@ -53,6 +60,8 @@
 #include "chapters/04_unbiased_apparatus.typ"
 #include "chapters/05_llvm_and_hw_learner.typ"
 #include "chapters/06_validation_and_limits.typ"
+#include "chapters/07_api_reference.typ"
+#include "chapters/08_selfhost_num_api.typ"
 
 #pagebreak()
 #aod-render-bibliography(title: "References")

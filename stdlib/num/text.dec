@@ -1,0 +1,192 @@
+# Pure `num`-only Byte/Text, Line Splitting, Comment Stripping, & Float-Free JSON Combinators (`stdlib::num::text`)
+# ZERO lower numeric primitives; ZERO Rust execution; compiled directly by self-hosted `stage2` ELF64.
+
+use aod::sys:
+    num_to_bytes, push_octet
+
+dec join_bytes_range(xs: [bytes], lo: num, hi: num) -> bytes:
+    let n = hi - lo
+    select(
+        n <= 0,
+        b"",
+        select(
+            n == 1,
+            xs[lo],
+            join_bytes_split(xs, lo, hi),
+        ),
+    )
+
+dec join_bytes_split(xs: [bytes], lo: num, hi: num) -> bytes:
+    let mid = lo + ((hi - lo) // 2)
+    concat_bytes(join_bytes_range(xs, lo, mid), join_bytes_range(xs, mid, hi))
+
+dec join_bytes(xs: [bytes]) -> bytes:
+    join_bytes_range(xs, 0, len(xs))
+
+dec find_byte_range(s: bytes, target: num, lo: num, hi: num) -> num:
+    select(
+        lo >= hi,
+        -1,
+        select(
+            hi - lo == 1,
+            select(s[lo] == target, lo, -1),
+            find_byte_split(s, target, lo, hi),
+        ),
+    )
+
+dec find_byte_split(s: bytes, target: num, lo: num, hi: num) -> num:
+    let mid = lo + ((hi - lo) // 2)
+    let left = find_byte_range(s, target, lo, mid)
+    select(left >= 0, left, find_byte_range(s, target, mid, hi))
+
+dec find_byte_from(s: bytes, target: num, pos: num, n: num) -> num:
+    find_byte_range(s, target, pos, n)
+
+dec find_byte(s: bytes, target: num, pos: num) -> num:
+    find_byte_range(s, target, pos, len(s))
+
+dec starts_with(s: bytes, pat: bytes) -> bool:
+    let pn = len(pat)
+    select(len(s) < pn, false, slice_bytes(s, 0, pn) == pat)
+
+dec ends_with(s: bytes, pat: bytes) -> bool:
+    let sn = len(s)
+    let pn = len(pat)
+    select(sn < pn, false, slice_bytes(s, sn - pn, sn) == pat)
+
+dec contains_range(s: bytes, pat: bytes, lo: num, hi: num, pn: num) -> bool:
+    select(
+        lo > hi,
+        false,
+        select(
+            lo == hi,
+            select(s[lo] == pat[0], slice_bytes(s, lo, lo + pn) == pat, false),
+            contains_range_split(s, pat, lo, hi, pn),
+        ),
+    )
+
+dec contains_range_split(s: bytes, pat: bytes, lo: num, hi: num, pn: num) -> bool:
+    let mid = lo + ((hi - lo) // 2)
+    select(
+        contains_range(s, pat, lo, mid, pn),
+        true,
+        contains_range(s, pat, mid + 1, hi, pn),
+    )
+
+dec contains_bytes(s: bytes, pat: bytes) -> bool:
+    let sn = len(s)
+    let pn = len(pat)
+    select(pn == 0, true, select(sn < pn, false, contains_range(s, pat, 0, sn - pn, pn)))
+
+dec count_lead_spaces_loop(s: bytes, pos: num, n: num) -> num:
+    select(
+        pos >= n,
+        pos,
+        select(s[pos] == 32 or s[pos] == 9, count_lead_spaces_loop(s, pos + 1, n), pos),
+    )
+
+dec count_lead_spaces(s: bytes) -> num:
+    count_lead_spaces_loop(s, 0, len(s))
+
+dec trim_left(s: bytes) -> bytes:
+    let p = count_lead_spaces(s)
+    slice_bytes(s, p, len(s))
+
+dec trim_right_loop(s: bytes, end: num) -> num:
+    select(
+        end <= 0,
+        0,
+        select(
+            s[end - 1] == 32 or s[end - 1] == 9 or s[end - 1] == 13,
+            trim_right_loop(s, end - 1),
+            end,
+        ),
+    )
+
+dec trim_right(s: bytes) -> bytes:
+    slice_bytes(s, 0, trim_right_loop(s, len(s)))
+
+dec trim_ws(s: bytes) -> bytes:
+    trim_left(trim_right(s))
+
+dec split_lines_loop(src: bytes, pos: num, n: num, acc: [bytes]) -> [bytes]:
+    select(
+        pos >= n,
+        acc,
+        split_lines_step(src, pos, n, acc),
+    )
+
+dec split_lines_step(src: bytes, pos: num, n: num, acc: [bytes]) -> [bytes]:
+    let nl = find_byte_from(src, 10, pos, n)
+    let line_end = select(nl < 0, n, nl)
+    let clean_end = select(line_end > pos and src[line_end - 1] == 13, line_end - 1, line_end)
+    let line = slice_bytes(src, pos, clean_end)
+    let next_pos = select(nl < 0, n, nl + 1)
+    split_lines_loop(src, next_pos, n, push(acc, line))
+
+dec split_lines(src: bytes) -> [bytes]:
+    let empty: [bytes] = []
+    split_lines_loop(src, 0, len(src), empty)
+
+dec strip_comment_loop(line: bytes, pos: num, n: num, in_str: bool) -> num:
+    select(
+        pos >= n,
+        n,
+        strip_comment_step(line, pos, n, in_str),
+    )
+
+dec strip_comment_step(line: bytes, pos: num, n: num, in_str: bool) -> num:
+    let c = line[pos]
+    select(
+        in_str,
+        select(
+            c == 92 and pos + 1 < n,
+            strip_comment_loop(line, pos + 2, n, true),
+            select(c == 34, strip_comment_loop(line, pos + 1, n, false), strip_comment_loop(line, pos + 1, n, true)),
+        ),
+        select(
+            c == 35,
+            pos,
+            select(c == 34, strip_comment_loop(line, pos + 1, n, true), strip_comment_loop(line, pos + 1, n, false)),
+        ),
+    )
+
+dec strip_comment(line: bytes) -> bytes:
+    slice_bytes(line, 0, strip_comment_loop(line, 0, len(line), false))
+
+dec json_escape_loop(s: bytes, pos: num, n: num, acc: [bytes]) -> bytes:
+    select(
+        pos >= n,
+        join_bytes(acc),
+        json_escape_step(s, pos, n, acc),
+    )
+
+dec json_escape_step(s: bytes, pos: num, n: num, acc: [bytes]) -> bytes:
+    let c = s[pos]
+    let piece = select(
+        c == 34,
+        b"\\\"",
+        select(
+            c == 92,
+            b"\\\\",
+            select(
+                c == 10,
+                b"\\n",
+                select(c == 13, b"\\r", select(c == 9, b"\\t", slice_bytes(s, pos, pos + 1))),
+            ),
+        ),
+    )
+    json_escape_loop(s, pos + 1, n, push(acc, piece))
+
+dec json_quote(s: bytes) -> bytes:
+    let empty: [bytes] = []
+    concat_bytes(b"\"", concat_bytes(json_escape_loop(s, 0, len(s), empty), b"\""))
+
+dec json_kv_str(k: bytes, v: bytes) -> bytes:
+    join_bytes([json_quote(k), b": ", json_quote(v)])
+
+dec json_kv_num(k: bytes, v: num) -> bytes:
+    join_bytes([json_quote(k), b": ", num_to_bytes(v)])
+
+dec json_kv_raw(k: bytes, raw: bytes) -> bytes:
+    join_bytes([json_quote(k), b": ", raw])

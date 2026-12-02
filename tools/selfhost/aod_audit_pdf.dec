@@ -1,0 +1,35 @@
+# Self-Hosted Pure-`num` Deterministic PDF & Zero-Raster Auditor (`tools/selfhost/aod_audit_pdf.dec`)
+# Compiled directly to static libc-free ELF64 by `stage2` (ZERO Rust execution).
+# Usage: aod_audit_pdf <pdf1> [pdf2]
+
+use aod::sys:
+    cli_args, read_file_bytes, write_stdout_bytes, sha256_hex
+use stdlib::num::text:
+    join_bytes, starts_with, contains_bytes, json_kv_str, json_kv_num, json_kv_raw
+
+dec main() -> num:
+    let args = cli_args()
+    assert len(args) >= 2
+    let p1 = args[1]
+    let b1 = read_file_bytes(p1)
+    assert len(b1) >= 1024
+    assert starts_with(b1, b"%PDF-")
+    assert contains_bytes(b1, b"%%EOF")
+    assert not contains_bytes(b1, b"/Subtype /Image")
+    assert not contains_bytes(b1, b"/Subtype/Image")
+    let h1 = sha256_hex(b1)
+    let has_cmp = len(args) >= 3
+    let h2 = select(has_cmp, sha256_hex(read_file_bytes(args[2])), h1)
+    assert h1 == h2
+    let report = join_bytes([
+        b"{",
+        json_kv_str(b"schema", b"aod.selfhost.pdf_audit.v1"), b", ",
+        json_kv_num(b"bytes", len(b1)), b", ",
+        json_kv_str(b"sha256", h1), b", ",
+        json_kv_raw(b"deterministic_match", select(has_cmp, b"true", b"null")), b", ",
+        json_kv_num(b"raster_violations", 0), b", ",
+        json_kv_str(b"status", b"PASS"),
+        b"}\n",
+    ])
+    let _w = write_stdout_bytes(report)
+    0
