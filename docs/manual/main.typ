@@ -1,14 +1,14 @@
-// Alpha-Omega Dynamics (AOD) — Dec v2 Reference Engine & Manual (M4-Aligned Typst Source)
+// Alpha-Omega Dynamics (AOD) — Self-Hosted Pure-`num` Dec Compiler & Verification Manual (Typst Source)
 // Compile from repository root via:
-//   typst compile --root . --creation-timestamp 0 docs/manual/main.typ docs/manual/aod-dec-v2-manual.pdf
+//   typst compile --root . --creation-timestamp 0 docs/manual/main.typ /tmp/aod-dec-manual.pdf
 
 #import "/bindings/aod/aod_schema.typ": *
 
 #show: aod-document.with(
-  title: "AOD-DEC v2: Native Reference Engine, Standard Library, and Verification Manual",
+  title: "AOD-DEC: Self-Hosted Pure-num Compiler, Standard Library, and Verification Manual",
   author: AODDocumentAuthor,
-  subject: "Exact pure balanced-ternary Dec compiler, std-only Rust core, LLVM 18 AOT/ORC LLJIT backend, native AOD standard library, and hardware-informed policy learner",
-  keywords: ("AOD", "Dec", "AFC", "exact arithmetic", "balanced ternary", "LLVM 18", "ORC LLJIT", "Typst"),
+  subject: "Self-hosted pure-num 2-to-1 balanced-ternary Dec compiler, frozen Stage-0 bootstrap fixed point, static libc-free ELF64 codegen, scale-invariant cluster SADAR standard library, and zero-hardcoding verification manual",
+  keywords: ("AOD", "Dec", "AFC", "exact arithmetic", "balanced ternary", "self-hosting", "ELF64", "Typst"),
   bib-path: "/docs/manual/refs.bib",
   is-manual: true,
   main-registry-path: "/bindings/aod/main_registry.json",
@@ -16,40 +16,43 @@
 )
 
 #align(center)[
-  #text(size: 17pt, weight: "bold")[AOD-DEC v2 Reference Engine and Verification Manual] \
+  #text(size: 17pt, weight: "bold")[AOD-DEC Self-Hosted Pure-`num` Compiler and Verification Manual] \
   #v(0.35em)
-  #text(size: 11.5pt)[Pure Balanced-Ternary Dec Language, Compile-Time Firewalls, Native Standard Library, LLVM 18 Backend, and Hardware Policy Learner] \
+  #text(size: 11.5pt)[2-to-1 Balanced-Ternary `num` Core, 3-Stage Self-Hosting Fixed Point (`stage2 == stage3`), Scale-Invariant Cluster SADAR, and Live Verification Suite] \
   #v(0.4em)
-  #text(size: 10.5pt)[#AODDocumentAuthor --- Release Line `v2/native-reference-engine` (Bound to AOD `v41.02`)]
+  #text(size: 10.5pt)[#AODDocumentAuthor --- Self-Hosted Pure-`num` Line (Bound to AOD `v41.02` & `dev` `P9@dad6b8b`)]
 ]
 
 #v(0.5em)
 
 #aod-noteblock("Scope")[
   This manual documents the downstream executable reference compiler `rpoyau/aod-dec`
-  (#aod-cite("aod-main-v41, aod-manual-v41, afc-foundation, general-mechanics-style")).
-  Under the Phase S1--S3 self-hosting purification contract, the unified `num`-only Dec core exposes *zero*
+  (#aod-cite("aod-main-v41, aod-manual-v41, aod-dev-p9, afc-foundation, general-mechanics-style")).
+  Under the Phase S1--S4 self-hosting purification contract, the unified `num`-only Dec core exposes *zero*
   binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed-width integers, or IEEE-754 floats) and
   collapses lower numeric primitives into a single exact 2-to-1 balanced-ternary rational `num`
   (`00 = 0_D`, `01 = +1`, `10 = -1`, `11 = 0_H` carry-barrier firewall, with automatic arbitrary-precision
   `BigNum` spill and transparent unboxed 31-trit fast paths). Rust exists strictly inside the frozen,
   zero-dependency `#![forbid(unsafe_code)]` Stage-0 bootstrap crate (`stage0_bootstrap/`) whose sole purpose
-  is compiling `self_host/aodc_self.dec` to `stage1`; from `stage2 == stage3` onward, the compiler, pure-`num`
-  standard library (`stdlib/num/`), transparent chamber & Markovian stochastic engines, `aod-net` stream
-  daemon, and all verification/audit tools (`tools/selfhost/`) compile and run as standalone static libc-free
-  Linux x86-64 ELF64 binaries. All target byte and stream I/O primitives reside strictly behind `aod::sys`.
-  All chamber apparatus models remain explicitly tagged `DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED`,
-  and compiler optimization policies remain explicitly tagged `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`.
+  is compiling `self_host/aodc_self.dec` to `stage1`; from `stage2 == stage3` onward, the compiler, all eight
+  pure-`num` standard library modules (`stdlib/num/`), transparent chamber and Markovian stochastic engines,
+  scale-invariant cluster SADAR (`RC-047..RC-051`), `aod-net` stream daemon, all twelve Manual fixtures
+  (`manual_examples/01..12`), and all verification/audit tools (`tools/selfhost/`) compile and run as
+  standalone static libc-free Linux x86-64 ELF64 binaries. All target byte, file, and stream I/O primitives
+  reside strictly behind `aod::sys`. All chamber apparatus models remain explicitly tagged
+  `DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED`, and compiler optimization policies remain explicitly
+  tagged `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`.
 ]
 
 #aod-provenance[
   Upstream read-only bindings verified against `SOURCE_BINDING.json`: AOD Main `S0@98ddfa0` (`v41.02`),
-  M4 Typst registry `S1b@cea71a7` (`455` Main labels, digest `a05a787d75633c95e09c3b15fa9900a270d4a4bb31418a2423c7e8121fac9289`),
-  Stage 2 golden vectors `S2@3122c94` (`30` vendored vectors, status `DRAFT_CANDIDATE_UNDER_S2_REVIEW`, PR `#51`),
-  Stage 4 Rust exact-core convergence `S4@e013401` (`90`-tick `wavelet_shedding_simulation.csv`, status
-  `DRAFT_CANDIDATE_UNDER_S4_REVIEW`, PR `#53`), and consolidated `dev` integration head `P8@ec9568b`
-  (`status: DEV_UNSTABLE_INTEGRATION_HEAD`, PRs `#56`--`#57`, including `RC-046` scale-invariant fractal
-  shell and duon-wavelet atlas). Zero upstream mutations are permitted in `rpoyau/aod`.
+  M4 Typst registry `S1b@cea71a7` (`455` pinned vendored Main labels, digest
+  `a05a787d75633c95e09c3b15fa9900a270d4a4bb31418a2423c7e8121fac9289`), Stage 2 golden vectors `S2@3122c94`
+  (`30` vendored vectors, status `DRAFT_CANDIDATE_UNDER_S2_REVIEW`, PR `#51`), Stage 4 Rust exact-core
+  convergence `S4@e013401` (`90`-tick `wavelet_shedding_simulation.csv`, status
+  `DRAFT_CANDIDATE_UNDER_S4_REVIEW`, PR `#53`), consolidated `dev` integration head `P8@ec9568b`
+  (PRs `#56`--`#57`, `RC-046`), and Phase 1--4 `dev` head `P9@dad6b8b` (PRs `#60`--`#63`, `RC-047..RC-051`,
+  `59` golden vectors, `18` sectors, `66` pure-vector figures). Zero upstream mutations are permitted in `rpoyau/aod`.
 ]
 
 #outline(title: "Contents", depth: 2)

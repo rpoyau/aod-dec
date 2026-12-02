@@ -1,83 +1,62 @@
 #import "/bindings/aod/aod_schema.typ": *
 #import "/docs/manual/figures/fig_unboxed_pipeline_vs_spill.typ": fig-unboxed-pipeline-vs-spill
 
-= LLVM 18 Backend and Hardware-Informed Policy Learner <sec:llvm-learner>
+= Native x86-64 Self-Hosted Codegen, Phase S4 Optimizations, and Memory Reclamation <sec:llvm-learner>
 
 #aod-paragraph("Setup.")
-Native execution compiles verified pure balanced-ternary Dec programs into safe textual LLVM 18 IR
-(`crates/aodc/src/codegen.rs`) and hands that IR to `crates/aod-llvm` (`dlopen`-loaded `libLLVM.so.18.1`,
-#aod-cite("llvm-orc-jit")). Hiding binary hardware types (`int`, `ratio`, `b8`, `b64`, fixed widths, and
-floats) from the Dec language proper does *not* restrict the compiler backend: LLVM lowering and the
-hardware-informed JIT learner retain full 2-bit SWAR and multi-bit (`>= 2`-bit) unpacked SSA specialization
-strictly under the hood. Both AOT (`aodc build`) and in-process ORC LLJIT (`aodc jit`) verify pre-pass and
-post-pass modules via `LLVMVerifyModule` (`LLVMReturnStatusAction = 2`), keeping standalone AOT ELF
-executables completely free of runtime dependencies on `libLLVM` or `libgmp`.
+Self-hosted native execution compiles pure-`num` Dec source directly inside `self_host/aodc_self.dec` into
+standalone static libc-free Linux x86-64 ELF64 executables without LLVM, C toolchains, `libc.so`, or `libgmp`.
+Once `stage0_bootstrap` emits `stage1`, `stage1` compiles `self_host/aodc_self.dec` to `stage2`, and `stage2`
+recompiles `self_host/aodc_self.dec` to `stage3` with byte-identical SHA-256 verification
+(`SHA256(stage1) == SHA256(stage2) == SHA256(stage3)`).
 
 #aod-noteblock("Execution Policy Scope")[
-  Every hardware probe report (`aodc probe-hw`) and learned execution policy (`aodc learn`) is explicitly
-  tagged `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`. Learned `CodegenPlan` parameters select compilation
-  knobs (`opt_level`, `branchless_select`, `unroll_hint`, `target_cpu_native`, `inline_ratio_fastpath`,
-  `vectorize_loops`, `interleave_count` in `{0, 2, 4}`, `layout_prefer_soa`, `parallel_observers`,
-  `trit_ssa_promotion`) and are strictly forbidden from altering exact AOD semantics.
+  Compiler codegen strategies (inline tag fast paths, constant folding, self-tail-call `jmp` lowering, and
+  bump-arena reclamation checkpoints) remain explicitly tagged `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`
+  and are strictly forbidden from altering exact rational `num` or `0_H` carry-barrier semantics.
 ]
 
 #aod-paragraph("Derivation.")
-As shown in #figref("fig:unboxed-pipeline"), every `trit` scalar lowers compiler-internally to a single
-64-bit general-purpose register (`i64`) carrying either 32 inline 2-bit balanced trits (`@__aod_swar_unpack_unchecked`
-and 81-byte 4-trit LUT packing `@.pack4_lut`) or, when `CodegenPlan.trit_ssa_promotion = true`, promoted
-unpacked multi-bit `i64` SSA values across loop iterations with boundary re-boxing only on exit or spill.
-Every `trit_ratio` lowers to coupled `%DecRatio = type { i64, i64 }` reduced via inline `i64` Stein GCD
-(`@llvm.cttz.i64`, zero `urem`/`udiv`/`sdiv i128` calls), emitting canonical plain-decimal/fraction output
-via `@aod_rt_emit_trit` and `@aod_rt_emit_trit_ratio`. Stream pipelines `(mask ?> vals) |> +/` and `(a..b) |> +/`
-fuse into single-pass register loops with zero intermediate sequence allocations. Only operands exceeding 32
-trits (`>= 0xC000_0000_0000_0000`) branch to the cold `BigTrit` helpers in `aod-rt`.
+As illustrated in #figref("fig:unboxed-pipeline"), every `num` value carries a low-2-bit tag distinguishing
+inline 31-trit balanced-ternary integers (`00`), inline reduced rationals (`01`), heap-allocated multi-limb
+`BigNum` values (`10`), and the structural carry-barrier hinge `0_H` (`11`).
+1. *Inline Fast Path and Transparent `BigNum` Spill:* 31-trit integers and small rationals execute inline in
+   x86-64 general-purpose registers with inline equality checks and Stein GCD reduction. Whenever an exact
+   numerator or denominator overflows 31 trits (such as `3^90`, step-40 $Q_4$ denominator `3^38 = 1350851717672992089`,
+   or the 18-digit MAP-21 variance denominator `999998000001000000`), `stage2` spills seamlessly to `BigNum`
+   and automatically unboxes back to `00`/`01` whenever cancellation restores inline range.
+2. *Phase S4 Self-Tail-Call `jmp` Optimization (TCO):* self-recursive tail calls compile to direct x86-64
+   `jmp` loops in $O(1)$ stack space, verified live by a `1,000,000`-iteration sum (`500000500000`) in
+   `examples/selfhost_num/06_phase_s4_opt_tco_and_arity.dec`.
+3. *Arbitrary $>6$-Parameter ABI and Constant Folding:* functions accepting more than six parameters pass
+   arguments `6..N` cleanly on the x86-64 stack (verified by 10-parameter `sum10` and 9-parameter
+   `eval_all_scale_packet` in `stdlib/num/cluster_sadar.dec`), while pure constant expressions fold at compile time.
+4. *Deterministic Bump-Arena Reclamation:* `aod::sys::{arena_mark, arena_used_bytes, arena_reset}` allow
+   long-running pure-`num` loops and daemons (`aod_net_daemon.dec`) to reclaim scratch allocations deterministically
+   with zero garbage-collector pauses (verified reclaiming `>= 102,400` bytes across 200 turns with exact
+   `used_after == used_before`).
 
 #figure(
+  kind: image,
+  supplement: [Figure],
   fig-unboxed-pipeline-vs-spill(),
-  caption: [Compiler-internal Trit-Boxed & multi-bit SSA LLVM 18 hot path, `BigTrit` cold spill boundary, Exact Semantic Guard, and rollback-safe `RetainedProfile` policy loop.],
+  caption: [Self-hosted `stage2` 2-to-1 tagged `num` lowering (`00`/`01` inline fast path, `10` `BigNum` spill, `11` `0_H` barrier), Phase S4 TCO / stack-ABI / arena optimizations, and static libc-free ELF64 output.],
 )<fig:unboxed-pipeline>
 
-Sound branchless `select`/`mux` lowering under `CodegenPlan.branchless_select = true` restricts eager evaluation
-to a strict pure-expression whitelist (`is_pure_select_safe`): inline literals, local/const identifiers, `Bool`
-negation, `T1` negation and multiplication, and pure scalar comparisons. Any potentially trapping or spilling
-expression (such as `10 // x` or spilling `trit` negation) always keeps lazy `br i1` control flow, as
-verified live below:
+Lazy `select(cond, then_expr, else_expr)` lowering ensures the untaken branch is never evaluated, preventing
+division by `0_D` or `0_H` on guarded paths:
 
 ```dec
-dec main() -> trit:
-    let x = 0
+dec main() -> num:
+    let x = 0_D
     let safe_val = select(x != 0, 10 // x, 42)
-    let tern = mux(x <=> 0, 10 // x, 7, 10 // x)
+    assert safe_val == 42
     emit safe_val
-    emit tern
     0
 ```
 
-```dec-expect
-42
-7
-0
-```
-
-Hardware discovery (`hw_info.rs`) and six live self-verifying ORC LLJIT micro-probes (`hw_probe.rs`:
-memory tiers, exact arithmetic fast-vs-spill, branch predictor, unroll/layout, pure read-only multicore,
-and 2-thread `frg_ring_gate`) measure the host CPU using guarded `RDTSCP` (`CPUID` leaf `0x8000_0001` EDX
-bit 27) and `CLOCK_MONOTONIC_RAW`, while probing Linux `perf_event_open` honestly without fabricating PMU
-counters. Active loop hints (`unroll_hint`, `vectorize_loops`, `interleave_count` in `{0, 2, 4}`) emit one
-combined self-referential `!llvm.loop` metadata node (preserving baseline IR byte-for-byte when inactive),
-and `parallel_observers = true` (also selectable via `--parallel-observers` on `aodc run` and `aodc jit`)
-dispatches multiple read-only procedural observers on scoped worker threads with pre-simulation arena
-snapshotting and deterministic declaration-order merge (including single-observer sequential fallback at
-tight fuel boundaries so stdout, fuel, and errors match sequential execution byte-for-byte). The learner
-(`learner.rs`, `PROFILE_VERSION = 2`, capped at `<= 6` hardware-guided candidates) runs zero-float paired
-percentile bootstrap (`2000` resamples, deterministic seed `20261113`) in exact `i128` basis points,
-enforces Exact Semantic Guard parity before admitting any timing pair, and requires honest compile-inclusive
-net savings (`sum(heldout_base) > sum(heldout_cand) + cand_compile_ns + dispatch_overhead_ns`) before
-writing an atomic SHA-256-sealed `RetainedProfile`.
-
 #aod-paragraph("Falsification.")
-Any semantic divergence, invalid `interleave_count`, legacy `profile_version = 1` schema, insufficient
-held-out confidence (`lower_95_bps <= 500`), unamortized compile overhead, oversized (`> 1 MiB`) profile,
-float token, duplicate JSON key, CPU signature drift, or 1-byte profile tamper triggers deterministic rollback
-or baseline fallback (with an explicit `stderr` notice under `aodc jit --profile`), preserving all invariants
-established in #secref("sec:firewalls").
+Any divergence between `stage1`, `stage2`, and `stage3` ELF64 SHA-256 digests, any dynamic library entry
+reported by `ldd` (`libc.so`, `libLLVM`, `libgmp`), any stack overflow during the `1,000,000`-iteration TCO
+witness, any arena leak (`used_after != used_before`), or any bypassed `0_H`/`0_D` trap immediately fails
+`cargo test --workspace --offline` (#secref("sec:firewalls"), #secref("sec:validation")).

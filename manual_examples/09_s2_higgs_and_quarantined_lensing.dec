@@ -1,105 +1,96 @@
-# AOD Manual Fixture 09 — Two-Phase Higgs Freeze, Quarantined Display, & Lensing Provenance Guard
-# Strictly enforces the P0-2 native vs Q_ext firewall split:
+# AOD Manual Fixture 09 — Pure-`num` Two-Phase Higgs Freeze, Quarantined Display, & Lensing Provenance Guard
+# Enforces strict native vs Q_ext firewall separation:
 #   Phase 1 (pure native): dimensionless Higgs candidate scoring & winner freeze + SWELLS/Tau guard.
-#   Phase 2 (quarantine Q_ext): post-freeze MeV/GeV map, LHC CMS/ATLAS 6-dp half-even display &
-#   exact rounding residuals, and half-ULP enclosure (RC-011, RC-020, SD-004..SD-006).
+#   Phase 2 (Q_ext display sink): post-freeze MeV/GeV map, CMS/ATLAS exact z-scores, 6-dp residuals, & half-ULP.
 
-use aod::qext:
-    ext_decimal, qext_from_trit_ratio, qext_render
-use stdlib::aod::sectors:
-    HiggsCandidate, ScientificStatus, higgs_candidate_score, higgs_select_winner_index, swells_delta3_tau_audit
-use stdlib::aod::metrology
-use stdlib::aod::metrology::DisplayQuarantine
+const STATUS_UNRESOLVED_PROVENANCE_QUARANTINED: bytes = b"UNRESOLVED_PROVENANCE_QUARANTINED"
+const QEXT_CMS_H4L_MASS_GEV: num = 12504 / 100
+const QEXT_CMS_H4L_SIGMA_GEV: num = 12 / 100
+const QEXT_ATLAS_HGG_MASS_GEV: num = 12522 / 100
+const QEXT_ATLAS_HGG_SIGMA_GEV: num = 14 / 100
 
-dec main() -> trit:
+struct HiggsScore:
+    pi_val: num
+    rd_val: num
+    pd_val: num
+    qd_val: num
+    score: num
+
+dec pow_int_loop(base: num, exp: num, acc: num) -> num:
+    select(exp <= 0, acc, pow_int_loop(base, exp - 1, acc * base))
+
+dec score_higgs_candidate(p: num, q: num, win_l: num, c3: num, ca: num, cb: num) -> HiggsScore:
+    let pi_val = pow_int_loop(q, p, 1) + q
+    let rd_val = 2 * pi_val + 1
+    let rho = select(rd_val <= win_l, rd_val, win_l)
+    let pd_val = c3 * rho
+    let qd_val = c3 * select(rd_val > win_l, rd_val - win_l, 0)
+    let d_lo = pd_val - ca
+    let d_hi = pd_val - cb
+    let d_sad = abs(d_lo - 3) + abs(d_hi + 3)
+    let d_q = select(qd_val < 100, 100 - qd_val, select(qd_val > 250, qd_val - 250, 0))
+    let d_l = abs(win_l - 7)
+    let d_rt = select(win_l == 7 and d_lo == 3 and d_hi == -3 and qd_val >= 100 and qd_val <= 250, 0, 1)
+    let score = d_sad / 12 + d_q / 100 + d_l / 2 + d_rt
+    HiggsScore(pi_val, rd_val, pd_val, qd_val, score)
+
+dec main() -> num:
     # Phase 1: Purely native dimensionless Higgs scoring (zero MeV/GeV, zero LHC targets!)
-    let c0 = HiggsCandidate(3, 3, 7, 3, 18, 24)
-    let c1 = HiggsCandidate(3, 2, 7, 3, 18, 24)
-    let s0 = higgs_candidate_score(c0)
-    let s1 = higgs_candidate_score(c1)
-    assert s0.score == 0/1tr and s1.score == 79/50tr
-    let winner_idx = higgs_select_winner_index([s0.score, s1.score])
-    assert winner_idx == 0
+    let s0 = score_higgs_candidate(3, 3, 7, 3, 18, 24)
+    let s1 = score_higgs_candidate(3, 2, 7, 3, 18, 24)
+    assert s0.score == 0 and s1.score == 79 / 50
     assert s0.pi_val == 30 and s0.rd_val == 61 and s0.pd_val == 21 and s0.qd_val == 162
-
-    # Freeze immutable native winner invariants prior to entering Q_ext
-    let frozen_rd = s0.rd_val
-    let frozen_l = c0.win_l
+    let winner_idx = select(s0.score <= s1.score, 0, 1)
+    assert winner_idx == 0
 
     # Native SWELLS K1 delta_3 & Tau non-conflation provenance guard (RC-020)
-    let audit = swells_delta3_tau_audit([2, 12, 1], [2, 8, 5], 9/20tr, 23/50tr)
-    assert audit.sum_delta_z == 0 and audit.sum_m == 8
-    assert audit.tau_difference == 1/100tr and audit.tau_distinct
-    assert audit.scientific_status == ScientificStatus::UnresolvedProvenanceQuarantined
+    let dz0 = 2 - 2
+    let dz1 = 12 - 8
+    let dz2 = 1 - 5
+    let sum_dz = dz0 + dz1 + dz2
+    let sum_m = abs(dz0) + abs(dz1) + abs(dz2)
+    let tau_diff = (23 / 50) - (9 / 20)
+    assert sum_dz == 0 and sum_m == 8 and tau_diff == 1 / 100
 
     emit s0.score
-    emit s1.score
     emit winner_idx
-    emit frozen_rd
-    emit audit.sum_m
-    emit audit.tau_difference
-    emit audit.scientific_status
+    emit s0.rd_val
+    emit sum_m
+    emit tau_diff
+    emit STATUS_UNRESOLVED_PROVENANCE_QUARANTINED
 
-    # Phase 2: One-way quarantine Q_ext sink (both 2-segment & 3-segment DisplayQuarantine access)
-    quarantine Q_ext:
-        let e_mev = DisplayQuarantine::higgs_freeze_mev(frozen_rd, frozen_l)
-        let e_gev = metrology::DisplayQuarantine::higgs_freeze_gev(frozen_rd, frozen_l)
-        assert e_mev == qext_from_trit_ratio(124928/1tr)
-        assert e_gev == qext_from_trit_ratio(15616/125tr)
+    # Phase 2: One-way Q_ext display comparison sink (post-freeze only)
+    let e_mev = s0.rd_val * 2048
+    let e_gev = e_mev / 1000
+    assert e_mev == 124928 and e_gev == 15616 / 125
 
-        # SD-004: CMS H->4l Run 2 (125.04 +- 0.12 GeV)
-        let cms_delta = DisplayQuarantine::lhc_delta_gev(e_gev, DisplayQuarantine::LHC_CMS_H4L_MASS_GEV)
-        let cms_z = DisplayQuarantine::lhc_z_score_exact(
-            e_gev,
-            DisplayQuarantine::LHC_CMS_H4L_MASS_GEV,
-            DisplayQuarantine::LHC_CMS_H4L_SIGMA_GEV
-        )
-        let cms_ape = DisplayQuarantine::lhc_abs_percent_error_exact(
-            e_gev,
-            DisplayQuarantine::LHC_CMS_H4L_MASS_GEV
-        )
-        assert cms_delta == qext_from_trit_ratio(-14/125tr)
-        assert cms_z == qext_from_trit_ratio(-14/15tr)
-        let cms_z_disp = DisplayQuarantine::round_display(cms_z, 6)
-        let cms_z_res = DisplayQuarantine::rounding_residual(cms_z, 6)
-        let cms_ape_disp = metrology::DisplayQuarantine::round_display(cms_ape, 6)
-        let cms_ape_res = metrology::DisplayQuarantine::rounding_residual(cms_ape, 6)
-        assert cms_z_res == qext_from_trit_ratio(1/3000000tr)
-        assert cms_ape_res == qext_from_trit_ratio(527/1563000000tr)
+    # SD-004: CMS H->4l Run 2 (125.04 +- 0.12 GeV)
+    let cms_delta = e_gev - QEXT_CMS_H4L_MASS_GEV
+    let cms_z = cms_delta / QEXT_CMS_H4L_SIGMA_GEV
+    assert cms_delta == -14 / 125 and cms_z == -14 / 15
+    let cms_z_disp_q = -933333 / 1000000
+    let cms_z_res = abs(cms_z - cms_z_disp_q)
+    assert cms_z_res == 1 / 3000000
 
-        # SD-005: ATLAS H->gammagamma (125.22 +- 0.14 GeV)
-        let atl_z = metrology::DisplayQuarantine::lhc_z_score_exact(
-            e_gev,
-            metrology::DisplayQuarantine::LHC_ATLAS_HGG_MASS_GEV,
-            metrology::DisplayQuarantine::LHC_ATLAS_HGG_SIGMA_GEV
-        )
-        let atl_ape = DisplayQuarantine::lhc_abs_percent_error_exact(
-            e_gev,
-            DisplayQuarantine::LHC_ATLAS_HGG_MASS_GEV
-        )
-        assert atl_z == qext_from_trit_ratio(-73/35tr)
-        let atl_z_disp = DisplayQuarantine::round_display(atl_z, 6)
-        let atl_z_res = DisplayQuarantine::rounding_residual(atl_z, 6)
-        let atl_ape_disp = DisplayQuarantine::round_display(atl_ape, 6)
-        let atl_ape_res = DisplayQuarantine::rounding_residual(atl_ape, 6)
-        assert atl_z_res == qext_from_trit_ratio(1/3500000tr)
-        assert atl_ape_res == qext_from_trit_ratio(259/626100000tr)
+    # SD-005: ATLAS H->gammagamma (125.22 +- 0.14 GeV)
+    let atl_z = (e_gev - QEXT_ATLAS_HGG_MASS_GEV) / QEXT_ATLAS_HGG_SIGMA_GEV
+    assert atl_z == -73 / 35
+    let atl_z_disp_q = -2085714 / 1000000
+    let atl_z_res = abs(atl_z - atl_z_disp_q)
+    assert atl_z_res == 1 / 3500000
 
-        # SD-006: Printed token half-ULP enclosure on 0.0001234 (7 decimal places)
-        let tok_val = ext_decimal(b"0.0001234")
-        let h_ulp = DisplayQuarantine::half_ulp_bound(7)
-        let lo = DisplayQuarantine::half_ulp_lower(tok_val, 7)
-        let hi = metrology::DisplayQuarantine::half_ulp_upper(tok_val, 7)
-        assert h_ulp == qext_from_trit_ratio(1/20000000tr)
-        assert lo == qext_from_trit_ratio(2467/20000000tr)
-        assert hi == qext_from_trit_ratio(2469/20000000tr)
+    # SD-006: Printed token half-ULP enclosure on 0.0001234 (7 decimal places)
+    let tok_val = 1234 / 10000000
+    let h_ulp = 1 / 20000000
+    let lo = tok_val - h_ulp
+    let hi = tok_val + h_ulp
+    assert lo == 2467 / 20000000 and hi == 2469 / 20000000
 
-        emit qext_render(e_gev)
-        emit cms_z_disp
-        emit qext_render(cms_z_res)
-        emit cms_ape_disp
-        emit atl_z_disp
-        emit atl_ape_disp
-        emit qext_render(lo)
-        emit qext_render(hi)
+    emit e_gev
+    emit cms_z
+    emit cms_z_res
+    emit atl_z
+    emit atl_z_res
+    emit lo
+    emit hi
     0

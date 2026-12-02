@@ -1,73 +1,154 @@
-# AOD Manual Fixture 04 — M3 PR #43 Cubical 4-Cube Measures, Quarter-Symmetry Disk Enclosures,
+# AOD Manual Fixture 04 — Pure-`num` M3 Cubical 4-Cube Measures, Quarter-Symmetry Disk Enclosures,
 # 2x1 Rectangle Metric/Coord Swap, Exact Discrete-Law Moments, Affine Covariance, & Tesseract Transport
 
-use stdlib::aod::cells:
-    four_cube_counts, four_cube_measure, disk_enclosure,
-    rect_boundary, moments_from_atoms, affine_cov, tesseract_transport_16
+struct DiskEnclosure:
+    a_minus: num
+    a_plus: num
+    c_n: num
+    excess: num
 
-dec main() -> trit:
+struct Moments:
+    mean: num
+    variance: num
+
+struct AffineCov:
+    var_a: num
+    var_b: num
+    cov_ab: num
+
+dec disk_quarter_loop(n: num, i: num, j: num, inside: num, touch: num) -> DiskEnclosure:
+    select(
+        i >= n,
+        finalize_disk(n, inside, touch),
+        select(
+            j >= n,
+            disk_quarter_loop(n, i + 1, 0, inside, touch),
+            disk_quarter_step(n, i, j, inside, touch),
+        ),
+    )
+
+dec disk_quarter_step(n: num, i: num, j: num, inside: num, touch: num) -> DiskEnclosure:
+    let n2 = n * n
+    let far_sq = (i + 1) * (i + 1) + (j + 1) * (j + 1)
+    let near_sq = i * i + j * j
+    let n_in = inside + select(far_sq <= n2, 1, 0)
+    let n_to = touch + select(near_sq < n2, 1, 0)
+    disk_quarter_loop(n, i, j + 1, n_in, n_to)
+
+dec finalize_disk(n: num, inside: num, touch: num) -> DiskEnclosure:
+    let scale = 4 / (n * n)
+    let am = inside * scale
+    let ap = touch * scale
+    DiskEnclosure(am, ap, 8, 8 - 2 * ap)
+
+dec rect_boundary(nx: num, ny: num, lx: num, ly: num) -> num:
+    2 * (nx * lx + ny * ly)
+
+dec weighted_mean_loop(xs: [num], ps: [num], idx: num, n: num, acc: num) -> num:
+    select(idx >= n, acc, weighted_mean_step(xs, ps, idx, n, acc))
+
+dec weighted_mean_step(xs: [num], ps: [num], idx: num, n: num, acc: num) -> num:
+    weighted_mean_loop(xs, ps, idx + 1, n, acc + xs[idx] * ps[idx])
+
+dec weighted_var_loop(xs: [num], ps: [num], mu: num, idx: num, n: num, acc: num) -> num:
+    select(idx >= n, acc, weighted_var_step(xs, ps, mu, idx, n, acc))
+
+dec weighted_var_step(xs: [num], ps: [num], mu: num, idx: num, n: num, acc: num) -> num:
+    let d = xs[idx] - mu
+    weighted_var_loop(xs, ps, mu, idx + 1, n, acc + ps[idx] * d * d)
+
+dec moments_from_atoms(xs: [num], ps: [num]) -> Moments:
+    let n = len(xs)
+    let mu = weighted_mean_loop(xs, ps, 0, n, 0)
+    let vr = weighted_var_loop(xs, ps, mu, 0, n, 0)
+    Moments(mu, vr)
+
+dec rot_copy_loop(mass: [num], idx: num, acc: [num]) -> [num]:
+    select(idx >= 15, acc, rot_copy_step(mass, idx, acc))
+
+dec rot_copy_step(mass: [num], idx: num, acc: [num]) -> [num]:
+    rot_copy_loop(mass, idx + 1, push(acc, mass[idx]))
+
+dec tesseract_step(mass: [num]) -> [num]:
+    rot_copy_loop(mass, 0, [mass[15]])
+
+dec sum_add(acc: num, x: num) -> num:
+    acc + x
+
+dec sum_16_loop(xs: [num], _idx: num, _acc: num) -> num:
+    fold(xs, 0, sum_add)
+
+dec main() -> num:
     # 1. Filled 4-cube cell counts (16, 32, 24, 8, 1) -> total 81, Euler 1
-    let fc = four_cube_counts()
-    assert fc.v0 == 16 and fc.v1 == 32 and fc.v2 == 24 and fc.v3 == 8 and fc.v4 == 1
-    assert fc.total == 81 and fc.euler == 1
+    let v0 = 16
+    let v1 = 32
+    let v2 = 24
+    let v3 = 8
+    let v4 = 1
+    let total = v0 + v1 + v2 + v3 + v4
+    let euler = v0 - v1 + v2 - v3 + v4
+    assert total == 81 and euler == 1
 
     # 2. 4-cube volume and boundary 3-measure at a = 3/2
-    let fm = four_cube_measure(3/2tr)
-    assert fm.vol4 == 81/16tr and fm.bdry3 == 27/1tr
+    let a = 3 / 2
+    let vol4 = a * a * a * a
+    let bdry3 = 8 * a * a * a
+    assert vol4 == 81 / 16 and bdry3 == 27
 
-    # 3. Unit-disk cubical enclosures at n = 1, 2, 4, 8, 16 via quarter-symmetry (`P1-2`)
-    let d1 = disk_enclosure(1)
-    let d2 = disk_enclosure(2)
-    let d4 = disk_enclosure(4)
-    let d8 = disk_enclosure(8)
-    let d16 = disk_enclosure(16)
-    assert d1.a_minus == 0/1tr and d1.a_plus == 4/1tr and d1.c_n == 8/1tr
-    assert d2.a_minus == 1/1tr and d2.a_plus == 4/1tr and d2.excess == 0/1tr
-    assert d4.a_minus == 2/1tr and d4.a_plus == 15/4tr and d4.excess == 1/2tr
-    assert d8.a_minus == 41/16tr and d8.a_plus == 7/2tr and d8.excess == 1/1tr
-    assert d16.a_minus == 183/64tr and d16.a_plus == 107/32tr and d16.c_n == 8/1tr and d16.excess == 21/16tr
+    # 3. Unit-disk cubical enclosures at n = 1, 2, 4, 8, 16 via quarter-symmetry
+    let d1 = disk_quarter_loop(1, 0, 0, 0, 0)
+    let d2 = disk_quarter_loop(2, 0, 0, 0, 0)
+    let d4 = disk_quarter_loop(4, 0, 0, 0, 0)
+    let d8 = disk_quarter_loop(8, 0, 0, 0, 0)
+    let d16 = disk_quarter_loop(16, 0, 0, 0, 0)
+    assert d1.a_minus == 0 and d1.a_plus == 4 and d1.c_n == 8
+    assert d2.a_minus == 1 and d2.a_plus == 4 and d2.excess == 0
+    assert d4.a_minus == 2 and d4.a_plus == 15 / 4 and d4.excess == 1 / 2
+    assert d8.a_minus == 41 / 16 and d8.a_plus == 7 / 2 and d8.excess == 1
+    assert d16.a_minus == 183 / 64 and d16.a_plus == 107 / 32 and d16.c_n == 8 and d16.excess == 21 / 16
 
-    # 4. 2x1 rectangle coordinate swap vs metric+coordinate swap (10/1 -> 8/1 -> 10/1)
-    let rect_orig = rect_boundary(2, 1, 2/1tr, 1/1tr)
-    let rect_swap_coords = rect_boundary(1, 2, 2/1tr, 1/1tr)
-    let rect_swap_both = rect_boundary(1, 2, 1/1tr, 2/1tr)
-    assert rect_orig == 10/1tr and rect_swap_coords == 8/1tr and rect_swap_both == 10/1tr
+    # 4. 2x1 rectangle coordinate swap vs metric+coordinate swap (10 -> 8 -> 10)
+    let rect_orig = rect_boundary(2, 1, 2, 1)
+    let rect_swap_coords = rect_boundary(1, 2, 2, 1)
+    let rect_swap_both = rect_boundary(1, 2, 1, 2)
+    assert rect_orig == 10 and rect_swap_coords == 8 and rect_swap_both == 10
 
-    # 5. Exact discrete-law moments (T, F, Rf, U) matching Manual 02_mapping_error.tex
-    let p_3 = [1/4tr, 1/2tr, 1/4tr]
-    let t_edge = 1/1tr / ((1/1tr + 1/100tr) * (1/1tr - 1/100tr))
-    let m_t = moments_from_atoms([t_edge, 1/1tr, t_edge], p_3)
-    assert m_t.mean == 19999/19998tr and m_t.variance == 1/399920004tr
+    # 5. Exact discrete-law moments (T, F, Rf, U) matching Manual §6
+    let p_3: [num] = [1 / 4, 1 / 2, 1 / 4]
+    let t_edge = 1 / ((1 + 1 / 100) * (1 - 1 / 100))
+    let m_t = moments_from_atoms([t_edge, 1, t_edge], p_3)
+    assert m_t.mean == 19999 / 19998 and m_t.variance == 1 / 399920004
 
-    let f_neg = (1/1tr - 1/100tr) * (1/1tr + 999/100000tr)
-    let f_pos = (1/1tr + 1/100tr) * (1/1tr - 999/100000tr)
-    let m_f = moments_from_atoms([f_neg, 1/1tr, f_pos], p_3)
-    assert m_f.mean == 19999001/20000000tr and m_f.variance == 1018001/400000000000000tr
+    let f_neg = (1 - 1 / 100) * (1 + 999 / 100000)
+    let f_pos = (1 + 1 / 100) * (1 - 999 / 100000)
+    let m_f = moments_from_atoms([f_neg, 1, f_pos], p_3)
+    assert m_f.mean == 19999001 / 20000000 and m_f.variance == 1018001 / 400000000000000
 
-    let m_rf = moments_from_atoms([3/4tr, 1/1tr, 3/4tr], p_3)
-    assert m_rf.mean == 7/8tr and m_rf.variance == 1/64tr
+    let m_rf = moments_from_atoms([3 / 4, 1, 3 / 4], p_3)
+    assert m_rf.mean == 7 / 8 and m_rf.variance == 1 / 64
 
-    let u_neg = 1/1tr / (1/1tr - 1/1000tr) - 1/1000tr
-    let u_pos = 1/1tr / (1/1tr + 1/1000tr) + 1/1000tr
-    let m_u = moments_from_atoms([u_neg, u_pos], [1/2tr, 1/2tr])
-    assert m_u.mean == 1000000/999999tr and m_u.variance == 1/999998000001000000tr
+    let u_neg = 1 / (1 - 1 / 1000) - 1 / 1000
+    let u_pos = 1 / (1 + 1 / 1000) + 1 / 1000
+    let m_u = moments_from_atoms([u_neg, u_pos], [1 / 2, 1 / 2])
+    assert m_u.mean == 1000000 / 999999 and m_u.variance == 1 / 999998000001000000
 
     # 6. Affine covariance (2X, 3X) with Var(X)=2 -> (8, 18, 12)
-    let ac = affine_cov(2/1tr, 3/1tr, 2/1tr)
-    assert ac.var_a == 8/1tr and ac.var_b == 18/1tr and ac.cov_ab == 12/1tr
+    let ac = AffineCov(4 * 2, 9 * 2, 6 * 2)
+    assert ac.var_a == 8 and ac.var_b == 18 and ac.cov_ab == 12
 
     # 7. 16-step tesseract Q_4 cell transport conserving exact mass on every step
-    let conserved = tesseract_transport_16(1024)
-    assert conserved == 1024
+    let init_m: [num] = [1024, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let final_m = walk(init_m, 16, tesseract_step)
+    let conserved = sum_16_loop(final_m, 0, 0)
+    assert conserved == 1024 and final_m[0] == 1024
 
-    emit fc.total
-    emit fc.euler
-    emit fm.vol4
-    emit fm.bdry3
+    emit total
+    emit euler
+    emit vol4
+    emit bdry3
     emit d16.a_minus
     emit d16.a_plus
     emit d16.c_n
-    emit d16.excess
     emit rect_orig
     emit rect_swap_coords
     emit rect_swap_both

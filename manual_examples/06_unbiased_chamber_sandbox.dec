@@ -1,59 +1,65 @@
-# AOD Manual Fixture 06 — Unbiased Opposing 3:3:6 Chamber Sandbox Apparatus
-# Explicitly tagged DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED, importing stdlib::aod::{ledger,boundary},
+# AOD Manual Fixture 06 — Pure-`num` Transparent Opposing 3:3:6 Chamber Sandbox Apparatus
+# Explicitly tagged DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED, importing stdlib::num::chamber,
 # proving exact zero observer back-reaction across 0-, 1-, and 2-observer configurations with zero hardcoded outcomes.
 
-use aod::core:
-    len, support_pi, support_rd
-use aod::sim::ModelStatus
-use stdlib::aod::ledger::boundary_audit
-use stdlib::aod::boundary::proton_support
+use stdlib::num::support:
+    proton_336, odd_window_shedding_audit
+use stdlib::num::chamber:
+    MODEL_STATUS_TAG, WallMode, ModelProvenance, Vec3, Box3, CarrierSpec, ChamberState, SensorRegion,
+    make_carrier, concentric_box, run_observed_chamber
 
-chamber SandboxLab:
-    space = box([0..64, 0..64, 0..64])
-    walls = open
+dec build_sandbox_chamber() -> ChamberState:
+    let p336 = proton_336()
+    ChamberState(
+        ModelProvenance::DeclaredSandboxNotS3Authenticated,
+        WallMode::Open,
+        Box3(0, 64, 0, 64, 0, 64),
+        0,
+        3,
+        4,
+        [
+            make_carrier(CarrierSpec(1, Vec3(26, 32, 32), Vec3(1, 0, 0), p336, 2, 1, 3, 17)),
+            make_carrier(CarrierSpec(2, Vec3(38, 32, 32), Vec3(-1, 0, 0), p336, 2, -1, 3, 31)),
+        ],
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    )
 
-prepare Opposing336 in SandboxLab:
-    clock ref_clk = 3
-    let sup = proton_support()
-    inject sup at (26, 32, 32) dir +X orient +1t shells 2
-    inject sup at (38, 32, 32) dir -X orient -1t shells 2
+dec main() -> num:
+    let p = proton_336()
+    assert p.pi == 30 and p.rd1 == 61
+    let pre_aud = odd_window_shedding_audit(27, 24, false)
+    assert pre_aud.x_shedding == 3 and has_hinge(pre_aud.hinge)
 
-observe DeclProbe:
-    sensor center_gate:
-        region = box([24..40, 24..40, 24..40])
-        capture = [returns, hinges, shedding]
+    let prep = build_sandbox_chamber()
+    let s_center = SensorRegion(0, concentric_box(32, 32, 32, 8))
+    let s_outer = SensorRegion(1, concentric_box(32, 32, 32, 24))
+    let empty_s: [SensorRegion] = []
 
-observe ProcProbe:
-    tracer tick_watcher(view):
-        let _c = view.carrier_count
+    # Run identical initial preparation with 0, 1, and 2 passive observers over 24 ticks
+    let r0 = run_observed_chamber(prep, 24, empty_s)
+    let r1 = run_observed_chamber(prep, 24, [s_center])
+    let r2 = run_observed_chamber(prep, 24, [s_center, s_outer])
 
-dec main() -> trit:
-    let p = proton_support()
-    assert support_pi(p) == 30 and support_rd(p, 1) == 61
-    let pre_aud = boundary_audit(27, 24)
-    assert pre_aud.x_shedding == 3
+    # Provenance & zero observer back-reaction invariants (exact BigTrit state digest identity)
+    assert r0.final_state.provenance == ModelProvenance::DeclaredSandboxNotS3Authenticated
+    assert r0.digest == r1.digest and r0.digest == r2.digest
+    assert r0.final_state.tick == 24 and len(r0.final_state.carriers) == 2
+    assert r0.final_state.backtrack_violations == 0
+    assert r0.final_state.total_shed_events >= 1 and r0.final_state.total_wavelets == r0.final_state.total_shed_events
 
-    # Run identical initial preparation with 0, 1, and 2 passive observers
-    let r0 = simulate Opposing336 over 12 ticks
-    let r1 = simulate Opposing336 over 12 ticks with DeclProbe
-    let r2 = simulate Opposing336 over 12 ticks with DeclProbe, ProcProbe
-
-    # Provenance & zero observer back-reaction invariants (exact SHA-256 state hash identity)
-    assert r0.model_status == ModelStatus::DeclaredSandboxNotS3Authenticated
-    assert r0.model_status_bytes == b"DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED"
-    assert r0.final_state_hash == r1.final_state_hash
-    assert r0.final_state_hash == r2.final_state_hash
-    assert len(r0.final_state_sha256) == 32
-    assert r0.ticks == 12 and r0.carrier_count == 2
-    assert r0.shedding_event_count >= 1 and r0.wavelet_event_count >= 1
-
-    emit r0.model_status_bytes
-    emit r0.ticks
-    emit r0.carrier_count
-    emit r0.shedding_event_count
-    emit r0.wavelet_event_count
-    emit r0.total_returns
-    emit r0.total_hinges
-    emit r0.final_state_hash
-    emit ∂r0
+    emit MODEL_STATUS_TAG
+    emit r0.final_state.tick
+    emit len(r0.final_state.carriers)
+    emit r0.final_state.total_shed_events
+    emit r0.final_state.total_wavelets
+    emit r0.final_state.total_returns
+    emit r0.final_state.total_hinges
+    emit r0.digest
     0

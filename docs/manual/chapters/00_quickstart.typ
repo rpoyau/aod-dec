@@ -1,71 +1,78 @@
 #import "/bindings/aod/aod_schema.typ": *
 #import "/docs/manual/figures/fig_architecture_firewalls.typ": fig-architecture-firewalls
 
-= Quickstart and System Architecture <sec:quickstart>
+= Quickstart and Self-Hosted System Architecture <sec:quickstart>
 
 #aod-paragraph("Setup.")
-The `rpoyau/aod-dec` workspace provides a `std`-only four-crate Rust compiler, runtime, and fixed-point
-self-hosting toolchain for the pure balanced-ternary Dec programming language, bound read-only to Alpha-Omega
-Dynamics (AOD) canonical release `v41.02` (#mainsection("main:sec:introduction"), #mainsection("main:sec:afc-basis"),
-#aod-cite("aod-main-v41, afc-foundation")). Its design enforces four non-negotiable engineering boundaries:
-zero external `crates.io` dependencies, zero binary hardware numeric primitives (`int`, `b8`, `b64`, fixed
-widths, or IEEE-754 floats) exposed in Dec proper, `#![forbid(unsafe_code)]` on `aod-core` and `aodc`, and
-strict confinement of `unsafe` blocks to the five C ABI, LLVM 18 FFI, and hardware-probe interface files.
+The `rpoyau/aod-dec` workspace implements a self-hosted, pure-`num` balanced-ternary compiler, standard library,
+and verification toolchain bound read-only to Alpha-Omega Dynamics (AOD) canonical release `v41.02` and `dev`
+integration bindings (#mainsection("main:sec:introduction"), #aod-cite("aod-main-v41, afc-foundation")). Under
+the Phase S1--S4 purification contract, the architecture enforces four permanent boundaries:
+1. *Rust Strictly Stage-0 Bootstrap Only:* Rust exists exclusively inside the frozen, zero-dependency,
+   `#![forbid(unsafe_code)]` bootstrap crate `stage0_bootstrap/` whose sole function is compiling
+   `self_host/aodc_self.dec` to `stage1`.
+2. *3-Stage Self-Hosting Fixed Point:* `stage1` compiles `self_host/aodc_self.dec` to `stage2`, and `stage2`
+   compiles `self_host/aodc_self.dec` to `stage3`, proving `SHA256(stage1) == SHA256(stage2) == SHA256(stage3)`
+   as standalone static libc-free Linux x86-64 ELF64 executables (`ldd`: not a dynamic executable).
+3. *Unified Pure-`num` Exact Arithmetic:* Dec proper exposes a single exact 2-to-1 balanced-ternary numeric
+   type `num` (`00` inline 31-trit integer / `0_D`, `01` inline rational, `10` arbitrary-precision `BigNum`
+   heap spill, `11` carry-barrier hinge `0_H`) with zero IEEE-754 floats and zero binary hardware types.
+4. *Zero Hardcoding in Manual Tables and Figures:* live `stage2` binaries (`aod_manual_data`, `aod_docgen`,
+   `aod_manual_verify`) generate and verify `/docs/manual/data/selfhost_num_witnesses.json`, every API chapter,
+   and all `12` executable Manual fixtures (`manual_examples/01..12`) directly without Rust runtime execution.
 
 #figure(
   kind: table,
-  caption: [Four-crate acyclic workspace layout and safety boundaries of `rpoyau/aod-dec`.],
-  table(
-    columns: (auto, auto, 1fr),
-    align: (left, left, left),
-    toprule,
-    [*Crate*], [*Safety Policy*], [*Declared Role*],
-    midrule,
-    [`aod-core`], [`#![forbid(unsafe_code)]`], [2-bit balanced-ternary `BigTrit`/`TritInt`, Division-Free Ternary Stein GCD `TritRatio` (plus internal exact `Ratio` for frozen v1 replay and S2/S4 tables), quarantined `QExtRatio`, checked `T1`/`Q4`/`Addr8`, FIPS 180-4 SHA-256, strict float-free JSON, M3 wavelets, Manual ledger primitives, S2/S4 exact operations, and `aod.s4.rust.report.v1` builder.],
-    [`aod-rt`], [`unsafe` only in `abi.rs`], [Shared deterministic sandbox chamber with optional parallel read-only observer execution (`aod_rt_sim_run_ex`), Trit-Boxed `0xD000...` spill arena with entry cap, copy-on-write container and `seq_buf` helpers, `aod::sys` ELF64 bootstrap I/O and target octet serializers, and panic-safe C ABI (`libaod_rt.a`).],
-    [`aod-llvm`], [`unsafe` only in `ffi`/`aot`/`jit`/`hw_probe`], [`dlopen`-loaded LLVM 18 verifier and optimizer, PIC AOT ELF linker, ORC LLJIT session, CPU discovery, 6 live JIT micro-probes, and zero-float paired bootstrap learner (`CodegenPlan` with multi-bit `trit_ssa_promotion`, `PROFILE_VERSION = 2`).],
-    [`aodc`], [`#![forbid(unsafe_code)]`], [Pure balanced-ternary Dec frontend (rank-polymorphic arrays, adverbs, `|>` pipelines, `walk`/`settle`), 5 compile-time firewalls (including `HardwarePrimitiveForbidden`), hermetic `DecIR v3` verifier, Exact VM, compiler-internal Trit-Boxed & multi-bit SSA LLVM 18 lowering, pure-ternary `bootstrap-verify`, zero-LLVM `manual-data`, `manual-verify`, `verify-s2 --s4-report`, `eval-op`, `std`-only `audit-pdf`, and CLI.],
-    bottomrule,
-  ),
+  caption: [Self-hosted workspace tiers and permanent safety boundaries of `rpoyau/aod-dec`.],
+  block(width: 100%)[
+    #set text(size: 8.6pt)
+    #set par(justify: false)
+    #table(
+      columns: (27%, 27%, 46%),
+      align: (left, left, left),
+      toprule,
+      [*Workspace Tier*], [*Execution & Safety Policy*], [*Declared Role*],
+      midrule,
+      [`stage0_bootstrap/`], [Frozen `#![forbid(unsafe_code)]`, zero deps], [Minimal `std`-only Rust Stage-0 bootstrap compiler compiling `self_host/aodc_self.dec` to `stage1` and verifying the 3-stage SHA-256 fixed point.],
+      [`self_host/aodc_self.dec`], [Static libc-free ELF64 (`stage2 == stage3`)], [Self-hosted pure-`num` Dec compiler with native Linux x86-64 ELF64 codegen, Phase S4 self-tail-call `jmp` TCO, arbitrary $>6$-arg ABI, constant folding, and deterministic bump-arena reclamation.],
+      [`stdlib/num/*.dec` (8 modules)], [Pure `num` (`aod_audit strict_num` 6/6)], [Exact $Q_4$ Markovian geometry (`q4`), shell wavelets (`wavelet`), support forms (`support`), transparent chamber (`chamber`), stochastic convergence (`markov`), float-free text/JSON (`text`), `aod-net` wire/sharded tables (`net`), and scale-invariant cluster SADAR (`cluster_sadar`, `RC-047..RC-051`).],
+      [`tools/selfhost/*.dec` (8 tools)], [Static libc-free ELF64 (`stage2` compiled)], [Zero-Rust self-hosted formatter (`aod_fmt`), 6-hook auditor (`aod_audit`), Typst API docgen (`aod_docgen`), live witness data generator (`aod_manual_data`), end-to-end verifier (`aod_manual_verify`), stream daemon (`aod_net_daemon`), syscall tester (`test_sys_primitives`), and PDF zero-raster auditor (`aod_audit_pdf`).],
+      bottomrule,
+    )
+  ],
 )<tab:crate-boundaries>
 
 #aod-paragraph("Derivation.")
-Compilation flows strictly top-down as shown in #figref("fig:arch-firewalls") and summarized in
-#tabref("tab:crate-boundaries"). Every Dec source program passes exhaustive lexing, indentation-structured
-parsing, module resolution (including `use stdlib::aod::*` and built-in `aod::*`), static shape checking,
-and all five compile-time firewalls before reaching either the Exact Reference VM or LLVM 18 IR emission.
-Because `aod-core` is the single mathematical oracle for both the VM and the cold `BigTrit` spills of
-`aod-rt`, native AOT ELF binaries and ORC LLJIT sessions maintain byte-for-byte output parity with the Exact
-Reference VM across every admissible execution path.
+Execution flows top-down as shown in #figref("fig:arch-firewalls") and #tabref("tab:crate-boundaries").
+Running `cargo test --release --workspace --offline` proves `stage0_bootstrap`-only Rust isolation, establishes
+the 3-stage fixed point `stage1 -> stage2 == stage3`, compiles all eight self-hosted tools directly via `stage2`,
+checks canonical formatting and 6-hook `strict_num` compliance across every pure-`num` source file, verifies
+live JSON witness parity (`aod_manual_data check`), and executes all six Phase S1--S4 witnesses, all twelve
+Manual fixtures (`manual_examples/01..12`), and all twenty-one fail-closed negative controls natively on `stage2`.
 
 #figure(
+  kind: image,
+  supplement: [Figure],
   fig-architecture-firewalls(),
-  caption: [Four-crate compiler pipeline from pure balanced-ternary Dec source and native standard library through all five compile-time firewalls to Exact VM, standalone AOT ELF, and ORC LLJIT execution.],
+  caption: [Self-hosted Phase S1--S4 pipeline from pure-`num` Dec source and `stdlib/num/*.dec` through frozen `stage0_bootstrap` and `stage2 == stage3` static libc-free ELF64 compilation to live verified Manual outputs.],
 )<fig:arch-firewalls>
 
-The inline program below verifies Trit-Boxed inline-to-`BigTrit` spill arithmetic and canonical 2-word
-balanced-ternary rational reduction across Exact VM, AOT `-O2`, and ORC LLJIT `-O2` during `aodc manual-verify`:
+The pure-`num` quickstart program below compiles directly with `aodc_stage2` into a static libc-free ELF64
+executable, exercising exact rational reduction and transparent 31-trit-to-`BigNum` spill arithmetic:
 
 ```dec
-use aod::core:
-    trit_ratio
-
-dec main() -> trit:
+dec main() -> num:
     let big = 926510094425920 + 1
-    let r = trit_ratio(6, 8) + 1/4tr
+    let r = (6 / 8) + (1 / 4)
+    assert big == 926510094425921 and r == 1
     emit big
     emit r
     0
 ```
 
-```dec-expect
-926510094425921
-1/1
-0
-```
-
 #aod-paragraph("Falsification.")
-Any introduction of an external `crates.io` dependency, a binary hardware type (`int`, `ratio`, `b8`, `b64`)
-or IEEE-754 float token in Dec proper, an `unsafe` block outside the five allowlisted interface files, or a
-divergence between Exact VM, AOT, and ORC LLJIT output causes the workspace static audit and parity suites to
-fail immediately (#mainappendix("main:app:glossary")).
+Any Rust source file placed outside `stage0_bootstrap/`, any external `crates.io` dependency, any Python file,
+any `unsafe` block, any mismatch between `SHA256(stage1)`, `SHA256(stage2)`, and `SHA256(stage3)`, or any
+dynamic library link (`libc.so`, `libLLVM`, `libgmp`) causes `phase_s3_rust_stage0_bootstrap_only_guard` and
+`stage0_bootstrap_fixed_point_and_full_selfhost_toolchain_suite` to fail immediately
+(#mainappendix("main:app:glossary")).

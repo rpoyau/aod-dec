@@ -1,94 +1,69 @@
 #import "/bindings/aod/aod_schema.typ": *
 
-= Compile-Time Firewalls and Negative Controls <sec:firewalls>
+= Self-Hosted Firewalls and Fail-Closed Negative Controls <sec:firewalls>
 
 #aod-paragraph("Setup.")
-Five compile-time firewalls enforce AOD ontology separation statically before any IR, native object file,
-or JIT machine code is emitted (#mainappendix("main:app:closure-role-separation"),
+Ontology separation and exact-arithmetic hygiene are enforced by five independent self-hosted firewalls
+running natively as static libc-free `stage2` ELF64 executables (#mainappendix("main:app:closure-role-separation"),
 #mainappendix("main:app:path-complexity-quarantine")):
-1. *Transitive Read-Only Observer Firewall:* every `observe` block and every `dec` function transitively
-   called inside a probe checks under `Effect::ReadOnlyObserver` with `ReadOnly<ChamberView>`. Calling
-   copy-on-write mutators (`set_at`, `push`, `map_put`) on `ReadOnly<T>`, stripping `ReadOnly<T>` via
-   non-`ReadOnly` parameters or constructors (`Struct(ro)` / `Enum::Var(ro)`), invoking `aod::sys` I/O or
-   target serializers, or invoking `simulate` fails with `ObserverMutationForbidden`.
-2. *One-Way `quarantine Q_ext` Firewall:* external decimal parsers, SI constants, post-freeze energy maps,
-   and half-to-even rounding/display helpers (`qext_round_half_even`, `qext_format_fixed`) reside exclusively
-   in `aod::qext` or `quarantine Q_ext` submodules (#mainequation("main:eq:m3-observation-map"),
-   #mainequation("main:eq:m3-conditional-si-anchor"), #mainequation("main:eq:m3-cs133-tau-interface")).
-   A `quarantine Q_ext:` sink block may read immutable native values, emit quarantined renderings, and
-   perform comparisons, yet can never return outward or leak `QExt<T>` back into native AOD code.
-3. *Odd-Length `_yro` Support Firewall:* odd support lengths without `_yro` (such as `3:3:7`) and even
-   support lengths carrying `_yro` (such as `3:3:6_yro`) fail at compile time with `OddSupportRequiresYro`.
-4. *Zero Hardware Primitives, Zero Implicit Coercions, Static Shape Agreement, and Zero Floats Firewall:*
-   binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed-width integers, `1/3r`, `b64_bits`, `u64_int`,
-   `pack`/`unpack`, bitwise shifts `<<`/`>>`, and bitwise masks outside exact 4-cube `q4`) fail statically
-   with `HardwarePrimitiveForbidden`; mixed-type arithmetic (`trit + trit_ratio`, `null == 0`), mismatched
-   fixed-array ranks (`[trit; 3] + [trit; 4]` -> `ShapeMismatch`), and float literals (`1.5`) fail statically
-   with `ImplicitCoercionForbidden`, `ShapeMismatch`, or `FloatLiteralForbidden`.
-5. *Exhaustive Checking and Hermetic `DecIR v3` Verification:* unreachable arms and dead functions are still
-   exhaustively checked, and `aodc exec` rebuilds and verifies embedded source SHA-256 digests without
-   consulting the ambient filesystem or `AOD_STDLIB_DIR`.
+1. *6-Hook `aod_audit strict_num` Static Firewall:* every pure-`num` module under `stdlib/num/`,
+   `examples/selfhost_num/`, `tools/selfhost/`, and `manual_examples/` passes all six hooks of
+   `tools/selfhost/aod_audit.dec` (spine presence, zero floats / zero binary hardware types / zero imperative
+   keywords, balanced cycle delimiters, zero retired `trit`/`t1`/`trit_ratio` lower types, zero tab indentation,
+   and declared crossing count) with FIPS 180-4 SHA-256 attestation.
+2. *2-to-1 `0_H` / `0_D` Carry-Barrier Runtime Firewall:* `stage2` traps every invalid operation on the
+   structural hinge `0_H`, duon zero `0_D`, fractional floor-division, fractional indexing, or out-of-bounds
+   `BigNum` indexing fail-closed (`exec_status != 0`).
+3. *Zero Observer Back-Reaction Firewall:* passive concentric shell sensors in `stdlib/num/chamber.dec` read
+   immutable `ChamberState` values without mutating carrier state, verified by exact BigTrit state-digest
+   identity across `0`, `1`, `2`, and `4` observers (`0` bytes drift).
+4. *`Q_ext` Quarantine and `HOLD_*` Provenance Firewall:* external SI constants (`DELTA_NU_CS = 9192631770`,
+   Hellwig 1970 Protium maser, Wineland & Ramsey 1972 H-referenced Deuterium maser, CMS/ATLAS LHC targets, and
+   NIST-F2 budgets) stay strictly downstream in explicit one-way comparison sinks (#mainequation("main:eq:m3-observation-map"),
+   #mainequation("main:eq:m3-conditional-si-anchor"), #mainequation("main:eq:m3-cs133-tau-interface")). Untranscribed
+   Tritium hyperfine measurements remain behind `HOLD_PRIMARY_SOURCE_TRANSCRIPTION`, uncalibrated spin-multiplet
+   mappings behind `HOLD_UNCALIBRATED_Q4_SPIN_MULTIPLET_MAP`, and Solar O0 benchmarks behind `PRESERVED_SEPARATE_IN_RC040`.
+5. *Canonical Formatting & Zero-Raster Document Firewall:* `aod_fmt check` enforces idempotent canonical source
+   formatting; `aod_manual_verify` and `aod_audit_pdf` enforce zero embedded rasters (no Typst raster image
+   calls, zero `/Subtype /Image` XObjects, `pdfimages -list == 0`) and byte-identical deterministic Typst `0.15.1` PDF builds.
 
 #aod-paragraph("Derivation.")
-Both 2-segment (`SiMetrology::DELTA_NU_CS`) and 3-segment (`metrology::SiMetrology::DELTA_NU_CS`)
-cross-module `quarantine Q_ext` paths resolve under identical effect checks across `checker.rs`, `eval.rs`,
-and `codegen.rs`. Attempting to read any quarantined SI constant outside `Effect::QExt` fails statically:
+All `14` inline `stage2` runtime negative controls plus all `7` repository negative controls under
+`manual_examples/negative_controls/nc01..nc07.dec` are compiled and executed live by `tools/selfhost/aod_manual_verify.dec`
+(#tabref("tab:negative-controls")). Every control compiles cleanly under `stage2` and MUST exit nonzero; any
+zero exit code immediately fails `aod_manual_verify` and aborts CI.
 
-```dec-fail QExtLeakageForbidden
-use stdlib::aod::metrology
-
-dec main() -> trit:
-    let leaked = metrology::SiMetrology::DELTA_NU_CS
-    emit leaked
-    0
-```
-
-Likewise, passing a `ReadOnly<ChamberView>` snapshot into a non-`ReadOnly` parameter, calling `set_at` on
-`view.carriers`, omitting `_yro` on an odd support, or using bitwise shifts on `trit` fails statically:
-
-```dec-fail ObserverMutationForbidden
-observe HostileProbe:
-    sensor mutate_view(view) -> trit:
-        let xs = set_at(view.carriers, 0, 1)
-        xs[0]
-
-dec main() -> trit:
-    0
-```
-
-```dec-fail OddSupportRequiresYro
-dec main() -> trit:
-    let bad = 1:2:9
-    emit bad
-    0
-```
-
-```dec-fail HardwarePrimitiveForbidden
-dec main() -> trit:
-    let bad = 1 << 2
-    bad
-```
-
-Runtime invariant audits also preserve deterministic failure across Exact VM, AOT `-O2`, and ORC LLJIT `-O2`:
-
-```dec-fail AssertionFailed
-use stdlib::aod::wavelet:
-    require_seated_duad
-
-dec main() -> trit:
-    let _bad = require_seated_duad(1, 1, false)
-    0
-```
+#figure(
+  kind: table,
+  caption: [Self-hosted `stage2` fail-closed negative control matrix verified live by `tools/selfhost/aod_manual_verify.dec`.],
+  block(width: 100%)[
+    #set text(size: 8.6pt)
+    #set par(justify: false)
+    #table(
+      columns: (30%, 9%, 61%),
+      align: (left, center, left),
+      toprule,
+      [*Control Group*], [*Count*], [*Fail-Closed Conditions Verified Live on `stage2` ELF64*],
+      midrule,
+      [Inline `0_H` / `0_D` & Fractional Traps], [`7`], [`1 / 0_H`, `1 / 0_D`, `1 + 0_H`, `0_H < 1`, `(1 / 2) // 1`, `xs[1 / 2]`, and `xs[0_H]` all trap with `exec_status != 0`.],
+      [Inline `BigNum` ($3^(50)$) Spill Traps], [`7`], [`(1 / b) // 1`, `b / 0_D`, `b / 0_H`, `b + 0_H`, `b < 0_H`, `xs[b]` out-of-bounds, and `b % 0` all trap across multi-limb `BigNum` values.],
+      [Repository `nc01..nc07` Fixtures], [`7`], [`nc01` (`1 / 0_H`), `nc02` (`1 / 0_D`), `nc03` (odd `Yro` $C_7$ claimed seated), `nc04` (reversed moving-boundary sweep sign), `nc05` (origin $j = 0$ counted as beat), `nc06` (`SeatedDuad` dropping `0_H` hinge), and `nc07` (off-resonant `1:2` up-kick mismatch).],
+      bottomrule,
+    )
+  ],
+)<tab:negative-controls>
 
 #aod-paragraph("Falsification.")
-All seven repository negative controls (`nc01`..`nc07`) are directly bound to this chapter and live-verified
-by `aodc manual-verify` across compile-time rejection (`nc01`..`nc03`, `nc07`) and 3-mode runtime failure
-(`nc04`..`nc06`):
+If any negative control in #tabref("tab:negative-controls") exits with status `0`, or if any pure-`num` source
+file introduces a floating-point literal, lower numeric type, or formatting drift, `aod_manual_verify`,
+`aod_audit`, or `aod_fmt` terminates nonzero inside `cargo test --workspace --offline`:
 
-// @dec-file: manual_examples/negative_controls/nc01_qext_delta_nu_leak.dec
-// @dec-file: manual_examples/negative_controls/nc02_observer_mutates_chamber.dec
-// @dec-file: manual_examples/negative_controls/nc03_odd_support_missing_yro.dec
-// @dec-file: manual_examples/negative_controls/nc04_reversed_sweep_sign.dec
-// @dec-file: manual_examples/negative_controls/nc05_origin_j0_as_beat.dec
-// @dec-file: manual_examples/negative_controls/nc06_duad_drops_hinge_0h.dec
-// @dec-file: manual_examples/negative_controls/nc07_display_quarantine_leak.dec
+```dec
+# Example from manual_examples/negative_controls/nc07_display_quarantine_leak.dec
+use stdlib::num::cluster_sadar:
+    eval_up_kick
+
+dec main() -> num:
+    let _bad = eval_up_kick(1, 2, 1 / 10, true, 6, 1) # MUST fail: 1/10 != 3/4
+    0
+```

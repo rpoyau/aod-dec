@@ -1,0 +1,554 @@
+# Pure `num`-only All-Scale Duon Wavelet Packets, 1:2 Shell Kicks, `a:b:c::L` Cluster SADAR,
+# Heavy-Enclosure Cs-133 Reduction, & Rank r=1..2 Cadence-Shell Law (`stdlib::num::cluster_sadar`)
+# Mirrors upstream `rpoyau/aod` golden vectors RC-047..RC-051 in exact zero-float `num` arithmetic.
+
+use stdlib::num::text:
+    find_byte
+
+const PI_12: num = 4
+const RD_12: num = 9
+const PI_33: num = 30
+const RD_33: num = 61
+const PI_34: num = 68
+const RD_34: num = 137
+const TAU_ROTOR_MICROSLOTS: num = 50
+const TAU_ROTOR_CAP_4D: num = 200
+const GATE_HOLD_SPIN_MULTIPLET: bytes = b"HOLD_UNCALIBRATED_Q4_SPIN_MULTIPLET_MAP"
+const GATE_HOLD_PRIMARY_SOURCE: bytes = b"HOLD_PRIMARY_SOURCE_TRANSCRIPTION"
+const GATE_SOLAR_O0_SEPARATE: bytes = b"PRESERVED_SEPARATE_IN_RC040"
+
+enum PacketOutcome:
+    Reflect
+    UpKickAbsorb
+    DownKickSpont
+    DownKickStim
+    ChiralFlip0H
+
+enum ShellRegime:
+    SeatedEvenShell
+    YroGapClearingKick
+
+struct TickInterval:
+    start: num
+    end: num
+
+struct WaveletPacketAudit:
+    rank: num
+    hinge_count: num
+    dwell_burned: num
+    hinge_preserved: bool
+    raw_tick_sum: num
+    dedup_tick_count: num
+    dedup_removed: num
+    p_packet: num
+    p_packet_scaled: num
+    c_close_scaled: num
+    dimensionless_ratio: num
+    rank_transport_residual: num
+    net_propagating_current: num
+    standing_pressure: num
+
+struct RecipientKickAudit:
+    outcome: PacketOutcome
+    shell_before: num
+    shell_after: num
+    chi_before: num
+    chi_after: num
+    hinge_0h_preserved: bool
+    packet_in: num
+    delta_shell: num
+    emitted_packet: num
+    emitted_count: num
+    total_emitted: num
+    sadar_in: num
+    sadar_out: num
+    sadar_sum: num
+    conservation_residual: num
+
+struct ClusterSadarRecord:
+    a: num
+    b: num
+    c: num
+    enclosure_l: num
+    hinges: num
+    pi_core: num
+    rd_core: num
+    p_d_core: num
+    q_d_core: num
+    paired_33: num
+    paired_34: num
+    paired_12: num
+    paired_34_standing: num
+    parity_a: num
+    parity_b: num
+    parity_c: num
+    counter_chiral_beat: num
+    co_chiral_beat: num
+    beat_contrast: num
+    rotor_endo: num
+    rotor_exo: num
+    rotor_delta: num
+
+struct InternalLegAudit:
+    rd_lo: num
+    rd_hi: num
+    delta_rd: num
+    counter_chiral_beat: num
+    co_chiral_beat: num
+    rotor_endo: num
+    rotor_exo: num
+
+struct HeavyEnclosureAudit:
+    z_num: num
+    n_num: num
+    a_mass: num
+    e_count: num
+    shell_m: num
+    outer_l: num
+    gamma_inner: num
+    gamma_outer: num
+    outer_seat_s: num
+    pi_shell_outer: num
+    pi_full_core: num
+    rd_full_fuse: num
+    pi_outer_core: num
+    rd_outer_fuse: num
+    parity_matches_101: bool
+    outer_counter_beat: num
+    outer_co_beat: num
+    outer_beat_contrast: num
+    scale_k: num
+    cap_4d_quad: num
+    full_rotor_endo: num
+    full_rotor_exo: num
+    full_rotor_rem: num
+    cap_4d_lin: num
+    outer_rotor_endo: num
+    outer_rotor_exo: num
+    outer_rotor_rem: num
+
+struct EnclosureParityRow:
+    enclosure_l: num
+    is_even: bool
+    rho_omega: num
+    p_d: num
+    c_close: num
+    delta_close: num
+    x_shedding: num
+    regime: ShellRegime
+
+struct CadenceShellAudit:
+    rank: num
+    p_num: num
+    q_den: num
+    biz_tf: num
+    radius_ratio_cubed: num
+    radical_free_residual: num
+
+dec cs_min(a: num, b: num) -> num:
+    select(a <= b, a, b)
+
+dec cs_max(a: num, b: num) -> num:
+    select(a >= b, a, b)
+
+dec count_byte_loop(s: bytes, target: num, pos: num, n: num, acc: num) -> num:
+    select(
+        pos >= n,
+        acc,
+        count_byte_loop(s, target, pos + 1, n, acc + select(s[pos] == target, 1, 0)),
+    )
+
+dec count_byte(s: bytes, target: num) -> num:
+    count_byte_loop(s, target, 0, len(s), 0)
+
+dec raw_tick_sum_loop(ivs: [TickInterval], idx: num, n: num, acc: num) -> num:
+    select(
+        idx >= n,
+        acc,
+        raw_tick_sum_loop(ivs, idx + 1, n, acc + (ivs[idx].end - ivs[idx].start + 1)),
+    )
+
+dec tick_in_any_loop(ivs: [TickInterval], t: num, idx: num, n: num) -> bool:
+    select(
+        idx >= n,
+        false,
+        select(
+            t >= ivs[idx].start and t <= ivs[idx].end,
+            true,
+            tick_in_any_loop(ivs, t, idx + 1, n),
+        ),
+    )
+
+dec min_iv_start_loop(ivs: [TickInterval], idx: num, n: num, cur: num) -> num:
+    select(
+        idx >= n,
+        cur,
+        min_iv_start_loop(ivs, idx + 1, n, cs_min(cur, ivs[idx].start)),
+    )
+
+dec max_iv_end_loop(ivs: [TickInterval], idx: num, n: num, cur: num) -> num:
+    select(
+        idx >= n,
+        cur,
+        max_iv_end_loop(ivs, idx + 1, n, cs_max(cur, ivs[idx].end)),
+    )
+
+dec count_union_ticks_loop(ivs: [TickInterval], t: num, hi: num, acc: num) -> num:
+    select(
+        t > hi,
+        acc,
+        count_union_ticks_loop(
+            ivs,
+            t + 1,
+            hi,
+            acc + select(tick_in_any_loop(ivs, t, 0, len(ivs)), 1, 0),
+        ),
+    )
+
+dec eval_all_scale_packet(rank: num, symbols: bytes, intervals: [TickInterval], c3: num, c_close: num, p_pair_standing: num, chi_a: num, chi_b: num, scale_factor: num) -> WaveletPacketAudit:
+    assert rank >= 0 and rank <= 8
+    assert len(symbols) >= 1 and len(intervals) >= 1
+    assert c3 > 0 and c_close > 0 and p_pair_standing > 0 and scale_factor > 0
+    assert (chi_a == -1 or chi_a == 1) and (chi_b == -1 or chi_b == 1)
+    let h_cnt = count_byte(symbols, 72)
+    let d_cnt = count_byte(symbols, 48)
+    let h_ok = h_cnt >= 1
+    assert h_ok
+    let raw_sum = raw_tick_sum_loop(intervals, 0, len(intervals), 0)
+    let lo_t = min_iv_start_loop(intervals, 1, len(intervals), intervals[0].start)
+    let hi_t = max_iv_end_loop(intervals, 1, len(intervals), intervals[0].end)
+    let union_t = count_union_ticks_loop(intervals, lo_t, hi_t, 0)
+    let removed = raw_sum - union_t
+    let p_pkt = c3 * union_t
+    let p_sc = p_pkt * scale_factor
+    let c_sc = c_close * scale_factor
+    let base_r = p_pkt / c_close
+    let sc_r = p_sc / c_sc
+    let resid = sc_r - base_r
+    assert resid == 0
+    let net_cur = (chi_a + chi_b) * p_pair_standing
+    let stand_p = (abs(chi_a) + abs(chi_b)) * p_pair_standing
+    WaveletPacketAudit(
+        rank,
+        h_cnt,
+        d_cnt,
+        h_ok,
+        raw_sum,
+        union_t,
+        removed,
+        p_pkt,
+        p_sc,
+        c_sc,
+        base_r,
+        resid,
+        net_cur,
+        stand_p,
+    )
+
+dec eval_reflect_kick(shell_m: num, packet_in: num, seat_open: bool, sadar_in: num, chi_before: num) -> RecipientKickAudit:
+    assert shell_m >= 1 and packet_in > 0 and (chi_before == -1 or chi_before == 1)
+    let _open = seat_open
+    let s_out = -sadar_in
+    let s_sum = sadar_in + s_out
+    assert s_sum == 0
+    let resid = packet_in - packet_in
+    assert resid == 0
+    RecipientKickAudit(
+        PacketOutcome::Reflect,
+        shell_m,
+        shell_m,
+        chi_before,
+        chi_before,
+        true,
+        packet_in,
+        0,
+        packet_in,
+        1,
+        packet_in,
+        sadar_in,
+        s_out,
+        s_sum,
+        resid,
+    )
+
+dec eval_up_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, sadar_in: num, chi_before: num) -> RecipientKickAudit:
+    assert shell_m >= 1 and target_n > shell_m and seat_open
+    assert chi_before == -1 or chi_before == 1
+    let delta_sh = (1 / (shell_m * shell_m)) - (1 / (target_n * target_n))
+    assert packet_in == delta_sh
+    let resid = packet_in - delta_sh
+    assert resid == 0
+    RecipientKickAudit(
+        PacketOutcome::UpKickAbsorb,
+        shell_m,
+        target_n,
+        chi_before,
+        chi_before,
+        true,
+        packet_in,
+        delta_sh,
+        0,
+        0,
+        0,
+        sadar_in,
+        0,
+        0,
+        resid,
+    )
+
+dec eval_down_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, sadar_in: num, chi_before: num) -> RecipientKickAudit:
+    assert shell_m > target_n and target_n >= 1 and seat_open
+    assert chi_before == -1 or chi_before == 1
+    let delta_sh = (1 / (target_n * target_n)) - (1 / (shell_m * shell_m))
+    let is_stim = packet_in == delta_sh
+    assert packet_in == 0 or is_stim
+    let emit_cnt = select(is_stim, 2, 1)
+    let tot_emit = packet_in + delta_sh
+    let resid = (packet_in + delta_sh) - tot_emit
+    assert resid == 0
+    let kind = select(is_stim, PacketOutcome::DownKickStim, PacketOutcome::DownKickSpont)
+    RecipientKickAudit(
+        kind,
+        shell_m,
+        target_n,
+        chi_before,
+        chi_before,
+        true,
+        packet_in,
+        delta_sh,
+        delta_sh,
+        emit_cnt,
+        tot_emit,
+        sadar_in,
+        sadar_in,
+        0,
+        resid,
+    )
+
+dec eval_chiral_flip_kick(packet_in: num, sadar_in: num, chi_before: num, core_rd: num, carrier_rd: num) -> RecipientKickAudit:
+    assert (chi_before == -1 or chi_before == 1) and core_rd > carrier_rd and carrier_rd > 0
+    let word = barrier_add(chi_before, trit_shift(0_H, 1))
+    assert has_hinge(word) and trit_lane(word, 0) == chi_before
+    let flipped = -word
+    assert has_hinge(flipped) and trit_lane(flipped, 0) == -chi_before
+    let counter_b = core_rd / (core_rd - carrier_rd)
+    let co_b = core_rd / (core_rd + carrier_rd)
+    let contrast = counter_b - co_b
+    assert packet_in == contrast
+    let s_out = -sadar_in
+    let s_sum = sadar_in + s_out
+    assert s_sum == 0
+    let resid = contrast - contrast
+    assert resid == 0
+    RecipientKickAudit(
+        PacketOutcome::ChiralFlip0H,
+        1,
+        1,
+        chi_before,
+        -chi_before,
+        has_hinge(flipped),
+        packet_in,
+        contrast,
+        contrast,
+        1,
+        contrast,
+        sadar_in,
+        s_out,
+        s_sum,
+        resid,
+    )
+
+dec eval_coord0_cluster(a: num, b: num, c: num, enclosure_l: num, hinges: num) -> ClusterSadarRecord:
+    assert a >= 1 and b >= 0 and c >= 1 and hinges >= 1
+    assert enclosure_l >= 6 and enclosure_l % 2 == 0
+    let pi_core = a * PI_33 + b * PI_34
+    let rd_core = select(a + b == 1, 2 * pi_core + hinges, pi_core + hinges)
+    let pd_core = 3 * (a * cs_min(RD_33, enclosure_l) + b * cs_min(RD_34, enclosure_l))
+    let qd_core = 3 * (a * cs_max(0, RD_33 - enclosure_l) + b * cs_max(0, RD_34 - enclosure_l))
+    let p33 = a // 2
+    let p34 = b // 2
+    let p12 = c // 2
+    let p34_stand = (2 * p34) * (3 * cs_min(RD_34, enclosure_l))
+    let c_beat = rd_core / (rd_core - RD_12)
+    let co_beat = rd_core / (rd_core + RD_12)
+    let contrast = c_beat - co_beat
+    let r_delta = rd_core - RD_12
+    assert r_delta < TAU_ROTOR_CAP_4D
+    let r_endo = r_delta // 4
+    let r_exo = TAU_ROTOR_MICROSLOTS - r_endo
+    assert r_endo + r_exo == TAU_ROTOR_MICROSLOTS
+    ClusterSadarRecord(
+        a,
+        b,
+        c,
+        enclosure_l,
+        hinges,
+        pi_core,
+        rd_core,
+        pd_core,
+        qd_core,
+        p33,
+        p34,
+        p12,
+        p34_stand,
+        a % 2,
+        b % 2,
+        c % 2,
+        c_beat,
+        co_beat,
+        contrast,
+        r_endo,
+        r_exo,
+        r_delta,
+    )
+
+dec eval_internal_leg(rd_lo: num, rd_hi: num) -> InternalLegAudit:
+    assert rd_hi > rd_lo and rd_lo > 0
+    let d_rd = rd_hi - rd_lo
+    assert d_rd < TAU_ROTOR_CAP_4D
+    let c_beat = rd_hi / d_rd
+    let co_beat = rd_hi / (rd_hi + rd_lo)
+    let endo = d_rd // 4
+    let exo = TAU_ROTOR_MICROSLOTS - endo
+    InternalLegAudit(rd_lo, rd_hi, d_rd, c_beat, co_beat, endo, exo)
+
+dec gamma_shell(m: num) -> num:
+    assert m >= 3
+    m * (m + 1) - 6
+
+dec find_shell_m_loop(z_num: num, m: num) -> num:
+    assert m <= 9
+    let g_prev = select(m > 3, gamma_shell(m - 1), 0)
+    let g_cur = gamma_shell(m)
+    select(z_num > g_prev and z_num <= g_cur, m, find_shell_m_loop(z_num, m + 1))
+
+dec eval_heavy_enclosure(z_num: num, n_num: num, e_count: num, a_out: num, b_out: num, c_out: num, l_out: num) -> HeavyEnclosureAudit:
+    assert z_num >= 1 and n_num >= 0 and e_count >= 1
+    assert a_out >= 1 and b_out >= 0 and c_out >= 1
+    let m = find_shell_m_loop(z_num, 3)
+    assert 2 * m == l_out
+    let g_in = select(m > 3, gamma_shell(m - 1), 0)
+    let g_out = gamma_shell(m)
+    let seat_s = z_num - g_in
+    let pi_full = z_num * PI_33 + n_num * PI_34
+    let rd_full = pi_full + 1
+    let pi_out = a_out * PI_33 + b_out * PI_34
+    let rd_out = pi_out + 1
+    let p_ok = (z_num % 2 == 1) and (n_num % 2 == 0) and (e_count % 2 == 1) and (a_out % 2 == 1) and (b_out % 2 == 0) and (c_out % 2 == 1)
+    let c_out_b = rd_out / (rd_out - RD_12)
+    let co_out_b = rd_out / (rd_out + RD_12)
+    let cont_out = c_out_b - co_out_b
+    let k = (l_out - 4) // 2
+    assert k >= 1
+    let cap_q = TAU_ROTOR_CAP_4D * k * k
+    let step_q = 4 * k * k
+    let d_full = rd_full - RD_12
+    assert d_full < cap_q
+    let endo_f = d_full // step_q
+    let exo_f = TAU_ROTOR_MICROSLOTS - endo_f
+    let rem_f = d_full % step_q
+    let cap_l = TAU_ROTOR_CAP_4D * k
+    let step_l = 4 * k
+    let d_out = rd_out - RD_12
+    assert d_out < cap_l
+    let endo_o = d_out // step_l
+    let exo_o = TAU_ROTOR_MICROSLOTS - endo_o
+    let rem_o = d_out % step_l
+    HeavyEnclosureAudit(
+        z_num,
+        n_num,
+        z_num + n_num,
+        e_count,
+        m,
+        l_out,
+        g_in,
+        g_out,
+        seat_s,
+        PI_12 * seat_s,
+        pi_full,
+        rd_full,
+        pi_out,
+        rd_out,
+        p_ok,
+        c_out_b,
+        co_out_b,
+        cont_out,
+        k,
+        cap_q,
+        endo_f,
+        exo_f,
+        rem_f,
+        cap_l,
+        endo_o,
+        exo_o,
+        rem_o,
+    )
+
+dec eval_enclosure_parity_row(l_val: num, c3: num, carrier_rd: num) -> EnclosureParityRow:
+    assert l_val >= 6 and c3 > 0 and carrier_rd >= 1
+    let rho = cs_min(carrier_rd, l_val)
+    let pd = c3 * rho
+    let is_ev = (l_val % 2) == 0
+    let c_cl = select(is_ev, c3 * l_val, c3 * (l_val - 1))
+    let d_cl = pd - c_cl
+    let x_sh = cs_max(0, d_cl)
+    let reg = select(is_ev, ShellRegime::SeatedEvenShell, ShellRegime::YroGapClearingKick)
+    EnclosureParityRow(l_val, is_ev, rho, pd, c_cl, d_cl, x_sh, reg)
+
+dec eval_cadence_shell_law(rank: num, p_num: num, q_den: num) -> CadenceShellAudit:
+    assert (rank == 1 or rank == 2) and p_num > q_den and q_den >= 1
+    let biz = p_num / q_den
+    let r_cubed = biz * biz
+    let resid = r_cubed - ((p_num * p_num) / (q_den * q_den))
+    assert resid == 0
+    CadenceShellAudit(rank, p_num, q_den, biz, r_cubed, resid)
+
+dec pow10_loop(rem: num, acc: num) -> num:
+    select(rem <= 0, acc, pow10_loop(rem - 1, acc * 10))
+
+dec parse_digits_loop(s: bytes, pos: num, hi: num, acc: num) -> num:
+    select(
+        pos >= hi,
+        acc,
+        parse_digits_step(s, pos, hi, acc),
+    )
+
+dec parse_digits_step(s: bytes, pos: num, hi: num, acc: num) -> num:
+    let c = s[pos]
+    assert c >= 48 and c <= 57
+    parse_digits_loop(s, pos + 1, hi, acc * 10 + (c - 48))
+
+dec parse_decimal_num(s: bytes) -> num:
+    let n = len(s)
+    assert n >= 1
+    let is_neg = s[0] == 45
+    let start = select(is_neg, 1, 0)
+    assert start < n
+    let dot = find_byte(s, 46, start)
+    let raw = select(
+        dot < 0,
+        parse_digits_loop(s, start, n, 0),
+        parse_decimal_split(s, start, dot, n),
+    )
+    select(is_neg, -raw, raw)
+
+dec parse_decimal_split(s: bytes, start: num, dot: num, n: num) -> num:
+    let whole = parse_digits_loop(s, start, dot, 0)
+    let frac_len = n - (dot + 1)
+    let frac = parse_digits_loop(s, dot + 1, n, 0)
+    let den = pow10_loop(frac_len, 1)
+    (whole * den + frac) / den
+
+dec split_csv_fields_loop(line: bytes, pos: num, n: num, acc: [bytes]) -> [bytes]:
+    let cm = find_byte(line, 44, pos)
+    let end_p = select(cm < 0, n, cm)
+    let next_acc = push(acc, slice_bytes(line, pos, end_p))
+    select(
+        cm < 0,
+        next_acc,
+        split_csv_fields_loop(line, cm + 1, n, next_acc),
+    )
+
+dec split_csv_fields(line: bytes) -> [bytes]:
+    let empty: [bytes] = []
+    select(len(line) == 0, empty, split_csv_fields_loop(line, 0, len(line), empty))
