@@ -1,0 +1,99 @@
+# AOD Manual Fixture 12 — Pure-`num` Scale-Invariant Cluster SADAR, All-Scale Shed Duon Wavelet Packets,
+# 1:2 Shell Kicks & Reflection, H/D/T vs Protium Maser, Cs-133 3:2:1::16, & Rank r=1..2 Orbits/Rings
+# Mirrors upstream `rpoyau/aod` golden vectors RC-047..RC-051 on self-hosted `stage2` ELF64.
+
+use stdlib::num::cluster_sadar:
+    GATE_HOLD_PRIMARY_SOURCE, GATE_HOLD_SPIN_MULTIPLET, GATE_SOLAR_O0_SEPARATE,
+    PacketOutcome, ShellRegime, TickInterval,
+    eval_all_scale_packet, eval_reflect_kick, eval_up_kick, eval_down_kick, eval_chiral_flip_kick,
+    eval_coord0_cluster, eval_internal_leg, eval_heavy_enclosure,
+    eval_enclosure_parity_row, eval_cadence_shell_law
+
+dec main() -> num:
+    # 1. RC-047: All-Scale Shed Duon Wavelet Packets across fractal ranks r = 0..3
+    let ivs0 = [TickInterval(2, 5), TickInterval(4, 7), TickInterval(8, 10)]
+    let ivs1 = [TickInterval(1, 4), TickInterval(3, 6), TickInterval(7, 9)]
+    let p0 = eval_all_scale_packet(0, b"+00H-", ivs0, 3, 24, 18, 1, -1, 1)
+    let p1 = eval_all_scale_packet(1, b"+0H00-", ivs1, 3, 24, 27, 1, -1, 12)
+    let p2 = eval_all_scale_packet(2, b"+000H-", ivs0, 3, 24, 36, 1, -1, 144)
+    let p3 = eval_all_scale_packet(3, b"-0H0+", ivs1, 3, 24, 54, 1, -1, 1728)
+    assert p0.hinge_preserved and p1.hinge_preserved and p2.hinge_preserved and p3.hinge_preserved
+    assert p0.dimensionless_ratio == 9 / 8 and p3.dimensionless_ratio == 9 / 8
+    assert p0.p_packet_scaled == 27 and p3.p_packet_scaled == 46656
+    assert p0.net_propagating_current == 0 and p3.standing_pressure == 108
+
+    # 2. RC-048: 1:2 Dimonon 3-outcome recipient law (reflect / up-kick / down-kick + 0_H chiral flip)
+    let e1 = eval_reflect_kick(2, 1 / 10, true, 4, 1)
+    let e2 = eval_reflect_kick(1, 3 / 4, false, 6, 1)
+    let e3 = eval_up_kick(1, 2, 3 / 4, true, 6, 1)
+    let e4 = eval_up_kick(2, 3, 5 / 36, true, 5, 1)
+    let e5 = eval_down_kick(3, 2, 0, true, 5, 1)
+    let e6 = eval_down_kick(3, 2, 5 / 36, true, 5, 1)
+    let e7 = eval_down_kick(4, 3, 0, true, 7, 1)
+    let e8 = eval_chiral_flip_kick(549 / 1820, 4, 1, 61, 9)
+    assert e1.outcome == PacketOutcome::Reflect and e1.sadar_out == -4
+    assert e2.outcome == PacketOutcome::Reflect and e2.sadar_out == -6
+    assert e3.outcome == PacketOutcome::UpKickAbsorb and e3.shell_after == 2 and e3.delta_shell == 3 / 4
+    assert e4.outcome == PacketOutcome::UpKickAbsorb and e4.shell_after == 3 and e4.delta_shell == 5 / 36
+    assert e5.outcome == PacketOutcome::DownKickSpont and e5.emitted_count == 1 and e5.total_emitted == 5 / 36
+    assert e6.outcome == PacketOutcome::DownKickStim and e6.emitted_count == 2 and e6.total_emitted == 5 / 18
+    assert e7.outcome == PacketOutcome::DownKickSpont and e7.emitted_packet == 7 / 144
+    assert e8.outcome == PacketOutcome::ChiralFlip0H and e8.chi_after == -1 and e8.hinge_0h_preserved
+
+    # 3. RC-049: Coord-0 a:b:c::6 H / D / T cluster SADAR, paired-chiral cancellation, & Q_ext gates
+    let h1 = eval_coord0_cluster(1, 0, 1, 6, 1)
+    let d2 = eval_coord0_cluster(1, 1, 1, 6, 1)
+    let t3 = eval_coord0_cluster(1, 2, 1, 6, 1)
+    let t3_h2 = eval_coord0_cluster(1, 2, 1, 6, 2)
+    assert h1.rd_core == 61 and h1.counter_chiral_beat == 61 / 52 and h1.rotor_endo == 13 and h1.rotor_exo == 37
+    assert d2.rd_core == 99 and d2.counter_chiral_beat == 11 / 10 and d2.rotor_endo == 22 and d2.rotor_exo == 28
+    assert t3.rd_core == 167 and t3.counter_chiral_beat == 167 / 158 and t3.paired_34 == 1 and t3.paired_34_standing == 36
+    assert t3.parity_a == 1 and t3.parity_b == 0 and t3.parity_c == 1 and t3.rotor_endo == 39 and t3.rotor_exo == 11
+    assert t3_h2.rd_core == 168 and t3_h2.counter_chiral_beat == 56 / 53
+    let leg_pn = eval_internal_leg(61, 137)
+    let leg_hd = eval_internal_leg(61, 99)
+    let leg_dt = eval_internal_leg(99, 167)
+    assert leg_pn.counter_chiral_beat == 137 / 76 and leg_hd.counter_chiral_beat == 99 / 38 and leg_dt.counter_chiral_beat == 167 / 68
+
+    # 4. RC-050: Heavy-Enclosure Folded-Cluster SADAR (Cs-133: 55, 78, 55; outer 3:2:1::16)
+    let cs = eval_heavy_enclosure(55, 78, 55, 3, 2, 1, 16)
+    assert cs.shell_m == 8 and cs.gamma_inner == 50 and cs.gamma_outer == 66 and cs.outer_seat_s == 5
+    assert cs.rd_full_fuse == 6955 and cs.rd_outer_fuse == 227 and cs.parity_matches_101
+    assert cs.outer_counter_beat == 227 / 218 and cs.outer_beat_contrast == 2043 / 25724
+    assert cs.scale_k == 6 and cs.cap_4d_quad == 7200 and cs.full_rotor_endo == 48 and cs.full_rotor_exo == 2
+    assert cs.cap_4d_lin == 1200 and cs.outer_rotor_endo == 9 and cs.outer_rotor_exo == 41
+
+    # 5. RC-051: Rank r=1 Planetary Rings & Rank r=2 Star-System Orbits (even/odd sweep + cadence-shell law)
+    let c6 = eval_enclosure_parity_row(6, 3, 13)
+    let c7 = eval_enclosure_parity_row(7, 3, 13)
+    let c8 = eval_enclosure_parity_row(8, 3, 13)
+    let c9 = eval_enclosure_parity_row(9, 3, 13)
+    let c12 = eval_enclosure_parity_row(12, 3, 13)
+    assert c6.x_shedding == 0 and c6.regime == ShellRegime::SeatedEvenShell
+    assert c7.x_shedding == 3 and c7.regime == ShellRegime::YroGapClearingKick
+    assert c8.x_shedding == 0 and c9.x_shedding == 3 and c12.x_shedding == 0
+    let cassini = eval_cadence_shell_law(1, 2, 1)
+    let sat_cb = eval_cadence_shell_law(1, 3, 1)
+    let jup_sat = eval_cadence_shell_law(2, 5, 2)
+    let nep_plu = eval_cadence_shell_law(2, 3, 2)
+    let ear_ven = eval_cadence_shell_law(2, 13, 8)
+    assert cassini.radius_ratio_cubed == 4 and sat_cb.radius_ratio_cubed == 9
+    assert jup_sat.radius_ratio_cubed == 25 / 4 and nep_plu.radius_ratio_cubed == 9 / 4 and ear_ven.radius_ratio_cubed == 169 / 64
+
+    emit p3.dimensionless_ratio
+    emit e3.delta_shell
+    emit e6.total_emitted
+    emit e8.delta_shell
+    emit h1.counter_chiral_beat
+    emit d2.counter_chiral_beat
+    emit t3.counter_chiral_beat
+    emit cs.outer_counter_beat
+    emit cs.full_rotor_endo
+    emit cs.outer_rotor_endo
+    emit c7.x_shedding
+    emit jup_sat.radius_ratio_cubed
+    emit ear_ven.radius_ratio_cubed
+    emit GATE_HOLD_PRIMARY_SOURCE
+    emit GATE_HOLD_SPIN_MULTIPLET
+    emit GATE_SOLAR_O0_SEPARATE
+    0

@@ -1,5 +1,8 @@
-# Negative Control nc03 — Odd-length support literal without `_yro` tag MUST fail at compile time!
-dec main() -> trit:
-    let bad = 3:3:7
-    emit bad
+# Negative Control nc03 — Odd-enclosure Yro support claimed seated (X_shedding == 0) MUST fail closed!
+use stdlib::num::cluster_sadar:
+    eval_enclosure_parity_row
+
+dec main() -> num:
+    let yro7 = eval_enclosure_parity_row(7, 3, 13)
+    assert yro7.x_shedding == 0
     0

@@ -1,7 +1,7 @@
-# Negative Control nc07 — Post-freeze DisplayQuarantine Higgs GeV map leakage into native dec main() MUST fail!
-use stdlib::aod::metrology::DisplayQuarantine
+# Negative Control nc07 — Off-resonant 1:2 up-kick packet mismatch MUST fail closed on stage2!
+use stdlib::num::cluster_sadar:
+    eval_up_kick
 
-dec main() -> trit:
-    let leaked = DisplayQuarantine::higgs_freeze_gev(61, 7)
-    emit leaked
+dec main() -> num:
+    let _bad = eval_up_kick(1, 2, 1 / 10, true, 6, 1)
     0

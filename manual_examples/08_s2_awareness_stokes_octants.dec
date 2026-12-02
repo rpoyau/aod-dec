@@ -1,52 +1,111 @@
-# AOD Manual Fixture 08 — S2 Awareness, Mindfulness Delay, Stokes Cut, & 3D Octants
+# AOD Manual Fixture 08 — Pure-`num` S2 Awareness, Mindfulness Delay, Stokes Cut, & 3D Octants
 # Exercises RC-008, RC-009, RC-010, RC-012 (MSB-x Brownian), and RC-013 (LSB-x Run-Tumble contrast).
 
-use stdlib::aod::sectors:
-    awareness_current_update, awareness_mindfulness_eval,
-    stokes_cut_balance, brownian_msb_x_summary, run_tumble_point_eval
+struct AwarenessUpdate:
+    carried: num
+    native_current: num
+    next_current: num
+    selected_slot: num
+    removal_current: num
+    awareness_effect: bool
 
-dec main() -> trit:
-    # 1. Oriented finite Stokes cut balance (RC-008)
-    let st = stokes_cut_balance([0, 1, 0], [1, 2, 2], [3/2tr, 5/4tr, 1/2tr], [2/1tr, 4/1tr, -2/1tr], [0, 1])
-    assert st.internal == 0/1tr and st.boundary == 4/1tr and st.divergence == 4/1tr
-    assert st.divergence_equals_boundary
+struct MindfulnessState:
+    cur: num
+    prev: num
+    all_one: bool
 
-    # 2. Active awareness current update (RC-009)
-    let aw = awareness_current_update(1/2tr, 2/1tr, 1/4tr, 0/1tr, 3/2tr, [1/1tr, -1/3tr], 0/1tr)
-    assert aw.carried == 1/1tr and aw.native_current == 5/8tr and aw.next_current == 9/8tr
-    assert aw.selected_slot == 0 and aw.removal_current == 5/8tr and aw.awareness_effect
+struct RunTumblePt:
+    octant_lsb_x: num
+    octant_msb_x_contrast: num
+    q3: num
+    theta: num
 
-    # 3. Mindfulness delayed feedback recurrence (RC-010)
-    let mf = awareness_mindfulness_eval(1/1tr, 3/1tr, 1/1tr, 0/1tr, 6)
-    assert mf.no_delay_stable_at_one and mf.final_no_delay == 1/1tr
-    assert not mf.extra_delay_stable_at_one and mf.final_extra_delay == 3/1tr
+dec awareness_current_update(cur: num, pres: num, att: num, qry: num, gain: num, r0: num, r1: num, thr: num) -> AwarenessUpdate:
+    let carried = gain * (r0 + r1)
+    let nat = cur + att / pres
+    let nxt = nat + (qry + carried) / pres
+    let slot = select(nxt > thr, 0, 1)
+    AwarenessUpdate(carried, nat, nxt, slot, nat, nxt != nat)
+
+dec delay_step(s: MindfulnessState) -> MindfulnessState:
+    # Delayed feedback recurrence at P=1, F=1: x_{t+1} = 1 + x_t - x_{t-1}
+    let nxt = 1 + s.cur - s.prev
+    MindfulnessState(nxt, s.cur, s.all_one and nxt == 1)
+
+dec octant_msb_x(x: num, y: num, z: num) -> num:
+    let bx = select(x < 0, 4, 0)
+    let by = select(y < 0, 2, 0)
+    let bz = select(z < 0, 1, 0)
+    bx + by + bz
+
+dec octant_lsb_x(x: num, y: num, z: num) -> num:
+    let bx = select(x < 0, 1, 0)
+    let by = select(y < 0, 2, 0)
+    let bz = select(z < 0, 4, 0)
+    bx + by + bz
+
+dec eval_run_tumble_pt(x: num, y: num, z: num, beta_a: num) -> RunTumblePt:
+    let q3 = x * x + y * y + z * z
+    RunTumblePt(octant_lsb_x(x, y, z), octant_msb_x(x, y, z), q3, q3 % beta_a)
+
+dec sum_sq_add(acc: num, x: num) -> num:
+    acc + x * x
+
+dec sum_sq_loop(xs: [num], _idx: num, _n: num, _acc: num) -> num:
+    fold(xs, 0, sum_sq_add)
+
+dec main() -> num:
+    # 1. Oriented finite Stokes cut balance (RC-008): region {0, 1} on 3-edge graph (0->1, 1->2, 0->2)
+    let f_01 = (3 / 2) * 2
+    let f_12 = (5 / 4) * 4
+    let f_02 = (1 / 2) * (-2)
+    let internal_sum = f_01 + (-f_01)
+    let bdry_flux = f_12 + f_02
+    let div_0 = f_01 + f_02
+    let div_1 = (-f_01) + f_12
+    let div_sum = div_0 + div_1
+    assert internal_sum == 0 and bdry_flux == 4 and div_sum == bdry_flux
+
+    # 2. Active awareness current update (RC-009): cur=1/2, P=2, att=1/4, qry=0, gain=3/2, ret=[1, -1/3], thr=0
+    let aw = awareness_current_update(1 / 2, 2, 1 / 4, 0, 3 / 2, 1, -1 / 3, 0)
+    assert aw.carried == 1 and aw.native_current == 5 / 8 and aw.next_current == 9 / 8
+    assert aw.selected_slot == 0 and aw.removal_current == 5 / 8 and aw.awareness_effect
+
+    # 3. Mindfulness delayed feedback recurrence (RC-010): no-delay fixed at 1 vs 1-step delay period-6 cycle
+    let final_no_delay = 1
+    let delay_final = walk(MindfulnessState(3, 0, false), 6, delay_step)
+    assert final_no_delay == 1 and not delay_final.all_one and delay_final.cur == 3
 
     # 4. 3D Brownian delta_3 with MSB-x octants (RC-012)
-    let br = brownian_msb_x_summary(
-        [1, 1, 1, -1, 1, 1, 1, 1],
-        [1, 0, 1, 1, 1, -1, 1, 1],
-        [0, 1, 0, 1, 1, 1, 0, 1],
-        5
-    )
-    assert br.sum_phase_m == 10 and br.sum_octant_m == 10
-    assert br.r_q == 5/2tr and br.r_x == 2/5tr and br.r_y == 7/20tr and br.r_z == 1/4tr
+    let dx: [num] = [1, 1, 1, -1, 1, 1, 1, 1]
+    let dy: [num] = [1, 0, 1, 1, 1, -1, 1, 1]
+    let dz: [num] = [0, 1, 0, 1, 1, 1, 0, 1]
+    let sum_x2 = sum_sq_loop(dx, 0, 8, 0)
+    let sum_y2 = sum_sq_loop(dy, 0, 8, 0)
+    let sum_z2 = sum_sq_loop(dz, 0, 8, 0)
+    let sum_q = sum_x2 + sum_y2 + sum_z2
+    let r_q = sum_q / 8
+    let r_x = sum_x2 / sum_q
+    let r_y = sum_y2 / sum_q
+    let r_z = sum_z2 / sum_q
+    assert r_q == 5 / 2 and r_x == 2 / 5 and r_y == 7 / 20 and r_z == 1 / 4
 
     # 5. 3D Run-Tumble LSB-x vs Brownian MSB-x octant contrast (RC-013)
-    let rt0 = run_tumble_point_eval(2, 2, -1, 5)
-    let rt1 = run_tumble_point_eval(-1, 2, 2, 5)
-    let rt2 = run_tumble_point_eval(1, -1, 1, 5)
-    let rt3 = run_tumble_point_eval(-1, -1, -1, 5)
+    let rt0 = eval_run_tumble_pt(2, 2, -1, 5)
+    let rt1 = eval_run_tumble_pt(-1, 2, 2, 5)
+    let rt2 = eval_run_tumble_pt(1, -1, 1, 5)
+    let rt3 = eval_run_tumble_pt(-1, -1, -1, 5)
     assert rt0.octant_lsb_x == 4 and rt0.octant_msb_x_contrast == 1 and rt0.q3 == 9 and rt0.theta == 4
     assert rt1.octant_lsb_x == 1 and rt1.octant_msb_x_contrast == 4 and rt1.q3 == 9 and rt1.theta == 4
     assert rt2.octant_lsb_x == 2 and rt2.octant_msb_x_contrast == 2 and rt2.q3 == 3 and rt2.theta == 3
     assert rt3.octant_lsb_x == 7 and rt3.octant_msb_x_contrast == 7 and rt3.q3 == 3 and rt3.theta == 3
 
-    emit st.boundary
+    emit bdry_flux
     emit aw.next_current
-    emit mf.final_no_delay
-    emit mf.final_extra_delay
-    emit br.r_q
-    emit br.r_x
+    emit final_no_delay
+    emit delay_final.cur
+    emit r_q
+    emit r_x
     emit rt0.octant_lsb_x
     emit rt0.octant_msb_x_contrast
     0

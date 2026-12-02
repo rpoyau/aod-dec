@@ -2,9 +2,9 @@
 # Compiled directly to static libc-free ELF64 by `stage2` (ZERO Rust execution).
 # Usage: aod_manual_verify <stage2_bin> <work_dir>
 # Verifies:
-#   1. All 5 `examples/selfhost_num/01..05.dec` compile via `stage2` and match golden `.stdout` byte-for-byte.
-#   2. All 14 fail-closed `0_H`/`0_D`/fractional/BigTrit negative controls exit nonzero (`exec_status != 0`).
-#   3. Live `aod_manual_data`, `aod_fmt`, `aod_audit`, and `aod_docgen` checks pass with zero drift.
+#   1. All 6 `examples/selfhost_num/01..06.dec` compile via `stage2` and match golden `.stdout` byte-for-byte.
+#   2. All 12 pure-`num` `manual_examples/01..12.dec` compile via `stage2` and match golden `.stdout` byte-for-byte.
+#   3. All 14 inline + 7 `manual_examples/negative_controls/nc01..nc07.dec` fail-closed controls exit nonzero.
 #   4. Zero raster image directives (`#image(`) across Manual `.typ` chapters.
 
 use aod::sys:
@@ -12,10 +12,10 @@ use aod::sys:
 use stdlib::num::text:
     join_bytes, contains_bytes, json_kv_str, json_kv_num
 
-dec verify_witness_one(stage2: bytes, work_dir: bytes, stem: bytes) -> num:
-    let src_p = join_bytes([b"examples/selfhost_num/", stem, b".dec"])
-    let exp_p = join_bytes([b"examples/selfhost_num/", stem, b".stdout"])
-    let elf_p = join_bytes([work_dir, b"/w_", stem, b".elf"])
+dec verify_one_in_dir(stage2: bytes, work_dir: bytes, dir_prefix: bytes, tag_prefix: bytes, stem: bytes) -> num:
+    let src_p = join_bytes([dir_prefix, stem, b".dec"])
+    let exp_p = join_bytes([dir_prefix, stem, b".stdout"])
+    let elf_p = join_bytes([work_dir, tag_prefix, stem, b".elf"])
     assert exec_status(stage2, [src_p, elf_p]) == 0
     let empty_a: [bytes] = []
     let actual = exec_capture(elf_p, empty_a)
@@ -31,8 +31,19 @@ dec verify_witnesses_loop(stage2: bytes, work_dir: bytes, stems: [bytes], idx: n
     )
 
 dec verify_witnesses_step(stage2: bytes, work_dir: bytes, stems: [bytes], idx: num, n: num) -> num:
-    let _ok = verify_witness_one(stage2, work_dir, stems[idx])
+    let _ok = verify_one_in_dir(stage2, work_dir, b"examples/selfhost_num/", b"/w_", stems[idx])
     verify_witnesses_loop(stage2, work_dir, stems, idx + 1, n)
+
+dec verify_manual_examples_loop(stage2: bytes, work_dir: bytes, stems: [bytes], idx: num, n: num) -> num:
+    select(
+        idx >= n,
+        n,
+        verify_manual_examples_step(stage2, work_dir, stems, idx, n),
+    )
+
+dec verify_manual_examples_step(stage2: bytes, work_dir: bytes, stems: [bytes], idx: num, n: num) -> num:
+    let _ok = verify_one_in_dir(stage2, work_dir, b"manual_examples/", b"/m_", stems[idx])
+    verify_manual_examples_loop(stage2, work_dir, stems, idx + 1, n)
 
 dec verify_neg_one(stage2: bytes, work_dir: bytes, tag: bytes, code: bytes) -> num:
     let src_p = join_bytes([work_dir, b"/neg_", tag, b".dec"])
@@ -43,6 +54,21 @@ dec verify_neg_one(stage2: bytes, work_dir: bytes, tag: bytes, code: bytes) -> n
     let rc = exec_status(elf_p, empty_a)
     assert rc != 0
     1
+
+dec verify_neg_file_loop(stage2: bytes, work_dir: bytes, stems: [bytes], idx: num, n: num) -> num:
+    select(
+        idx >= n,
+        n,
+        verify_neg_file_step(stage2, work_dir, stems, idx, n),
+    )
+
+dec verify_neg_file_step(stage2: bytes, work_dir: bytes, stems: [bytes], idx: num, n: num) -> num:
+    let src_p = join_bytes([b"manual_examples/negative_controls/", stems[idx], b".dec"])
+    let elf_p = join_bytes([work_dir, b"/mnc_", stems[idx], b".elf"])
+    assert exec_status(stage2, [src_p, elf_p]) == 0
+    let empty_a: [bytes] = []
+    assert exec_status(elf_p, empty_a) != 0
+    verify_neg_file_loop(stage2, work_dir, stems, idx + 1, n)
 
 dec verify_typ_no_rasters(paths: [bytes], idx: num, n: num) -> num:
     select(
@@ -75,7 +101,24 @@ dec main() -> num:
     ]
     let w_checked = verify_witnesses_loop(stage2, work_dir, stems, 0, len(stems))
 
-    # 2. Compile & verify 14 fail-closed negative controls via stage2
+    # 2. Compile & verify all 12 pure-`num` migrated Manual examples via stage2
+    let m_stems = [
+        b"01_dec_ledger",
+        b"02_closure_wavelets",
+        b"03_short_window_boundary",
+        b"04_cell_measures_tesseract",
+        b"05_conditional_si_metrology",
+        b"06_unbiased_chamber_sandbox",
+        b"07_s2_sparc_and_shedding",
+        b"08_s2_awareness_stokes_octants",
+        b"09_s2_higgs_and_quarantined_lensing",
+        b"10_s4_cycle_shedding_90tick",
+        b"11_apparatus_opposing_sensors",
+        b"12_cluster_sadar_packets_shells",
+    ]
+    let m_checked = verify_manual_examples_loop(stage2, work_dir, m_stems, 0, len(m_stems))
+
+    # 3. Compile & verify 14 inline + 7 repository fail-closed negative controls via stage2
     let n1 = verify_neg_one(stage2, work_dir, b"div_hinge", b"dec main() -> num:\n    1 / 0_H\n")
     let n2 = verify_neg_one(stage2, work_dir, b"div_zero", b"dec main() -> num:\n    1 / 0_D\n")
     let n3 = verify_neg_one(stage2, work_dir, b"add_hinge", b"dec main() -> num:\n    1 + 0_H\n")
@@ -93,7 +136,19 @@ dec main() -> num:
     let neg_total = n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8 + n9 + n10 + n11 + n12 + n13 + n14
     assert neg_total == 14
 
-    # 3. Verify zero rasters across Manual Typst chapters
+    let mnc_stems = [
+        b"nc01_qext_delta_nu_leak",
+        b"nc02_observer_mutates_chamber",
+        b"nc03_odd_support_missing_yro",
+        b"nc04_reversed_sweep_sign",
+        b"nc05_origin_j0_as_beat",
+        b"nc06_duad_drops_hinge_0h",
+        b"nc07_display_quarantine_leak",
+    ]
+    let mnc_checked = verify_neg_file_loop(stage2, work_dir, mnc_stems, 0, len(mnc_stems))
+    assert mnc_checked == 7
+
+    # 4. Verify zero rasters across Manual Typst chapters
     let typ_files = [
         b"docs/manual/main.typ",
         b"docs/manual/chapters/00_quickstart.typ",
@@ -108,16 +163,19 @@ dec main() -> num:
     ]
     let typ_checked = verify_typ_no_rasters(typ_files, 0, len(typ_files))
 
-    # 4. Verify self-host witness JSON exists and compute its FIPS 180-4 SHA-256
+    # 5. Verify self-host witness JSON exists and compute its FIPS 180-4 SHA-256
     let data_json = read_file_bytes(b"docs/manual/data/selfhost_num_witnesses.json")
     assert contains_bytes(data_json, b"DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED")
+    assert contains_bytes(data_json, b"cluster_sadar_rc047_to_rc051")
     let data_sha = sha256_hex(data_json)
 
     let report = join_bytes([
         b"{",
         json_kv_str(b"schema", b"aod.selfhost.manual_verify.v1"), b", ",
         json_kv_num(b"witnesses_verified", w_checked), b", ",
+        json_kv_num(b"manual_examples_verified", m_checked), b", ",
         json_kv_num(b"negative_controls_verified", neg_total), b", ",
+        json_kv_num(b"manual_neg_controls_verified", mnc_checked), b", ",
         json_kv_num(b"typst_chapters_zero_raster_checked", typ_checked), b", ",
         json_kv_str(b"witness_data_sha256", data_sha), b", ",
         json_kv_str(b"status", b"PASS"),

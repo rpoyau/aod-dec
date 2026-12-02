@@ -1,28 +1,28 @@
-// Pure-vector schematic of the 4-crate aod-dec v2 architecture and 5 compile-time firewalls.
+// Pure-vector schematic of the Phase S1-S4 self-hosted pure-num aod-dec architecture and firewalls.
 #import "/bindings/aod/aod_schema.typ": *
 
 #let fig-architecture-firewalls() = {
+  set text(size: 7.4pt)
+  set par(justify: false, leading: 0.45em)
   aod-flowchart(
     (
-      (id: "src", x: 7.25cm, y: 0.7cm, w: 7.4cm, h: 1.0cm, body: [*Pure Dec Source + `stdlib/aod/*.dec` (`##!`/`##` docs)* \ Only `t1`/`trit`/`trit_ratio` + `q4`/`addr8`/`bytes`]),
-      (id: "chk", x: 7.25cm, y: 2.3cm, w: 8.6cm, h: 1.1cm, body: [*`aodc` Frontend, 5 Firewalls, & `aodc doc` Typst Gen* \ `ReadOnly` | `Q_ext` | `_yro` | Zero HW Primitives | `DecIR`]),
-      (id: "vm", x: 2.5cm, y: 4.3cm, w: 4.4cm, h: 1.1cm, body: [*Exact Reference VM* \ `aod-core` `BigTrit`/`TritRatio`]),
-      (id: "ir", x: 7.25cm, y: 4.3cm, w: 4.4cm, h: 1.1cm, body: [*LLVM 18 IR Lowering* \ 2+-bit SWAR/SSA + `CodegenPlan`]),
-      (id: "rt", x: 12.0cm, y: 4.3cm, w: 4.4cm, h: 1.1cm, body: [*`aod-rt` (`libaod_rt.a`)* \ Safe arena + cold `BigTrit` spills]),
-      (id: "aot", x: 4.6cm, y: 6.3cm, w: 4.6cm, h: 1.05cm, body: [*Standalone AOT ELF* \ Zero `libLLVM`/`libpython`/`libgmp`]),
-      (id: "jit", x: 9.9cm, y: 6.3cm, w: 4.8cm, h: 1.05cm, body: [*ORC LLJIT + HW Learner* \ 6 live probes + rollback-safe profiles]),
+      (id: "src", x: 7.35cm, y: 0.8cm, w: 10.2cm, h: 1.35cm, body: [*Pure-`num` Dec Source + `stdlib/num/*.dec` (8 modules)* \ Unified 2-to-1 balanced-ternary `num` (`0_D`, `+1`, `-1`, `0_H`); zero lower primitives]),
+      (id: "boot", x: 3.35cm, y: 2.95cm, w: 6.2cm, h: 1.55cm, body: [*Frozen `stage0_bootstrap`* \ `std`-only `#![forbid(unsafe_code)]` Rust \ Compiles `aodc_self.dec` $->$ `stage1`]),
+      (id: "self", x: 11.35cm, y: 2.95cm, w: 6.4cm, h: 1.55cm, body: [*3-Stage Fixed Point (`aodc_self.dec`)* \ `stage1` $->$ `stage2` $==$ `stage3` (SHA-256) \ Static libc-free Linux x86-64 ELF64]),
+      (id: "aud", x: 3.35cm, y: 5.3cm, w: 6.2cm, h: 1.55cm, body: [*Self-Hosted Firewalls (`tools/selfhost/`)* \ `aod_fmt` | `aod_audit strict_num` \ `aod_docgen` | `aod_audit_pdf`]),
+      (id: "sim", x: 11.35cm, y: 5.3cm, w: 6.4cm, h: 1.55cm, body: [*Pure-`num` Engines & Witnesses* \ `chamber` | `markov` | `net` | `cluster_sadar` \ `6` S1--S4 witnesses + `12` Manual fixtures]),
+      (id: "out", x: 7.35cm, y: 7.55cm, w: 11.6cm, h: 1.35cm, body: [*Deterministic Typst `0.15.1` Manual + Live `stage2` JSON Witnesses* \ `selfhost_num_witnesses.json` | Zero rasters (`pdfimages == 0`) | `aod-lint --strict`]),
     ),
     (
-      (from: "src", to: "chk"),
-      (from: "chk", to: "vm"),
-      (from: "chk", to: "ir"),
-      (from: "ir", to: "rt"),
-      (from: "ir", to: "aot"),
-      (from: "ir", to: "jit"),
-      (from: "rt", to: "aot"),
-      (from: "rt", to: "jit"),
+      (from: "src", to: "boot"),
+      (from: "src", to: "self"),
+      (from: "boot", to: "self"),
+      (from: "self", to: "aud"),
+      (from: "self", to: "sim"),
+      (from: "aud", to: "out"),
+      (from: "sim", to: "out"),
     ),
-    width: 14.5cm,
-    height: 7.2cm,
+    width: 14.7cm,
+    height: 8.45cm,
   )
 }

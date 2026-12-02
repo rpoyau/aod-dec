@@ -1,23 +1,25 @@
-// Pure-vector schematic of compiler-internal Trit-Boxed & multi-bit SSA LLVM 18 fast path vs exact cold spill & hardware learner feedback.
+// Pure-vector schematic of self-hosted stage2 2-to-1 tagged num lowering, BigNum spill, TCO, and bump-arena reclamation.
 #import "/bindings/aod/aod_schema.typ": *
 
 #let fig-unboxed-pipeline-vs-spill() = {
+  set text(size: 7.4pt)
+  set par(justify: false, leading: 0.45em)
   aod-flowchart(
     (
-      (id: "op", x: 7.25cm, y: 0.65cm, w: 7.8cm, h: 0.95cm, body: [*Exact Balanced-Ternary Op (`trit` | `trit_ratio`)* \ Hidden 1-GPR 32-trit `i64` / multi-bit SSA or 2-GPR `%DecRatio`]),
-      (id: "fast", x: 3.6cm, y: 2.35cm, w: 5.8cm, h: 1.1cm, body: [*Inline 2+-Bit Hot Path (`< 0xC000...`)* \ `@__aod_swar_unpack` / `trit_ssa_promotion` / `@llvm.cttz.i64` GCD]),
-      (id: "spill", x: 10.9cm, y: 2.35cm, w: 5.8cm, h: 1.1cm, body: [*Cold `BigTrit` Spill (`0xD000... | h`)* \ `@aod_rt_int_*` / `@aod_rt_ratio_*` base-$3^(32)$ limbs]),
-      (id: "guard", x: 7.25cm, y: 4.15cm, w: 8.6cm, h: 1.05cm, body: [*Exact Semantic Guard & Zero-Float Paired Bootstrap* \ Compares `(emits, failed, error)` + honest compile-inclusive net savings]),
-      (id: "prof", x: 7.25cm, y: 5.85cm, w: 8.8cm, h: 1.0cm, body: [*Rollback-Safe Atomic `RetainedProfile`* \ `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`]),
+      (id: "op", x: 7.35cm, y: 0.8cm, w: 11.4cm, h: 1.35cm, body: [*Unified Exact 2-to-1 Balanced-Ternary `num` (`aodc_self.dec`)* \ Low-2-bit tag dispatch: `00` inline int | `01` inline rational | `10` heap `BigNum` | `11` `0_H` hinge]),
+      (id: "fast", x: 3.5cm, y: 2.95cm, w: 6.5cm, h: 1.5cm, body: [*Unboxed 31-Trit Fast Path (`00` / `01`)* \ Inline x86-64 GPR arithmetic, equality, \ constant folding, & Stein GCD reduction]),
+      (id: "spill", x: 11.2cm, y: 2.95cm, w: 6.5cm, h: 1.5cm, body: [*Transparent `BigNum` Spill & `0_H` Barrier* \ Seamless promotion (`3^90`, `3^38` Q4) & \ auto-unboxing; fail-closed `0_H` traps]),
+      (id: "opt", x: 7.35cm, y: 5.15cm, w: 11.6cm, h: 1.4cm, body: [*Phase S4 Native x86-64 Backend Optimizations* \ Self-tail-call `jmp` TCO (`10^6` turns, $O(1)$ stack) | $>6$-arg stack ABI | `arena_mark`/`arena_reset`]),
+      (id: "elf", x: 7.35cm, y: 7.25cm, w: 11.6cm, h: 1.35cm, body: [*Static Libc-Free ELF64 Binary (`ldd`: not a dynamic executable)* \ Zero LLVM, zero `libc.so`, zero `libgmp`, zero floats; `SHA256(stage2) == SHA256(stage3)`]),
     ),
     (
       (from: "op", to: "fast"),
       (from: "op", to: "spill"),
-      (from: "fast", to: "guard"),
-      (from: "spill", to: "guard"),
-      (from: "guard", to: "prof"),
+      (from: "fast", to: "opt"),
+      (from: "spill", to: "opt"),
+      (from: "opt", to: "elf"),
     ),
-    width: 14.5cm,
-    height: 6.6cm,
+    width: 14.7cm,
+    height: 8.15cm,
   )
 }

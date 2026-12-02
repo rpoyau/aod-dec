@@ -1,10 +1,3 @@
-# Negative Control nc02 — Read-only observer attempting to strip ReadOnly<ChamberView> MUST fail!
-dec tamper_chamber(v: ChamberView) -> trit:
-    v.tick
-
-observe MutatingProbe:
-    tracer bad(view):
-        let _x = tamper_chamber(view)
-
-dec main() -> trit:
-    0
+# Negative Control nc02 — Division by 0_D duon zero MUST fail closed on stage2!
+dec main() -> num:
+    1 / 0_D

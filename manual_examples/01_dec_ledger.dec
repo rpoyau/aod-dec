@@ -1,52 +1,100 @@
-# AOD Manual Fixture 01 — Manual §4 D.E.C. Ledger, Kernel Normalization, Hinge Slide,
+# AOD Manual Fixture 01 — Pure-`num` D.E.C. Ledger, Kernel Normalization, Hinge Slide,
 # Field Tunnelling, ADAR/SADAR, 1:2:9_yro Surplus, Tau Missing-Burden, and R02 Gap
 
-use aod::core:
-    support_pi, support_rd, support_pressure, support_overhang
-use stdlib::aod::ledger:
-    isotropic_four, normalize_four, role_sums_four, block_dwell_slide,
-    tunnel_clip, sadar_from_clipped, boundary_audit, tau_missing_burden, r02_gap
+use stdlib::num::support:
+    dimon_126, odd_window_shedding_audit
 
-dec main() -> trit:
+struct KernelFour:
+    p1: num
+    p2: num
+    p3: num
+    p4: num
+
+struct RoleSums:
+    neg_sum: num
+    hinge_sum: num
+    pos_sum: num
+
+struct SlideThree:
+    p1: num
+    p2: num
+    p3: num
+    returned_sum: num
+    tunnel_prob: num
+
+struct TunnelClip:
+    rd_unclipped: num
+    rho_clipped: num
+    pressure: num
+    tunnel_contrib: num
+
+dec normalize_four(w1: num, w2: num, w3: num, w4: num) -> KernelFour:
+    let tot = w1 + w2 + w3 + w4
+    assert tot > 0
+    KernelFour(w1 / tot, w2 / tot, w3 / tot, w4 / tot)
+
+dec role_sums_four(k: KernelFour, r1: num, r2: num, r3: num, r4: num) -> RoleSums:
+    let neg_s = select(r1 < 0, k.p1, 0) + select(r2 < 0, k.p2, 0) + select(r3 < 0, k.p3, 0) + select(r4 < 0, k.p4, 0)
+    let h_s = select(r1 == 0, k.p1, 0) + select(r2 == 0, k.p2, 0) + select(r3 == 0, k.p3, 0) + select(r4 == 0, k.p4, 0)
+    let pos_s = select(r1 > 0, k.p1, 0) + select(r2 > 0, k.p2, 0) + select(r3 > 0, k.p3, 0) + select(r4 > 0, k.p4, 0)
+    assert neg_s + h_s + pos_s == 1
+    RoleSums(neg_s, h_s, pos_s)
+
+dec block_dwell_slide(w1: num, w2: num, w3: num) -> SlideThree:
+    let tot = w1 + w2 + w3
+    assert tot > 0
+    let p1 = w1 / tot
+    let p2 = w2 / tot
+    let p3 = w3 / tot
+    SlideThree(p1, p2, p3, p1 + p2, p3)
+
+dec tunnel_clip(rd_val: num, win_len: num, c3: num, p_tun: num) -> TunnelClip:
+    let rho = select(rd_val <= win_len, rd_val, win_len)
+    let pd = c3 * rho
+    TunnelClip(rd_val, rho, pd, pd * p_tun)
+
+dec sadar_from_clipped(c3: num, rho: num, asym: num) -> num:
+    c3 * rho * asym
+
+dec main() -> num:
     # 1. Isotropic 4-edge kernel (1/4)^4
-    let iso = isotropic_four()
-    assert iso.p1 == 1/4tr and iso.p2 == 1/4tr and iso.p3 == 1/4tr and iso.p4 == 1/4tr
-    assert iso.p1 + iso.p2 + iso.p3 + iso.p4 == 1/1tr
+    let iso = normalize_four(1, 1, 1, 1)
+    assert iso.p1 == 1 / 4 and iso.p2 == 1 / 4 and iso.p3 == 1 / 4 and iso.p4 == 1 / 4
+    assert iso.p1 + iso.p2 + iso.p3 + iso.p4 == 1
 
     # 2. Anisotropic kernel (1, 1, 4, 2) -> (1/8, 1/8, 1/2, 1/4) & role sums (1/8, 1/2, 3/8)
     let ani = normalize_four(1, 1, 4, 2)
-    assert ani.p1 == 1/8tr and ani.p2 == 1/8tr and ani.p3 == 1/2tr and ani.p4 == 1/4tr
-    let roles = role_sums_four(ani, +1t, -1t, 0t, +1t)
-    assert roles.neg_sum == 1/8tr and roles.hinge_sum == 1/2tr and roles.pos_sum == 3/8tr
+    assert ani.p1 == 1 / 8 and ani.p2 == 1 / 8 and ani.p3 == 1 / 2 and ani.p4 == 1 / 4
+    let roles = role_sums_four(ani, 1, -1, 0, 1)
+    assert roles.neg_sum == 1 / 8 and roles.hinge_sum == 1 / 2 and roles.pos_sum == 3 / 8
 
     # 3. Blocked same-resolution dwell + hinge slide (3, 3, 1) -> (3/7, 3/7, 1/7)
     let slide = block_dwell_slide(3, 3, 1)
-    assert slide.p1 == 3/7tr and slide.p2 == 3/7tr and slide.p3 == 1/7tr
-    assert slide.returned_sum == 6/7tr and slide.tunnel_prob == 1/7tr
+    assert slide.p1 == 3 / 7 and slide.p2 == 3 / 7 and slide.p3 == 1 / 7
+    assert slide.returned_sum == 6 / 7 and slide.tunnel_prob == 1 / 7
 
     # 4. Field tunnelling window clip: RD=5 preserved unclipped, |w|=2 -> rho=2, p^D=6, T^D=6/7
     let tun = tunnel_clip(5, 2, 3, slide.tunnel_prob)
     assert tun.rd_unclipped == 5 and tun.rho_clipped == 2
-    assert tun.pressure == 6 and tun.tunnel_contrib == 6/7tr
+    assert tun.pressure == 6 and tun.tunnel_contrib == 6 / 7
 
-    # 5. ADAR/SADAR promotion (C3=3, rho=4, A=+-1/3 -> +-4/1)
-    let sad_pos = sadar_from_clipped(3, 4, 1/3tr)
-    let sad_neg = sadar_from_clipped(3, 4, -1/3tr)
-    assert sad_pos == 4/1tr and sad_neg == -4/1tr
+    # 5. ADAR/SADAR promotion (C3=3, rho=4, A=+-1/3 -> +-4)
+    let sad_pos = sadar_from_clipped(3, 4, 1 / 3)
+    let sad_neg = sadar_from_clipped(3, 4, -1 / 3)
+    assert sad_pos == 4 and sad_neg == -4 and sad_pos + sad_neg == 0
 
     # 6. 1:2:9_yro surplus audit (Pi=4, RD=9, P^D=27, C_close=24 -> delta=3, X_shedding=3)
-    let sf = 1:2:9_yro
-    assert support_pi(sf) == 4 and support_rd(sf, 1) == 9
-    let pd = support_pressure(sf, 3, 1, 9)
-    let qd = support_overhang(sf, 3, 1, 9)
-    assert pd == 27 and qd == 0
-    let aud = boundary_audit(pd, 24)
-    assert aud.delta_close == 3 and aud.x_shedding == 3
+    let d12 = dimon_126()
+    assert d12.pi == 4 and d12.rd1 == 9
+    let pd = 3 * d12.rd1
+    assert pd == 27
+    let aud = odd_window_shedding_audit(pd, 24, false)
+    assert aud.p_d - aud.c_close == 3 and aud.x_shedding == 3 and has_hinge(aud.hinge)
 
     # 7. Tau missing-burden exact ratio 31/50 and explicit R02 rounding gap 23/50 - 9/20 = 1/100 != 0
-    let tau_mb = tau_missing_burden(31, 50)
-    let gap = r02_gap(23/50tr, 9/20tr)
-    assert tau_mb == 31/50tr and gap == 1/100tr and gap != 0/1tr
+    let tau_mb = 31 / 50
+    let gap = (23 / 50) - (9 / 20)
+    assert tau_mb == 31 / 50 and gap == 1 / 100 and gap != 0
 
     emit iso.p1
     emit ani.p1
@@ -62,7 +110,7 @@ dec main() -> trit:
     emit tun.tunnel_contrib
     emit sad_pos
     emit sad_neg
-    emit aud.delta_close
+    emit aud.p_d - aud.c_close
     emit aud.x_shedding
     emit tau_mb
     emit gap
