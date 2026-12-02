@@ -26,17 +26,20 @@
 #v(0.5em)
 
 #aod-noteblock("Scope")[
-  This manual documents the downstream executable reference compiler `rpoyau/aod-dec` v2
+  This manual documents the downstream executable reference compiler `rpoyau/aod-dec`
   (#aod-cite("aod-main-v41, aod-manual-v41, afc-foundation, general-mechanics-style")).
-  The Dec language proper exposes *zero* binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed-width
-  integers, or IEEE-754 floats): its sole numeric primitives are exact balanced-ternary `t1`, `trit`, and
-  `trit_ratio` (backed by arbitrary-precision `BigTrit` and division-free balanced-ternary Stein GCD),
-  alongside finite `Q_4`, leading-zero-preserving `addr8`, immutable `bytes`, and exact cyclotomic arithmetic.
-  All target machine lowering (2-bit SWAR fast paths, multi-bit `trit_ssa_promotion` in hot loops, 6 live ORC
-  LLJIT hardware probes, and rollback-safe JIT policy learning) remains strictly compiler-internal, while
-  ELF64 bootstrap byte serializers reside solely behind `aod::sys` (`Effect::SysIo`). All chamber apparatus
-  models remain explicitly tagged `DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED`, and all JIT
-  hardware-learning policies remain explicitly tagged `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`.
+  Under the Phase S1--S3 self-hosting purification contract, the unified `num`-only Dec core exposes *zero*
+  binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed-width integers, or IEEE-754 floats) and
+  collapses lower numeric primitives into a single exact 2-to-1 balanced-ternary rational `num`
+  (`00 = 0_D`, `01 = +1`, `10 = -1`, `11 = 0_H` carry-barrier firewall, with automatic arbitrary-precision
+  `BigNum` spill and transparent unboxed 31-trit fast paths). Rust exists strictly inside the frozen,
+  zero-dependency `#![forbid(unsafe_code)]` Stage-0 bootstrap crate (`stage0_bootstrap/`) whose sole purpose
+  is compiling `self_host/aodc_self.dec` to `stage1`; from `stage2 == stage3` onward, the compiler, pure-`num`
+  standard library (`stdlib/num/`), transparent chamber & Markovian stochastic engines, `aod-net` stream
+  daemon, and all verification/audit tools (`tools/selfhost/`) compile and run as standalone static libc-free
+  Linux x86-64 ELF64 binaries. All target byte and stream I/O primitives reside strictly behind `aod::sys`.
+  All chamber apparatus models remain explicitly tagged `DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED`,
+  and compiler optimization policies remain explicitly tagged `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`.
 ]
 
 #aod-provenance[
@@ -58,6 +61,7 @@
 #include "chapters/05_llvm_and_hw_learner.typ"
 #include "chapters/06_validation_and_limits.typ"
 #include "chapters/07_api_reference.typ"
+#include "chapters/08_selfhost_num_api.typ"
 
 #pagebreak()
 #aod-render-bibliography(title: "References")
