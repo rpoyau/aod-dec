@@ -72,13 +72,42 @@ ModelStatus::DeclaredSandboxNotS3Authenticated
 0
 ```
 
+*Transparent Self-Hosted `num`-Only Chamber and Markovian Stochastics.*
+To eliminate hidden Rust execution paths beyond frozen Stage-0 bootstrap (`self_host/aodc_self.dec`), a
+parallel transparent pure-`num` reference suite under `stdlib/num/{q4,wavelet,support,chamber,markov}.dec`
+implements the complete spatial chamber stepper, 2-to-1 `0_H` chiral lane reversals, moving-boundary shedding,
+passive zero-back-reaction observers, BigTrit state digest, and non-backtracking $Q_4$ Markovian stochastic
+convergence auditor strictly in pure `.dec` compiled directly to static libc-free Linux x86-64 ELF64 by
+`stage2` (`SHA256(stage2) == SHA256(stage3)`, zero Rust runtime execution, zero lower numeric coercions).
+Every witness in #tabref("tab:selfhost-num-witnesses") executes live inside `cargo test --test self_host_bootstrap`.
+
+#figure(
+  kind: table,
+  caption: [Self-hosted `stage2` ELF64 pure-`num` witnesses backing transparent chamber simulation and Markovian stochastic convergence.],
+  table(
+    columns: (auto, auto, 1fr),
+    align: (left, left, left),
+    toprule,
+    [*Witness (`examples/selfhost_num/`)*], [*Modules Imported*], [*Verified Exact Rational / Zero-Back-Reaction Invariants*],
+    midrule,
+    [`01_num_only_markov_q4_wavelets.dec`], [Standalone pure `num`], [Coord-0 beats (`61/52`, `137/76`), `0_H` vs `0_D` carry-barrier firewall, Balmer ladder (`27/20`, `189/125`, `8/5`), step-4/5/12 $Q_4$ Markov recurrence, 108-trajectory ensemble, and 240-tick walker (`0` backtracks).],
+    [`02_num_bigtrit_stress_and_deep_q4.dec`], [Standalone pure `num`], [Seamless 31-trit overflow spill (`00 -> 11`) and auto-unboxing (`11 -> 00`/`10`) across 3-limb `3^90`, multi-limb negative floor-div/rem, `1103515245` LCG, and exact step-40 $Q_4$ Markov law (`den = 3^38 = 1350851717672992089`).],
+    [`03_multifile_enum_and_biglit.dec`], [`stdlib::num::{q4,wavelet}`], [Diamond multi-file `use` DAG deduplication, first-class `enum` (`DuadSeat`, `Q4Parity`) + `Enum::Variant` pattern matching, and >31-trit `num` constants checked against step-40 $Q_4$.],
+    [`04_transparent_chamber_and_observers.dec`], [`stdlib::num::{support,chamber}`], [Transparent opposing `3:3:6` chamber (`Open` 24-tick & `Reflective` 48-tick cavities) with 0/1/2/4 concentric passive sensors proving exact BigTrit digest invariance (`664094811815258491`, `87402033755607018`), `0` backtracks, intact `0_H` lanes, and 1-tick digest sensitivity.],
+    [`05_markov_stochastic_convergence.dec`], [`stdlib::num::{q4,markov}`], [Exact 108-trajectory step-4 identity (`tv = 0`), strict analytical mixing contraction (`tv_4 = 25/432 > tv_10 = 871/314928 > tv_20 > tv_40`), and live 4,800-tick non-backtracking walker (`tv = 7/4800`, `p_0 = 301/4800`, `p_2 = 1801/4800`, `0` backtracks).],
+    bottomrule,
+  ),
+)<tab:selfhost-num-witnesses>
+
 #aod-paragraph("Falsification.")
 Any observer side effect that alters carrier positions, counts, shedding events, or the final SHA-256
 digest immediately breaks `r0.final_state_hash == r1.final_state_hash == r2.final_state_hash` in
-`06_unbiased_chamber_sandbox.dec` (verified live by `aodc manual-data --check` and `aodc manual-verify` Pass 6)
-as well as the four-observer concentric shell invariance check in `11_apparatus_opposing_sensors.dec` (built
+`06_unbiased_chamber_sandbox.dec` (verified live by `aodc manual-data --check` and `aodc manual-verify` Pass 6),
+breaks the four-observer concentric shell invariance check in `11_apparatus_opposing_sensors.dec` (built
 from pure native helpers in `stdlib::aod::apparatus` and verified byte-identical across sequential and
-`--parallel-observers` execution):
+`--parallel-observers` execution), and breaks the pure-`num` BigTrit state-digest identity
+`r0.digest == r1.digest == r2.digest == r4.digest` alongside the 14 fail-closed `0_H`/`0_D`/BigTrit negative
+controls executed directly on self-hosted `stage2` ELF64:
 
 // @dec-file: manual_examples/06_unbiased_chamber_sandbox.dec
 // @dec-file: manual_examples/11_apparatus_opposing_sensors.dec

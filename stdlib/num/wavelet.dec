@@ -1,0 +1,56 @@
+# Pure `num`-only Concentric Shell Wavelet & 0_H Hinge Seating Library (`stdlib::num::wavelet`)
+# Demonstrates multi-file `use stdlib::num::q4:` and first-class `enum` + `Enum::Variant` pattern matching.
+
+use stdlib::num::q4:
+    Q4Parity, q4_parity, q4_shell_dist
+
+const COORD0_ALPHA_BEAT: num = 61 / 52
+const COORD0_MU_BEAT: num = 137 / 76
+const STEP40_Q4_DEN: num = 1350851717672992089
+
+enum DuadSeat:
+    OpenDuon
+    SeatedDuad
+
+struct DuadRecord:
+    seat: DuadSeat
+    hinge: num
+    current: num
+
+struct WaveletSuperposition:
+    net_current: num
+    standing_pressure: num
+    hinge_preserved: bool
+
+dec seat_duad:
+    (cur_a: num, cur_b: num, hinge: num) where cur_a == cur_b and cur_a != 0 and has_hinge(hinge) -> DuadRecord:
+        DuadRecord(DuadSeat::SeatedDuad, hinge, cur_a)
+    (cur_a: num, _cur_b: num, hinge: num) -> DuadRecord:
+        DuadRecord(DuadSeat::OpenDuon, hinge, cur_a)
+
+dec seat_code:
+    (DuadSeat::OpenDuon: DuadSeat) -> num:
+        0
+    (DuadSeat::SeatedDuad: DuadSeat) -> num:
+        1
+
+dec parity_sign:
+    (Q4Parity::EvenShell: Q4Parity) -> num:
+        1
+    (Q4Parity::OddShell: Q4Parity) -> num:
+        -1
+
+dec balmer_norm(n: num) -> num:
+    assert n >= 3
+    ((1 / 4) - (1 / (n * n))) / (5 / 36)
+
+dec ring_shedding_surplus(p_d: num, c_close: num, seated: bool) -> num:
+    assert p_d >= 0 and c_close >= 1
+    assert not (seated and p_d > c_close)
+    select(p_d > c_close, p_d - c_close, 0)
+
+dec superpose_duons(cur_a: num, amp_a: num, h_a: num, cur_b: num, amp_b: num, h_b: num) -> WaveletSuperposition:
+    let net = cur_a * amp_a + cur_b * amp_b
+    let standing = abs(amp_a) + abs(amp_b)
+    let ok_h = has_hinge(h_a) and has_hinge(h_b)
+    WaveletSuperposition(net, standing, ok_h)

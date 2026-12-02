@@ -25,7 +25,7 @@ AOT, and ORC LLJIT.
     midrule,
     [`stdlib::aod::trit`], [`trit_layer_separation.dec`, `00_primitives.dec`], [Pure balanced-ternary algebra (`t1`, `trit`, `trit_ratio`): signed `TritDelta3`, exact quadrance/spread (`trit_quadrance`, `trit_spread`, `TritQuadranceSpread`), 4-channel `TritKernelFour` & `TritRoleSums`, `TritSadarPair`, phase negation (`flip_trit_phase`, lowered internally to 2-bit SWAR), and canonical Stein GCD reduction (`trit_ratio_canonical`).],
     [`stdlib::aod::ledger`], [`01_dec_ledger.dec`], [Isotropic `(1/4)^4`, anisotropic `(1,1,4,2)`, blocked dwell hinge slide `(3,3,1)`, field tunnelling `6/7`, ADAR/SADAR `+-4`, `1:2:9_yro` surplus `3`, Tau `31/50`, `R02` gap `1/100`.],
-    [`stdlib::aod::wavelet`], [`02_closure_wavelets.dec`], [12 Duon variants, same-current Duad seating, half-open window dedup `(0,6] U (4,8] -> 3 vs 4`, opposing cancellation, 6 recipient stages, exact cyclotomic $ZZ_(12)$ DFT over $QQ[x]/(x^4 - x^2 + 1)$.],
+    [`stdlib::aod::wavelet`], [`02_closure_wavelets.dec`, `01_fractal_shell_wavelets.dec`, `02_selfhost_markov_q4_chamber.dec`], [12 Duon variants, same-current Duad seating, half-open window dedup `(0,6] U (4,8] -> 3 vs 4`, opposing cancellation, 6 recipient stages, exact cyclotomic $ZZ_(12)$ DFT over $QQ[x]/(x^4 - x^2 + 1)$, and pure-Dec concentric shell wavelets (`61/52` vs `137/76` Coord-0 beats, computed step-$N$ non-backtracking $Q_4$ occupancy, genuine pure-Dec Markov $Q_4$ walker & 108-path ensemble, Balmer ladder, `ChiralPair` / `DuonWaveletPacket` superposition, and discrete odd-window shedding vs seated `0_H` retention).],
     [`stdlib::aod::boundary`], [`03_short_window_boundary.dec`], [11-bin Dimonhexon double-slit cross-return $delta_3$, short-window clipping (`1:2:7_yro`, `1:2:9_yro`, `1:2:10`), purely native `3:3:7_yro` saddle (`+3/-3`), moving boundary `7`, Stokes cancellation `0/1`.],
     [`stdlib::aod::cells`], [`04_cell_measures_tesseract.dec`], [4-cube `(16,32,24,8,1)`, `V_4=81/16` & `B_3=27`, quarter-symmetry disk enclosures `n=1..16`, rectangle swap `10->8->10`, exact discrete-law moments (`T`, `F`, `Rf`, `U`), affine covariance, 16-step `q4` tesseract transport.],
     [`stdlib::aod::metrology`], [`05_conditional_si_metrology.dec`, `09_s2_higgs_and_quarantined_lensing.dec`], [Native turn advances, `prop:m3-atomic-gain` (`lambda=0` vs `1`), quarantined `SiMetrology` (`1/4596315885`, Hellwig midpoint, separate NIST-F2 budgets), and quarantined `DisplayQuarantine` (post-freeze Higgs GeV map, LHC 6-dp half-even display/residuals, half-ULP enclosure).],
@@ -50,7 +50,14 @@ Each module in #tabref("tab:stdlib-modules") binds directly to canonical Main eq
    reference timing (#mainequation("main:eq:cadence-ratio"), #mainequation("main:eq:wavelet-reference-timing")),
    and recipient event lattice (#mainequation("main:eq:recipient-event-lattice")). Its exact $ZZ_(12)$ DFT
    computes in $QQ[x]/(x^4 - x^2 + 1)$ without floats, yielding $hat(v)(3) = 1/4$ and Parseval sum $1/4$
-   on pulse `{0, 4, 8}`.
+   on pulse `{0, 4, 8}`. Scale-invariant concentric shell extensions in `examples/fractal_shells/01_fractal_shell_wavelets.dec`
+   and the standalone self-hosted fixture `examples/fractal_shells/02_selfhost_markov_q4_chamber.dec` (compiled directly by
+   the libc-free `stage2` ELF64 compiler with zero Rust execution) pair `coord0_counter_chiral_beats` (`61/52` vs `137/76`),
+   computed step-$N$ non-backtracking $Q_4$ occupancy (`q4_nonbacktracking_shell_dist`, recovering `1/9`, `0`, `2/3`, `0`, `2/9`
+   at step 4 and `0`, `13/27`, `0`, `14/27`, `0` at step 5), the genuine pure-Dec Markov $Q_4$ walker (`run_q4_markov_walk`) and
+   exact 108-trajectory step-4 ensemble (`run_q4_markov_ensemble_step4`), normalized Balmer transitions (`balmer_normalized_ratio`),
+   `ChiralPair` / `DuonWaveletPacket` opposing superposition (`superpose_two_wavelets`), and fail-closed discrete odd-window
+   shedding versus seated `0_H` retention (`audit_ring_wavelet_shedding`).
 3. *Boundary Currents and Double-Slit Cross-Return (`03_short_window_boundary.dec`):* Computes the 11-bin
    ring-gate tally (#mainequation("main:eq:frg-cross-return-contribution"), #mainequation("main:eq:frg-identity"))
    rendered in #figref("fig:double-slit-delta3"), alongside moving-boundary flux (#mainequation("main:eq:moving-boundary"))

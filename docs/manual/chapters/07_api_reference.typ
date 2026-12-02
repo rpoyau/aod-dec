@@ -6,7 +6,7 @@
 = Native Dec API Reference (Structs, Enums, and Functions) <sec:api-reference>
 
 #aod-paragraph("Setup.")
-This chapter is generated deterministically by `aodc doc` directly from the parsed AST and preserved `##!` / `##` doc comments of 15 pure balanced-ternary Dec modules (68 structs, 3 enums, 11 constants, 153 functions, and 2 `Q_ext` quarantined submodules). Dec exposes strictly exact balanced-ternary numeric types (`t1`, `trit`, `trit_ratio`), logical/domain primitives (`bool`, `q4`, `bytes`, `addr8`, `support`), and quarantined `Q_ext` externals; binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed widths, and `float`) remain strictly hidden inside the compiler and adaptive multi-bit LLVM JIT backend.
+This chapter is generated deterministically by `aodc doc` directly from the parsed AST and preserved `##!` / `##` doc comments of 15 pure balanced-ternary Dec modules (77 structs, 3 enums, 11 constants, 177 functions, and 2 `Q_ext` quarantined submodules). Dec exposes strictly exact balanced-ternary numeric types (`t1`, `trit`, `trit_ratio`), logical/domain primitives (`bool`, `q4`, `bytes`, `addr8`, `support`), and quarantined `Q_ext` externals; binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed widths, and `float`) remain strictly hidden inside the compiler and adaptive multi-bit LLVM JIT backend.
 
 #figure(
   kind: table,
@@ -31,7 +31,7 @@ This chapter is generated deterministically by `aodc doc` directly from the pars
     [`stdlib::aod::metrology`], [0], [19], [Conditional SI Metrology and Post-Freeze Display Quarantine (`stdlib::aod::metrology`).],
     [`stdlib::aod::sectors`], [17], [24], [Strictly Native Stage 2 / Stage 4 Sector Calculations (`stdlib::aod::sectors`).],
     [`stdlib::aod::trit`], [5], [12], [Pure Balanced-Ternary Arithmetic and Rational Standard Library (`stdlib::aod::trit`).],
-    [`stdlib::aod::wavelet`], [7], [15], [Closure Wavelets, Duon/Duad Seating, Recipient Lattice, and Exact Cyclotomic `Z_12` DFT (`stdlib::aod::wavelet`).],
+    [`stdlib::aod::wavelet`], [16], [39], [Closure Wavelets, Duon/Duad Seating, Recipient Lattice, and Exact Cyclotomic `Z_12` DFT (`stdlib::aod::wavelet`).],
     bottomrule,
   ),
 )<tab:api-module-index>
@@ -1762,6 +1762,179 @@ Accumulator context used by `fold` during exact 12-point cyclotomic DFT and Pars
   bottomrule,
 )
 
+=== Struct `Coord0BeatPair`
+
+Counter-chiral and co-chiral Coord-0 beat ratios for `1:0:0::6` (`RD_p` vs outer `RD_12`) and internal `3:4:6`/`3:3:6` contrast (`RD_n` vs `RD_p`) inside fused `1:1:0::6`.
+
+#table(
+  columns: (auto, auto, 1fr),
+  align: (left, left, left),
+  toprule,
+  [*Field*], [*Type*], [*Description*],
+  midrule,
+  [`protium_counter`], [`trit_ratio`], [Counter-chiral beat ratio for `1:0:0::6` against outer `1:2:6` (`61/(61-9) = 61/52`).],
+  [`deuterium_counter`], [`trit_ratio`], [Counter-chiral beat ratio for internal `3:4:6` vs `3:3:6` inside `1:1:0::6` (`137/(137-61) = 137/76`).],
+  [`protium_co`], [`trit_ratio`], [Co-chiral sum beat ratio for `1:0:0::6` against outer `1:2:6` (`61/(61+9) = 61/70`).],
+  [`deuterium_co`], [`trit_ratio`], [Co-chiral sum beat ratio for internal `3:4:6` vs `3:3:6` inside `1:1:0::6` (`137/(137+61) = 137/198`).],
+  bottomrule,
+)
+
+=== Struct `Q4DirectedShellState`
+
+Exact 8-class directed non-backtracking `Q_4` incidence state lumped by Hamming shell and arrival direction.
+
+#table(
+  columns: (auto, auto, 1fr),
+  align: (left, left, left),
+  toprule,
+  [*Field*], [*Type*], [*Description*],
+  midrule,
+  [`s0_in`], [`trit_ratio`], [Directed mass arriving inward at `d_H = 0` from `d_H = 1`.],
+  [`s1_out`], [`trit_ratio`], [Directed mass arriving outward at `d_H = 1` from `d_H = 0`.],
+  [`s1_in`], [`trit_ratio`], [Directed mass arriving inward at `d_H = 1` from `d_H = 2`.],
+  [`s2_out`], [`trit_ratio`], [Directed mass arriving outward at `d_H = 2` from `d_H = 1`.],
+  [`s2_in`], [`trit_ratio`], [Directed mass arriving inward at `d_H = 2` from `d_H = 3`.],
+  [`s3_out`], [`trit_ratio`], [Directed mass arriving outward at `d_H = 3` from `d_H = 2`.],
+  [`s3_in`], [`trit_ratio`], [Directed mass arriving inward at `d_H = 3` from `d_H = 4`.],
+  [`s4_out`], [`trit_ratio`], [Directed mass arriving outward at `d_H = 4` from `d_H = 3`.],
+  bottomrule,
+)
+
+=== Struct `Q4ShellDistribution`
+
+Exact non-backtracking `Q_4` Markov occupancy across the 5 Hamming shells `d_H in 0..4`.
+
+#table(
+  columns: (auto, auto, 1fr),
+  align: (left, left, left),
+  toprule,
+  [*Field*], [*Type*], [*Description*],
+  midrule,
+  [`p0`], [`trit_ratio`], [Total occupancy at Hamming shell `d_H = 0`.],
+  [`p1`], [`trit_ratio`], [Total occupancy at Hamming shell `d_H = 1`.],
+  [`p2`], [`trit_ratio`], [Total occupancy at Hamming shell `d_H = 2`.],
+  [`p3`], [`trit_ratio`], [Total occupancy at Hamming shell `d_H = 3`.],
+  [`p4`], [`trit_ratio`], [Total occupancy at Hamming shell `d_H = 4`.],
+  bottomrule,
+)
+
+=== Struct `RingWaveletAudit`
+
+Discrete shell/ring wavelet shedding audit pairing pressure, closure ceiling, surplus, and `0_H` hinge retention.
+
+#table(
+  columns: (auto, auto, 1fr),
+  align: (left, left, left),
+  toprule,
+  [*Field*], [*Type*], [*Description*],
+  midrule,
+  [`p_d`], [`trit`], [Window-clipped pressure `P^D`.],
+  [`c_close`], [`trit`], [Closure capacity ceiling `C_close`.],
+  [`x_shedding`], [`trit`], [Emitted shedding surplus `X_shedding` (`0` when seated inside closure).],
+  [`seated`], [`bool`], [Whether the duad is seated inside the ring enclosure.],
+  [`has_hinge_0h`], [`bool`], [Mandatory `0_H` structural hinge retention flag (`true`).],
+  bottomrule,
+)
+
+=== Struct `ChiralPair`
+
+Canonical 2-bit balanced-ternary lane code (`0=0_D`, `1=+1`, `2=-1`, `3=0_H`) for a `(lead, lag)` chiral pair.
+
+#table(
+  columns: (auto, auto, 1fr),
+  align: (left, left, left),
+  toprule,
+  [*Field*], [*Type*], [*Description*],
+  midrule,
+  [`lead`], [`trit`], [Lead 2-bit balanced-ternary lane code in `0..3`.],
+  [`lag`], [`trit`], [Lag 2-bit balanced-ternary lane code in `0..3`.],
+  bottomrule,
+)
+
+=== Struct `DuonWaveletPacket`
+
+Localized duon wavelet packet tracking concentric rank `rank_r`, window `[win_start, win_end]`, chiral pair, and standing amplitude.
+
+#table(
+  columns: (auto, auto, 1fr),
+  align: (left, left, left),
+  toprule,
+  [*Field*], [*Type*], [*Description*],
+  midrule,
+  [`rank_r`], [`trit`], [Concentric fractal shell rank `r >= 0`.],
+  [`win_start`], [`trit`], [Ordered window start coordinate (`win_start < win_end`).],
+  [`win_end`], [`trit`], [Ordered window end coordinate.],
+  [`chiral`], [`ChiralPair`], [Two-lane balanced-ternary chiral pair carrying `0_H` structural hinge status.],
+  [`amplitude`], [`trit`], [Wavelet packet amplitude.],
+  [`seated`], [`bool`], [Whether the packet is seated inside its enclosure.],
+  bottomrule,
+)
+
+=== Struct `WaveletSuperposition`
+
+Outcome of opposing-chiral duon-wavelet superposition preserving standing pressure and `0_H` hinges.
+
+#table(
+  columns: (auto, auto, 1fr),
+  align: (left, left, left),
+  toprule,
+  [*Field*], [*Type*], [*Description*],
+  midrule,
+  [`net_current`], [`trit`], [Propagating net signed current after superposition (`0` on exact opposition).],
+  [`retained_standing_pressure`], [`trit`], [Strictly non-negative retained standing pressure sum `|a| + |b|`.],
+  [`packet_count`], [`trit`], [Number of superposed packets (`2`).],
+  [`all_preserve_hinge`], [`bool`], [Whether every participating packet retains a `0_H` structural hinge.],
+  bottomrule,
+)
+
+=== Struct `Q4MarkovWalkState`
+
+Pure-Dec state of a genuine non-backtracking `Q_4` Markovian walk with `0_H` hinge reversals and closure tracking.
+
+#table(
+  columns: (auto, auto, 1fr),
+  align: (left, left, left),
+  toprule,
+  [*Field*], [*Type*], [*Description*],
+  midrule,
+  [`seed`], [`trit`], [Deterministic ledger seed key (zero hidden RNG).],
+  [`hinge_after`], [`trit`], [Minimum outbound steps off origin before a `0_H` hinge reversal.],
+  [`q4`], [`trit`], [Current hypercube vertex index in `0..15`.],
+  [`incoming_axis`], [`trit`], [Most recent traversed axis in `0..3`, or `-1` at origin / immediately after a `0_H` hinge.],
+  [`has_hinged`], [`bool`], [Whether the active cycle has crossed its mediating `0_H` hinge.],
+  [`outbound_steps`], [`trit`], [Outbound move count in the active cycle before hinge.],
+  [`hinge_count`], [`trit`], [Total committed `0_H` hinge reversals.],
+  [`return_count`], [`trit`], [Total genuine closures upon returning to `q4 == 0` after hinging.],
+  [`max_hamming`], [`trit`], [Maximum Hamming distance `d_H in 0..4` attained.],
+  [`chiral`], [`ChiralPair`], [Active `(lead, lag)` chiral pair flipped at each `0_H` hinge.],
+  [`h0`], [`trit`], [Visit count at shell `d_H = 0`.],
+  [`h1`], [`trit`], [Visit count at shell `d_H = 1`.],
+  [`h2`], [`trit`], [Visit count at shell `d_H = 2`.],
+  [`h3`], [`trit`], [Visit count at shell `d_H = 3`.],
+  [`h4`], [`trit`], [Visit count at shell `d_H = 4`.],
+  [`nonmonotonic_steps`], [`trit`], [Count of non-monotonic `d_H` moves proving unbiased non-geodesic traversal.],
+  [`backtrack_violations`], [`trit`], [Count of immediate edge reversals within a branch (invariant: `0`).],
+  bottomrule,
+)
+
+=== Struct `Q4EnsembleAcc`
+
+Accumulator for pure-Dec multi-trajectory 4-step non-backtracking `Q_4` Markov ensemble counts.
+
+#table(
+  columns: (auto, auto, 1fr),
+  align: (left, left, left),
+  toprule,
+  [*Field*], [*Type*], [*Description*],
+  midrule,
+  [`c0`], [`trit`], [Count of trajectories landing on shell `d_H = 0`.],
+  [`c1`], [`trit`], [Count of trajectories landing on shell `d_H = 1`.],
+  [`c2`], [`trit`], [Count of trajectories landing on shell `d_H = 2`.],
+  [`c3`], [`trit`], [Count of trajectories landing on shell `d_H = 3`.],
+  [`c4`], [`trit`], [Count of trajectories landing on shell `d_H = 4`.],
+  bottomrule,
+)
+
 === Enum `DuonVariant`
 
 Enumeration of the 12 declared Duon closure-wavelet structural variants.
@@ -1825,6 +1998,30 @@ Seating state of a Duon/Duad pair across a mediating `0_H` hinge.
   [`dft_z12_mode`], [`(signal: [trit], m: trit) -> Cyclo12`], [Compute exact normalized `Z_12` DFT mode `(1/12) * sum_{t=0..11} signal[t] * zeta_12^(-m * t)`.],
   [`parseval_step`], [`(ctx: DftCtx, m: trit) -> DftCtx`], [Accumulate exact squared modulus `mode * conj(mode)` for mode `m` into the Parseval total.],
   [`dft_z12_parseval`], [`(signal: [trit]) -> Cyclo12`], [Compute the exact float-free Parseval sum `sum_{m=0..11} |v_hat(m)|^2` in `Q(zeta_12)`.],
+  [`coord0_counter_chiral_beats`], [`(rd_protium: trit, rd_neutron: trit, rd_dimon: trit) -> Coord0BeatPair`], [Compute exact Coord-0 beat ratios from positive reflection durations `rd_protium > rd_dimon` and `rd_neutron > rd_protium`.],
+  [`shell_transition_delta`], [`(n_upper: trit, m_lower: trit) -> trit_ratio`], [Compute exact native shell transition difference `1/m_lower^2 - 1/n_upper^2` without external frequency exports.],
+  [`balmer_normalized_ratio`], [`(n_upper: trit) -> trit_ratio`], [Compute normalized Balmer optical transition ratio relative to the H-alpha `3 -> 2` line (`5/36`).],
+  [`q4_nonbacktracking_step`], [`(st: Q4DirectedShellState, _tick: trit) -> Q4DirectedShellState`], [Advance the exact lumped 8-class non-backtracking `Q_4` incidence distribution by one uniform 1/3 transition.],
+  [`q4_nonbacktracking_shell_dist`], [`(0: trit) -> Q4ShellDistribution` \ `(steps: trit) -> Q4ShellDistribution`], [Compute exact non-backtracking `Q_4` Markov shell occupancy after `steps >= 0` transitions via exact directed recurrence.],
+  [`q4_shell_select`], [`(dist: Q4ShellDistribution, 0: trit) -> trit_ratio` \ `(dist: Q4ShellDistribution, 1: trit) -> trit_ratio` \ `(dist: Q4ShellDistribution, 2: trit) -> trit_ratio` \ `(dist: Q4ShellDistribution, 3: trit) -> trit_ratio` \ `(dist: Q4ShellDistribution, 4: trit) -> trit_ratio` \ `(_dist: Q4ShellDistribution, _: trit) -> trit_ratio`], [Select occupancy of Hamming shell `d_h in 0..4` from a computed `Q4ShellDistribution`.],
+  [`q4_nonbacktracking_shell_prob`], [`(steps: trit, d_h: trit) -> trit_ratio`], [Compute exact non-backtracking `Q_4` shell occupancy at step `steps >= 0` and Hamming shell `d_h in 0..4`.],
+  [`q4_nonbacktracking_step4_shell`], [`(d_h: trit) -> trit_ratio`], [Compute exact step-4 non-backtracking `Q_4` Markov shell occupancy at Hamming distance `d_h in 0..4`.],
+  [`audit_ring_wavelet_shedding`], [`(p_d: trit, c_close: trit, seated: bool) -> RingWaveletAudit`], [Audit discrete shell/ring odd-window duon-wavelet shedding versus seated `0_H` retention, failing closed if `seated` exceeds `c_close`.],
+  [`trit_lane_signed`], [`(1: trit) -> trit` \ `(2: trit) -> trit` \ `(_: trit) -> trit`], [Signed balanced-ternary value of a 2-bit lane code (`0=0_D -> 0`, `1=+1 -> 1`, `2=-1 -> -1`, `3=0_H -> 0`).],
+  [`trit_lane_flip`], [`(1: trit) -> trit` \ `(2: trit) -> trit` \ `(code: trit) -> trit`], [Chirality negation of a 2-bit lane code swapping `1 <-> 2` while preserving `0` (`0_D`) and `3` (`0_H`).],
+  [`chiral_pair_encode`], [`(lead: trit, lag: trit) -> ChiralPair`], [Construct a validated 2-lane `ChiralPair` with `lead, lag in 0..3`.],
+  [`chiral_pair_flip`], [`(p: ChiralPair) -> ChiralPair`], [Flip polarity of a `ChiralPair` while preserving `0_D` (`0`) and `0_H` (`3`) lanes.],
+  [`chiral_pair_net_current`], [`(p: ChiralPair) -> trit`], [Net signed current `signed(lead) + signed(lag)` of a `ChiralPair`.],
+  [`chiral_pair_has_hinge`], [`(p: ChiralPair) -> bool`], [Return `true` iff either lane of `p` holds a `0_H` structural hinge (`code == 3`).],
+  [`superpose_two_wavelets`], [`(a: DuonWaveletPacket, b: DuonWaveletPacket) -> WaveletSuperposition`], [Superpose two localized duon-wavelet packets cleanly, cancelling opposing current while retaining standing pressure and `0_H` hinges.],
+  [`q4_hamming`], [`(v: trit) -> trit`], [Exact Hamming weight `d_H in 0..4` of a `Q_4` vertex `v in 0..15` in pure balanced-ternary arithmetic.],
+  [`q4_flip_axis`], [`(v: trit, axis: trit) -> trit`], [Flip hypercube coordinate `axis in 0..3` of `Q_4` vertex `v in 0..15` using pure arithmetic.],
+  [`q4_pick_nonbacktracking_axis`], [`(incoming_axis: trit, slot: trit) -> trit`], [Select a non-backtracking `Q_4` axis strictly distinct from `incoming_axis` (`-1` permits all 4 axes).],
+  [`q4_ledger_mix`], [`(seed: trit, tick: trit, v: trit, anc: trit, cycles: trit) -> trit`], [Deterministic integer transition mixer over walk state (zero floats, zero Hamming-distance bias).],
+  [`q4_markov_walk_step`], [`(st: Q4MarkovWalkState, tick: trit) -> Q4MarkovWalkState`], [Advance one tick of a transparent pure-Dec non-backtracking `Q_4` Markovian walk with `0_H` hinge reversals.],
+  [`run_q4_markov_walk`], [`(seed: trit, hinge_after: trit, ticks: trit) -> Q4MarkovWalkState`], [Run a transparent pure-Dec non-backtracking `Q_4` Markovian walk for `ticks >= 1` ticks.],
+  [`q4_ensemble_step4_one`], [`(acc: Q4EnsembleAcc, traj_idx: trit) -> Q4EnsembleAcc`], [Accumulate one 4-step non-backtracking `Q_4` trajectory `traj_idx` into `Q4EnsembleAcc`.],
+  [`run_q4_markov_ensemble_step4`], [`(num_trajectories: trit) -> Q4ShellDistribution`], [Enumerate the exact 108-trajectory (`4 * 3 * 3 * 3`) non-backtracking 4-step `Q_4` ensemble as exact `trit_ratio` occupancies.],
   bottomrule,
 )
 
