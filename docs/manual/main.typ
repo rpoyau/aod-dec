@@ -20,14 +20,14 @@
   #v(0.35em)
   #text(size: 11.5pt)[2-to-1 Balanced-Ternary `num` Core, 3-Stage Self-Hosting Fixed Point (`stage2 == stage3`), Scale-Invariant Cluster SADAR, and Live Verification Suite] \
   #v(0.4em)
-  #text(size: 10.5pt)[#AODDocumentAuthor --- Self-Hosted Pure-`num` Line (Bound to AOD `v41.02` & `dev` `P9@dad6b8b`)]
+  #text(size: 10.5pt)[#AODDocumentAuthor --- Self-Hosted Pure-`num` Line (Bound to AOD `v41.02` & `dev` `P10@812d012`)]
 ]
 
 #v(0.5em)
 
 #aod-noteblock("Scope")[
   This manual documents the downstream executable reference compiler `rpoyau/aod-dec`
-  (#aod-cite("aod-main-v41, aod-manual-v41, aod-dev-p9, afc-foundation, general-mechanics-style")).
+  (#aod-cite("aod-main-v41, aod-manual-v41, aod-dev-p9, aod-dev-p10, afc-foundation, general-mechanics-style")).
   Under the Phase S1--S4 self-hosting purification contract, the unified `num`-only Dec core exposes *zero*
   binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed-width integers, or IEEE-754 floats) and
   collapses lower numeric primitives into a single exact 2-to-1 balanced-ternary rational `num`
@@ -51,8 +51,10 @@
   (`30` vendored vectors, status `DRAFT_CANDIDATE_UNDER_S2_REVIEW`, PR `#51`), Stage 4 Rust exact-core
   convergence `S4@e013401` (`90`-tick `wavelet_shedding_simulation.csv`, status
   `DRAFT_CANDIDATE_UNDER_S4_REVIEW`, PR `#53`), consolidated `dev` integration head `P8@ec9568b`
-  (PRs `#56`--`#57`, `RC-046`), and Phase 1--4 `dev` head `P9@dad6b8b` (PRs `#60`--`#63`, `RC-047..RC-051`,
-  `59` golden vectors, `18` sectors, `66` pure-vector figures). Zero upstream mutations are permitted in `rpoyau/aod`.
+  (PRs `#56`--`#57`, `RC-046`), Phase 1--4 `dev` head `P9@dad6b8b` (PRs `#60`--`#63`), and Phase 6
+  remediated `dev` head `P10@812d012` (PR `#64`, two-channel `seated_duad` / `open_duon` packets,
+  `3:4 -> 3:3` decay, H/D/T shell ladders, `59` golden vectors, `18` sectors, `66` pure-vector figures).
+  Zero upstream mutations are permitted in `rpoyau/aod`.
 ]
 
 #outline(title: "Contents", depth: 2)
