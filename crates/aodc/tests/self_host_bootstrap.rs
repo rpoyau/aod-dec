@@ -186,5 +186,130 @@ dec main() -> trit:
         "stage2-compiled 02_selfhost_markov_q4_chamber.dec stdout mismatch"
     );
 
+    // 6. Compile and execute all 5 pure `num`-only 2-to-1 trit-backed Phase S1/S2 witnesses directly via stage2 ELF64 (zero Rust!)
+    for stem in [
+        "01_num_only_markov_q4_wavelets",
+        "02_num_bigtrit_stress_and_deep_q4",
+        "03_multifile_enum_and_biglit",
+        "04_transparent_chamber_and_observers",
+        "05_markov_stochastic_convergence",
+    ] {
+        let src_path = root.join(format!("examples/selfhost_num/{stem}.dec"));
+        let expected = std::fs::read_to_string(root.join(format!("examples/selfhost_num/{stem}.stdout")))
+            .unwrap_or_else(|e| panic!("read {stem}.stdout: {e}"));
+        let elf_path = tmp_dir.join(format!("{stem}_stage2.elf"));
+        let comp = Command::new(&stage2_bin)
+            .current_dir(&root)
+            .args([&src_path, &elf_path])
+            .output()
+            .unwrap_or_else(|e| panic!("compile {stem}.dec via stage2: {e}"));
+        assert!(
+            comp.status.success(),
+            "stage2 failed to compile {stem}.dec: stderr={}",
+            String::from_utf8_lossy(&comp.stderr)
+        );
+        let elf_bytes = std::fs::read(&elf_path).expect("read emitted pure-num ELF64");
+        assert!(elf_bytes.starts_with(b"\x7FELF"));
+        let run = Command::new(&elf_path)
+            .output()
+            .unwrap_or_else(|e| panic!("execute {stem} ELF64: {e}"));
+        assert!(
+            run.status.success(),
+            "stage2-emitted {stem} ELF64 exited nonzero: {:?}, stderr={}",
+            run.status,
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let actual = String::from_utf8(run.stdout).unwrap();
+        assert_eq!(actual, expected, "stage2-compiled {stem}.dec stdout mismatch");
+    }
+
+    // 7. Verify relative `use local::...:` multi-file resolution + enum pattern matching from temp dir
+    let local_lib = tmp_dir.join("local_hinge_helper.dec");
+    let local_main = tmp_dir.join("local_main.dec");
+    let local_elf = tmp_dir.join("local_main.elf");
+    std::fs::write(
+        &local_lib,
+        "enum GateState:\n    Closed\n    Open\n\ndec gate_ratio:\n    (GateState::Closed: GateState) -> num:\n        0_D\n    (GateState::Open: GateState) -> num:\n        61 / 52\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &local_main,
+        "use local::local_hinge_helper:\n    GateState, gate_ratio\n\ndec main() -> num:\n    assert gate_ratio(GateState::Closed) == 0_D\n    assert gate_ratio(GateState::Open) == 61 / 52\n    emit gate_ratio(GateState::Open)\n    0\n",
+    )
+    .unwrap();
+    let local_comp = Command::new(&stage2_bin)
+        .args([&local_main, &local_elf])
+        .output()
+        .expect("compile local:: multi-file test via stage2");
+    assert!(
+        local_comp.status.success(),
+        "stage2 failed local:: multi-file compile: stderr={}",
+        String::from_utf8_lossy(&local_comp.stderr)
+    );
+    let local_run = Command::new(&local_elf).output().expect("execute local_main.elf");
+    assert!(local_run.status.success());
+    assert_eq!(String::from_utf8(local_run.stdout).unwrap(), "61/52\n0\n");
+
+    // 8. Negative fail-closed controls for `0_H` firewall, `0_D` division, fractional `//`/indexing, & BigTrit traps
+    let neg_cases = [
+        ("div_hinge", "dec main() -> num:\n    1 / 0_H\n"),
+        ("div_zero", "dec main() -> num:\n    1 / 0_D\n"),
+        ("add_hinge", "dec main() -> num:\n    1 + 0_H\n"),
+        ("cmp_hinge", "dec main() -> num:\n    let b = 0_H < 1\n    0\n"),
+        ("floordiv_frac", "dec main() -> num:\n    (1 / 2) // 1\n"),
+        ("idx_frac", "dec main() -> num:\n    let xs = range_seq(0, 4)\n    xs[1 / 2]\n"),
+        ("idx_hinge", "dec main() -> num:\n    let xs = range_seq(0, 4)\n    xs[0_H]\n"),
+        (
+            "bn_floordiv_frac",
+            "dec p3(a: num) -> num:\n    a * 3\ndec main() -> num:\n    let b = walk(1, 50, p3)\n    (1 / b) // 1\n",
+        ),
+        (
+            "bn_div_zero",
+            "dec p3(a: num) -> num:\n    a * 3\ndec main() -> num:\n    let b = walk(1, 50, p3)\n    b / 0_D\n",
+        ),
+        (
+            "bn_div_hinge",
+            "dec p3(a: num) -> num:\n    a * 3\ndec main() -> num:\n    let b = walk(1, 50, p3)\n    b / 0_H\n",
+        ),
+        (
+            "bn_add_hinge",
+            "dec p3(a: num) -> num:\n    a * 3\ndec main() -> num:\n    let b = walk(1, 50, p3)\n    b + 0_H\n",
+        ),
+        (
+            "bn_cmp_hinge",
+            "dec p3(a: num) -> num:\n    a * 3\ndec main() -> num:\n    let b = walk(1, 50, p3)\n    let c = b < 0_H\n    0\n",
+        ),
+        (
+            "bn_idx_oob",
+            "dec p3(a: num) -> num:\n    a * 3\ndec main() -> num:\n    let b = walk(1, 50, p3)\n    let xs = range_seq(0, 4)\n    xs[b]\n",
+        ),
+        (
+            "bn_mod_zero",
+            "dec p3(a: num) -> num:\n    a * 3\ndec main() -> num:\n    let b = walk(1, 50, p3)\n    b % 0\n",
+        ),
+    ];
+    for (name, src) in neg_cases {
+        let neg_src = tmp_dir.join(format!("neg_{name}.dec"));
+        let neg_elf = tmp_dir.join(format!("neg_{name}.elf"));
+        std::fs::write(&neg_src, src).unwrap();
+        let comp = Command::new(&stage2_bin)
+            .args([&neg_src, &neg_elf])
+            .output()
+            .unwrap_or_else(|e| panic!("compile neg_{name}: {e}"));
+        assert!(
+            comp.status.success(),
+            "stage2 failed to compile negative control {name}: {}",
+            String::from_utf8_lossy(&comp.stderr)
+        );
+        let run = Command::new(&neg_elf)
+            .output()
+            .unwrap_or_else(|e| panic!("run neg_{name}: {e}"));
+        assert!(
+            !run.status.success(),
+            "negative control {name} MUST fail closed (nonzero exit), stdout={}",
+            String::from_utf8_lossy(&run.stdout)
+        );
+    }
+
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

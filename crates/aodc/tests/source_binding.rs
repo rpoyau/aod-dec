@@ -669,13 +669,14 @@ fn pure_wave_dec_v2_repository_guard() {
     dec_files.sort();
     assert_eq!(
         dec_files.len(),
-        56,
-        "expected exactly 56 clean-break .dec files in repository, found {}",
+        66,
+        "expected exactly 66 clean-break .dec files in repository (49 Stage-0 positive + 7 Stage-0 negative + 10 pure-num stage2), found {}",
         dec_files.len()
     );
 
     let mut positive_count = 0usize;
     let mut negative_count = 0usize;
+    let mut selfhost_num_count = 0usize;
     for path in &dec_files {
         let rel = path
             .strip_prefix(&root)
@@ -685,7 +686,21 @@ fn pure_wave_dec_v2_repository_guard() {
         let raw = std::fs::read_to_string(path).unwrap();
         assert_pure_wave_dec_text(&rel, &raw);
 
-        if rel.starts_with("manual_examples/negative_controls/") {
+        if rel.starts_with("stdlib/num/") || rel.starts_with("examples/selfhost_num/") {
+            // Compiled and executed directly by self-hosted stage2 ELF64 (verified in `self_host_bootstrap.rs`).
+            // Enforce strict `num`-only purity: zero lower numeric primitives (`trit`, `t1`, `trit_ratio`) outside comments.
+            for (lidx, line) in raw.lines().enumerate() {
+                let code = line.split('#').next().unwrap_or("");
+                for forbidden_ty in [": trit", "-> trit", ": t1", "-> t1", ": trit_ratio", "-> trit_ratio"] {
+                    assert!(
+                        !code.contains(forbidden_ty),
+                        "pure num-only stage2 file {rel}:{} contains forbidden lower numeric type `{forbidden_ty}`: {line}",
+                        lidx + 1
+                    );
+                }
+            }
+            selfhost_num_count += 1;
+        } else if rel.starts_with("manual_examples/negative_controls/") {
             negative_count += 1;
             let fname = path.file_name().unwrap().to_string_lossy();
             if fname.starts_with("nc03_") {
@@ -722,8 +737,9 @@ fn pure_wave_dec_v2_repository_guard() {
             );
         }
     }
-    assert_eq!(positive_count, 49, "expected 49 positive clean-break .dec files");
-    assert_eq!(negative_count, 7, "expected 7 negative-control clean-break .dec files");
+    assert_eq!(positive_count, 49, "expected 49 Stage-0 positive clean-break .dec files");
+    assert_eq!(negative_count, 7, "expected 7 Stage-0 negative-control clean-break .dec files");
+    assert_eq!(selfhost_num_count, 10, "expected 10 pure-num stage2 .dec files");
 
     // 2. Scan all inline ```dec and ```dec-fail blocks in docs/manual/**/*.typ
     let mut typ_files = Vec::new();

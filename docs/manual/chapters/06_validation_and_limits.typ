@@ -27,7 +27,7 @@ deterministic Typst API extraction (`aodc doc --check`), the six-pass `aodc manu
     [`aodc eval-op <op>`], [Offline + CI], [Exact single-operation JSON evaluator covering all 24 positive S2/S4 operations plus multi-tick `cycle_shedding_trace`, enforcing `16 MiB` bounded reads, pre-execution symlink-safe `--report` validation (exit `2`), and atomic output writes.],
     [`aodc manual-verify docs/manual`], [Offline + CI], [6 passes: Typst lexer/containment, `SOURCE_BINDING.json` hashes (including S2 `.jsonl` and S4 `.csv` digests), Main registry & BibTeX refs, zero rasters, exact 4 `aod-lint` rules, 3-mode inline/file Dec execution (`18` `@dec-file` checks), and live JSON data parity.],
     [`aodc audit-pdf [--json]`], [Offline + CI], [Pure-Rust `std`-only RFC 1950/1951 inflater (`#![forbid(unsafe_code)]`, zero LLVM dependency), masks binary stream payloads before root scanning, fails closed on disallowed or corrupt filters, rejects `/Subtype /Image` XObjects, inline `BI..ID..EI` images, and unresolved reference markers, and enforces `--min-pages` and byte-identical `--compare-pdf` SHA-256.],
-    [`aodc bootstrap-verify`], [Offline + CI], [Fixed-point pure balanced-ternary self-hosting bootstrap (`Stage 0 -> stage1 -> stage2 -> stage3`) compiling `self_host/aodc_self.dec` (zero `int`/`ratio`/`b8`/`b64`/`float`; target serializers strictly under `aod::sys`) to standalone static libc-free Linux x86-64 ELF64 binaries and verifying `SHA256(stage2) == SHA256(stage3)` plus VM/JIT stdout parity.],
+    [`aodc bootstrap-verify`], [Offline + CI], [Fixed-point pure balanced-ternary self-hosting bootstrap (`Stage 0 -> stage1 -> stage2 -> stage3`) compiling `self_host/aodc_self.dec` (zero `int`/`ratio`/`b8`/`b64`/`float`; target serializers strictly under `aod::sys`; unified 2-to-1 `num` with `0_H` firewall, BigTrit spill, `enum`, and multi-file `use`) to standalone static libc-free Linux x86-64 ELF64 binaries and verifying `SHA256(stage2) == SHA256(stage3)`, VM/JIT parity, all 5 pure-`num` witnesses (`examples/selfhost_num/01..05`), and 14 fail-closed negative controls.],
     [`aod-lint check --strict`], [CI], [External `rpoyau/aod-lint` AST verification across every `.typ` chapter and figure under `docs/manual/`.],
     bottomrule,
   ),
@@ -64,6 +64,7 @@ Five explicit limits remain permanently enforced and auditable (#tabref("tab:ver
    determinism and zero-raster checks are gated in CI and unit-tested offline on synthetic valid and hostile
    PDF byte streams.
 5. *Rust Strictly Stage-0 Self-Host Bootstrap Only:* new AOD domain models, Markovian stochastic kernels, and
-   transparent chamber simulations are forbidden in `crates/`; they live exclusively in pure balanced-ternary
-   `.dec` (`stdlib/aod/` and `examples/fractal_shells/`), enforced by `rust_stage0_bootstrap_only_no_new_domain_code_guard`
-   and compiled directly by the self-hosted `stage2` ELF64 binary (`self_host/aodc_self.dec`).
+   transparent chamber simulations are forbidden in `crates/`; they live exclusively in pure `.dec`
+   (`stdlib/num/`, `stdlib/aod/`, `examples/selfhost_num/`, and `examples/fractal_shells/`), enforced by
+   `rust_stage0_bootstrap_only_no_new_domain_code_guard` and compiled directly by the self-hosted `stage2`
+   ELF64 binary (`self_host/aodc_self.dec`).
