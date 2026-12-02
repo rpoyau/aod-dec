@@ -1,0 +1,9 @@
+[package]
+name = "stage0_bootstrap"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Minimal frozen Stage-0 self-hosting bootstrap evaluator for self_host/aodc_self.dec ONLY (zero deps, #![forbid(unsafe_code)], zero domain logic)."
+
+[lints]
+workspace = true

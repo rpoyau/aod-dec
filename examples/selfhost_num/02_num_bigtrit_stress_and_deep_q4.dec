@@ -1,0 +1,148 @@
+# Pure `num`-only BigTrit Arbitrary-Precision Overflow Spill, Auto-Unboxing, & Deep Step-40 Q_4 Markov Witness
+# Compiled & executed directly by the self-hosted `stage2` static libc-free ELF64 compiler (ZERO Rust execution).
+
+struct Q4State:
+    p0: num
+    p1: num
+    p2: num
+    p3: num
+    p4: num
+    in0: num
+    in1: num
+    in2: num
+    in3: num
+    in4: num
+
+dec pow3_step(acc: num) -> num:
+    acc * 3
+
+dec pow3(n: num) -> num:
+    walk(1, n, pow3_step)
+
+dec lcg_step(r: num) -> num:
+    (r * 1103515245 + 12345) % 2147483647
+
+dec q4_markov_step(s: Q4State) -> Q4State:
+    let next_p0 = 0
+    let next_p1 = s.in0
+    let next_p2 = s.p1 + s.in1 * (2 / 3)
+    let next_p3 = s.p2 * (2 / 3) + s.in2 * (1 / 3)
+    let next_p4 = s.p3 * (1 / 3)
+    let next_in0 = s.in1 * (1 / 3)
+    let next_in1 = s.p2 * (1 / 3) + s.in2 * (2 / 3)
+    let next_in2 = s.p3 * (2 / 3) + s.in3
+    let next_in3 = s.p4
+    let next_in4 = 0
+    Q4State(
+        next_p0,
+        next_p1,
+        next_p2,
+        next_p3,
+        next_p4,
+        next_in0,
+        next_in1,
+        next_in2,
+        next_in3,
+        next_in4,
+    )
+
+dec shell_prob(s: Q4State, k: num) -> num:
+    select(
+        k == 0,
+        s.p0 + s.in0,
+        select(
+            k == 1,
+            s.p1 + s.in1,
+            select(
+                k == 2,
+                s.p2 + s.in2,
+                select(k == 3, s.p3 + s.in3, s.p4 + s.in4),
+            ),
+        ),
+    )
+
+dec main() -> num:
+    # 1. Exact 31-trit boundary crossing (00 -> 11) and auto-unboxing (11 -> 00)
+    let p31 = pow3(31)
+    assert p31 == 617673396283947
+    assert (p31 + 1) - p31 == 1
+    assert p31 - p31 == 0
+    assert (0 * p31) == 0
+    assert p31 / p31 == 1
+    assert den_part(p31) == 1
+    assert num_part(p31) == p31
+
+    # 2. 2-limb (3^50, 80 bits) and 3-limb (3^90, 143 bits) exact integer & rational arithmetic
+    let p45 = pow3(45)
+    let p50 = pow3(50)
+    let p90 = pow3(90)
+    assert p45 * p45 == p90
+    assert p90 / p45 == p45
+    assert (p90 + 1) - p90 == 1
+    assert den_part((p90 + 1) - p90) == 1
+    assert (-p90) + p90 == 0
+    assert abs(-p90) == p90
+    assert sgn(-p90) == -1 and sgn(p90) == 1
+    assert -p90 < p90 and p90 > -p90
+    assert (p90 <=> p50) == 1 and (p50 <=> p90) == -1 and (p90 <=> p90) == 0
+    assert min(p50, p90) == p50 and max(p50, p90) == p90
+    assert 0_H != p90 and p90 != 0_H
+
+    # 3. 3-limb exact ratio addition, GCD reduction, and auto-unboxing back to 00
+    let big_frac = 1 / p90
+    assert num_part(big_frac) == 1
+    assert den_part(big_frac) == p90
+    let comp_frac = (p90 - 1) / p90
+    let sum_one = big_frac + comp_frac
+    assert sum_one == 1 and num_part(sum_one) == 1 and den_part(sum_one) == 1
+    assert (2 / (2 * p90)) == big_frac
+    assert (p90 / (p90 + 1)) + (1 / (p90 + 1)) == 1
+    assert big_frac < (2 / p90) and (-big_frac) < big_frac
+
+    # 4. Multi-limb exact floor division & floor remainder (positive and negative)
+    let q_div = (p90 + 1) // (p45 + 1)
+    let r_mod = (p90 + 1) % (p45 + 1)
+    assert q_div == p45 - 1
+    assert r_mod == 2
+    assert q_div * (p45 + 1) + r_mod == p90 + 1
+    let neg_q = (-p90 - 1) // 3
+    let neg_r = (-p90 - 1) % 3
+    assert neg_r == 2
+    assert neg_q * 3 + neg_r == -p90 - 1
+    let neg_div_q = (p50 + 1) // -3
+    let neg_div_r = (p50 + 1) % -3
+    assert neg_div_q * -3 + neg_div_r == p50 + 1
+    assert neg_div_r == -2
+
+    # 5. Standard 1103515245 LCG spilling 31 trits on every multiply & unboxing on %
+    let lcg20 = walk(17, 20, lcg_step)
+    assert lcg20 == 1831537183
+
+    # 6. Deep Step-40 directed Q_4 Markov recurrence (denominators 3^38 > 3^31 -> BigTrit spill + auto-unboxing)
+    let s1 = Q4State(0, 1, 0, 0, 0, 0, 0, 0, 0, 0)
+    let s40 = walk(s1, 39, q4_markov_step)
+    let p40_0 = shell_prob(s40, 0)
+    let p40_1 = shell_prob(s40, 1)
+    let p40_2 = shell_prob(s40, 2)
+    let p40_3 = shell_prob(s40, 3)
+    let p40_4 = shell_prob(s40, 4)
+    assert p40_0 == 168856465056775105 / 1350851717672992089
+    assert p40_1 == 0 and p40_3 == 0
+    assert p40_2 == 871696100 / 1162261467
+    assert p40_4 == 168856464652038284 / 1350851717672992089
+    let p40_sum = p40_0 + p40_1 + p40_2 + p40_3 + p40_4
+    assert p40_sum == 1 and den_part(p40_sum) == 1
+
+    emit p31
+    emit p50
+    emit p90
+    emit neg_q
+    emit neg_r
+    emit q_div
+    emit r_mod
+    emit lcg20
+    emit p40_0
+    emit p40_2
+    emit p40_4
+    emit p40_sum
+    0

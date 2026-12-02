@@ -1,0 +1,305 @@
+# Pure `num`-only 2-to-1 Trit-Backed Exact Rational & Q_4 Markovian Wavelet Witness
+# Compiled & executed directly by the self-hosted `stage2` static libc-free ELF64 compiler (ZERO Rust execution).
+# ZERO lower numeric primitives (`trit`, `t1`, `int`, `ratio`, `trit_ratio`, `b8`, `b64`, `float`) and ZERO coercions.
+
+const COORD0_ALPHA_BEAT: num = 61 / 52
+const COORD0_MU_BEAT: num = 137 / 76
+const HINGE_ZERO: num = 0_H
+const DUON_ZERO: num = 0_D
+
+struct Q4State:
+    p0: num
+    p1: num
+    p2: num
+    p3: num
+    p4: num
+    in0: num
+    in1: num
+    in2: num
+    in3: num
+    in4: num
+
+struct WalkerState:
+    cur: num
+    prev: num
+    rng: num
+    ticks: num
+    backtracks: num
+    nonmono: num
+    closures: num
+    hinges: num
+    max_shell: num
+    v0: num
+    v1: num
+    v2: num
+    v3: num
+    v4: num
+
+dec classify_trit:
+    (0_H: num) -> num:
+        99
+    (0_D: num) -> num:
+        0
+    (1: num) -> num:
+        1
+    (-1: num) -> num:
+        -1
+    (x: num) where x > 1 -> num:
+        x * 2
+    (x: num) -> num:
+        abs(x)
+
+dec balmer_raw(n: num) -> num:
+    (1 / 4) - (1 / (n * n))
+
+dec balmer_norm(n: num) -> num:
+    balmer_raw(n) / (5 / 36)
+
+# Exact non-backtracking Q_4 Markov recurrence on directed outward/inward flows:
+#   Outward flow from shell k (size = 4-k edges) enters shell k+1 as outward (inward-free)
+#   Inward flow from shell k (size = k edges) enters shell k-1
+#   At shell k (k in 1..3), arriving outward (from k-1) leaves along (k-1) inward or (4-k) outward edges (total 3):
+#     out_next[k+1] += out[k] * ((4 - k) / 3)
+#     in_next[k-1]  += out[k] * ((k - 1) / 3)
+#   Arriving inward (from k+1) leaves along k inward or (3-k) outward edges (total 3):
+#     out_next[k+1] += in[k] * ((3 - k) / 3)
+#     in_next[k-1]  += in[k] * (k / 3)
+#   At poles k=0 (all 3 non-backtracking edges go outward to k=1) and k=4 (all 3 go inward to k=3):
+#     out_next[1] += in[0]
+#     in_next[3]  += out[4]
+dec q4_markov_step(s: Q4State) -> Q4State:
+    let next_p0 = 0
+    let next_p1 = s.in0
+    let next_p2 = s.p1 + s.in1 * (2 / 3)
+    let next_p3 = s.p2 * (2 / 3) + s.in2 * (1 / 3)
+    let next_p4 = s.p3 * (1 / 3)
+    let next_in0 = s.in1 * (1 / 3)
+    let next_in1 = s.p2 * (1 / 3) + s.in2 * (2 / 3)
+    let next_in2 = s.p3 * (2 / 3) + s.in3
+    let next_in3 = s.p4
+    let next_in4 = 0
+    Q4State(
+        next_p0,
+        next_p1,
+        next_p2,
+        next_p3,
+        next_p4,
+        next_in0,
+        next_in1,
+        next_in2,
+        next_in3,
+        next_in4,
+    )
+
+dec q4_state_at(steps: num) -> Q4State:
+    let s1 = Q4State(0, 1, 0, 0, 0, 0, 0, 0, 0, 0)
+    select(
+        steps == 0,
+        Q4State(1, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+        walk(s1, steps - 1, q4_markov_step),
+    )
+
+dec shell_prob(s: Q4State, k: num) -> num:
+    select(
+        k == 0,
+        s.p0 + s.in0,
+        select(
+            k == 1,
+            s.p1 + s.in1,
+            select(
+                k == 2,
+                s.p2 + s.in2,
+                select(k == 3, s.p3 + s.in3, s.p4 + s.in4),
+            ),
+        ),
+    )
+
+# Pure `num` Q_4 Hamming weight (popcount of 4-bit vertex index 0..15)
+dec q4_bit(v: num, b: num) -> num:
+    select(
+        b == 0,
+        v % 2,
+        select(
+            b == 1,
+            (v // 2) % 2,
+            select(b == 2, (v // 4) % 2, (v // 8) % 2),
+        ),
+    )
+
+dec q4_flip_bit(v: num, b: num) -> num:
+    let w = select(b == 0, 1, select(b == 1, 2, select(b == 2, 4, 8)))
+    select(q4_bit(v, b) == 1, v - w, v + w)
+
+dec q4_hamming(v: num) -> num:
+    q4_bit(v, 0) + q4_bit(v, 1) + q4_bit(v, 2) + q4_bit(v, 3)
+
+dec q4_nonback_neighbor(cur: num, prev: num, choice: num) -> num:
+    let n0 = q4_flip_bit(cur, 0)
+    let n1 = q4_flip_bit(cur, 1)
+    let n2 = q4_flip_bit(cur, 2)
+    let n3 = q4_flip_bit(cur, 3)
+    let c0 = select(n0 == prev, n1, n0)
+    let c1 = select(n0 == prev or n1 == prev, n2, n1)
+    let c2 = select(n3 == prev, n2, n3)
+    select(choice == 0, c0, select(choice == 1, c1, c2))
+
+# Exact 108-trajectory (4 * 3^3) step-4 non-backtracking Q_4 ensemble enumerator in pure `num`
+dec count_step4_shell(target_shell: num, idx: num, acc: num) -> num:
+    select(
+        idx >= 108,
+        acc,
+        count_step4_shell_one(target_shell, idx, acc),
+    )
+
+dec count_step4_shell_one(target_shell: num, idx: num, acc: num) -> num:
+    let b0 = idx // 27
+    let rem0 = idx % 27
+    let c1 = rem0 // 9
+    let rem1 = rem0 % 9
+    let c2 = rem1 // 3
+    let c3 = rem1 % 3
+    let v1 = q4_flip_bit(0, b0)
+    let v2 = q4_nonback_neighbor(v1, 0, c1)
+    let v3 = q4_nonback_neighbor(v2, v1, c2)
+    let v4 = q4_nonback_neighbor(v3, v2, c3)
+    let hit = select(q4_hamming(v4) == target_shell, 1, 0)
+    count_step4_shell(target_shell, idx + 1, acc + hit)
+
+# Genuine deterministic non-backtracking Q_4 Markovian walker in pure `num`
+dec walker_step(st: WalkerState) -> WalkerState:
+    let next_rng = (st.rng * 48271) % 2147483647
+    let choice = (next_rng // 65536) % 3
+    let nxt = select(
+        st.prev < 0,
+        q4_flip_bit(st.cur, (next_rng // 65536) % 4),
+        q4_nonback_neighbor(st.cur, st.prev, choice),
+    )
+    let bt = select(nxt == st.prev, 1, 0)
+    let cur_h = q4_hamming(st.cur)
+    let nxt_h = q4_hamming(nxt)
+    let nm = select(st.ticks >= 1 and nxt_h < cur_h and cur_h < 4, 1, 0)
+    let cl = select(nxt == 0, 1, 0)
+    let hg = select(nxt_h == 2, 1, 0)
+    WalkerState(
+        nxt,
+        st.cur,
+        next_rng,
+        st.ticks + 1,
+        st.backtracks + bt,
+        st.nonmono + nm,
+        st.closures + cl,
+        st.hinges + hg,
+        max(st.max_shell, nxt_h),
+        st.v0 + select(nxt_h == 0, 1, 0),
+        st.v1 + select(nxt_h == 1, 1, 0),
+        st.v2 + select(nxt_h == 2, 1, 0),
+        st.v3 + select(nxt_h == 3, 1, 0),
+        st.v4 + select(nxt_h == 4, 1, 0),
+    )
+
+dec main() -> num:
+    # 1. Exact Coord-0 rational identities & auto-unboxing
+    let beat_alpha = 61 / (61 - 9)
+    let beat_mu = 137 / (137 - 61)
+    assert beat_alpha == COORD0_ALPHA_BEAT
+    assert beat_mu == COORD0_MU_BEAT
+    assert num_part(beat_alpha) == 61 and den_part(beat_alpha) == 52
+    assert num_part(beat_mu) == 137 and den_part(beat_mu) == 76
+    let unit_sum = (1 / 9) + (2 / 3) + (2 / 9)
+    assert unit_sum == 1 and num_part(unit_sum) == 1 and den_part(unit_sum) == 1
+    assert (-7 / 12) + (19 / 12) == 1
+    assert abs(-13 / 27) == 13 / 27
+    assert min(2 / 3, 13 / 20) == 13 / 20
+    assert max(2 / 3, 13 / 20) == 2 / 3
+    assert sgn(-5 / 9) == -1 and sgn(0_D) == 0 and sgn(5 / 9) == 1
+    assert 13 / 27 < 14 / 27 and 14 / 27 > 13 / 27
+    assert (13 / 27 <=> 14 / 27) == -1
+    assert mux(sgn(-5 / 9), 1 / 2, 0, 3 / 2) == 1 / 2
+
+    # 2. 0_H vs 0_D firewall & 2-to-1 carry-barrier addition
+    assert has_hinge(HINGE_ZERO)
+    assert not has_hinge(DUON_ZERO)
+    assert not has_hinge(beat_alpha)
+    assert not structural_eq(0_H, 0_D)
+    assert 0_H != 0_D
+    assert structural_eq(-0_H, 0_H)
+    assert classify_trit(0_H) == 99
+    assert classify_trit(0_D) == 0
+    assert classify_trit(-1) == -1
+    assert classify_trit(5) == 10
+    assert barrier_add(1, 1) == 2
+    assert trit_lane(2, 0) == -1 and trit_lane(2, 1) == 1
+    let wall = trit_shift(0_H, 1)
+    let seeded = barrier_add(1, wall)
+    let blocked = barrier_add(seeded, 1)
+    assert has_hinge(blocked)
+    assert structural_eq(trit_lane(blocked, 0), -1)
+    assert structural_eq(trit_lane(blocked, 1), 0_H)
+    assert structural_eq(trit_lane(blocked, 2), 0_D)
+    let neg_blocked = -blocked
+    assert has_hinge(neg_blocked)
+    assert structural_eq(trit_lane(neg_blocked, 0), 1)
+    assert structural_eq(trit_lane(neg_blocked, 1), 0_H)
+
+    # 3. Exact Balmer ladder via range_seq + each + |> +/
+    let balmer_ns = range_seq(3, 7)
+    let balmer_ratios = each(balmer_ns, balmer_norm)
+    assert balmer_ratios[0] == 1
+    assert balmer_ratios[1] == 27 / 20
+    assert balmer_ratios[2] == 189 / 125
+    assert balmer_ratios[3] == 8 / 5
+    let balmer_total = balmer_ratios |> +/
+    assert balmer_total == 5462 / 1000
+
+    # 4. Exact directed Q_4 non-backtracking Markovian shell distribution (steps 3, 4, 5, 12)
+    let s3 = q4_state_at(3)
+    assert shell_prob(s3, 1) == 1 / 3 and shell_prob(s3, 3) == 2 / 3
+    let s4 = q4_state_at(4)
+    let p4_0 = shell_prob(s4, 0)
+    let p4_2 = shell_prob(s4, 2)
+    let p4_4 = shell_prob(s4, 4)
+    assert p4_0 == 1 / 9 and p4_2 == 2 / 3 and p4_4 == 2 / 9
+    assert p4_0 + p4_2 + p4_4 == 1
+    let s5 = q4_state_at(5)
+    assert shell_prob(s5, 1) == 13 / 27 and shell_prob(s5, 3) == 14 / 27
+    assert shell_prob(s5, 1) + shell_prob(s5, 3) == 1
+    let s12 = q4_state_at(12)
+    let sum12 = shell_prob(s12, 0) + shell_prob(s12, 1) + shell_prob(s12, 2) + shell_prob(s12, 3) + shell_prob(s12, 4)
+    assert sum12 == 1 and den_part(sum12) == 1
+
+    # 5. Exact 108-trajectory step-4 ensemble vs Markov matrix identity
+    let c0 = count_step4_shell(0, 0, 0)
+    let c2 = count_step4_shell(2, 0, 0)
+    let c4 = count_step4_shell(4, 0, 0)
+    assert c0 + c2 + c4 == 108
+    assert c0 / 108 == p4_0
+    assert c2 / 108 == p4_2
+    assert c4 / 108 == p4_4
+
+    # 6. Live 240-tick non-backtracking Q_4 walker in pure `num`
+    let init_w = WalkerState(0, -1, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    let fin_w = walk(init_w, 240, walker_step)
+    assert fin_w.backtracks == 0
+    assert fin_w.max_shell == 4
+    assert fin_w.nonmono >= 1
+    assert fin_w.closures >= 2
+    assert fin_w.hinges >= 2
+    let emp_sum = (fin_w.v0 / 240) + (fin_w.v1 / 240) + (fin_w.v2 / 240) + (fin_w.v3 / 240) + (fin_w.v4 / 240)
+    assert emp_sum == 1 and den_part(emp_sum) == 1
+
+    emit beat_alpha
+    emit beat_mu
+    emit 0_H
+    emit blocked
+    emit balmer_ratios[1]
+    emit balmer_ratios[2]
+    emit p4_0
+    emit p4_2
+    emit p4_4
+    emit shell_prob(s5, 1)
+    emit shell_prob(s5, 3)
+    emit shell_prob(s12, 2)
+    emit fin_w.v0 / 240
+    emit fin_w.v2 / 240
+    emit fin_w.v4 / 240
+    0
