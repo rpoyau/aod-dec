@@ -64,13 +64,14 @@ dec main() -> num:
     let stage2 = args[1]
     let work_dir = args[2]
 
-    # 1. Compile & verify all 5 pure-`num` Phase S1/S2 witnesses via stage2
+    # 1. Compile & verify all 6 pure-`num` Phase S1-S4 witnesses via stage2
     let stems = [
         b"01_num_only_markov_q4_wavelets",
         b"02_num_bigtrit_stress_and_deep_q4",
         b"03_multifile_enum_and_biglit",
         b"04_transparent_chamber_and_observers",
         b"05_markov_stochastic_convergence",
+        b"06_phase_s4_opt_tco_and_arity",
     ]
     let w_checked = verify_witnesses_loop(stage2, work_dir, stems, 0, len(stems))
 
