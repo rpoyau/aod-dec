@@ -73,17 +73,20 @@ ModelStatus::DeclaredSandboxNotS3Authenticated
 ```
 
 *Transparent Self-Hosted `num`-Only Chamber and Markovian Stochastics.*
-To eliminate hidden Rust execution paths beyond frozen Stage-0 bootstrap (`self_host/aodc_self.dec`), a
-parallel transparent pure-`num` reference suite under `stdlib/num/{q4,wavelet,support,chamber,markov}.dec`
-implements the complete spatial chamber stepper, 2-to-1 `0_H` chiral lane reversals, moving-boundary shedding,
-passive zero-back-reaction observers, BigTrit state digest, and non-backtracking $Q_4$ Markovian stochastic
-convergence auditor strictly in pure `.dec` compiled directly to static libc-free Linux x86-64 ELF64 by
-`stage2` (`SHA256(stage2) == SHA256(stage3)`, zero Rust runtime execution, zero lower numeric coercions).
-Every witness in #tabref("tab:selfhost-num-witnesses") executes live inside `cargo test --test self_host_bootstrap`.
+To eliminate hidden Rust execution paths beyond frozen Stage-0 bootstrap (`stage0_bootstrap/` compiling
+`self_host/aodc_self.dec`), the transparent pure-`num` reference suite under
+`stdlib/num/{q4,wavelet,support,chamber,markov,text,net}.dec` pairs directly with upstream `P8@ec9568b`
+(`RC-046` scale-invariant fractal shell and duon-wavelet atlas) and implements the complete spatial chamber
+stepper, 2-to-1 `0_H` chiral lane reversals, moving-boundary shedding, passive zero-back-reaction observers,
+BigTrit state digest, non-backtracking $Q_4$ Markovian stochastic convergence auditor, and `aod-net` wire
+and sharded table primitives strictly in pure `.dec` compiled directly to static libc-free Linux x86-64
+ELF64 by `stage2` (`SHA256(stage1) == SHA256(stage2) == SHA256(stage3)`, zero Rust runtime execution,
+zero lower numeric coercions). Every witness in #tabref("tab:selfhost-num-witnesses") executes live inside
+`cargo test --workspace --offline` via self-hosted `aod_manual_verify`.
 
 #figure(
   kind: table,
-  caption: [Self-hosted `stage2` ELF64 pure-`num` witnesses backing transparent chamber simulation and Markovian stochastic convergence.],
+  caption: [Self-hosted `stage2` ELF64 pure-`num` witnesses backing transparent chamber simulation, Markovian stochastic convergence, and Phase S4 compiler optimizations.],
   table(
     columns: (auto, auto, 1fr),
     align: (left, left, left),
@@ -95,6 +98,7 @@ Every witness in #tabref("tab:selfhost-num-witnesses") executes live inside `car
     [`03_multifile_enum_and_biglit.dec`], [`stdlib::num::{q4,wavelet}`], [Diamond multi-file `use` DAG deduplication, first-class `enum` (`DuadSeat`, `Q4Parity`) + `Enum::Variant` pattern matching, and >31-trit `num` constants checked against step-40 $Q_4$.],
     [`04_transparent_chamber_and_observers.dec`], [`stdlib::num::{support,chamber}`], [Transparent opposing `3:3:6` chamber (`Open` 24-tick & `Reflective` 48-tick cavities) with 0/1/2/4 concentric passive sensors proving exact BigTrit digest invariance (`664094811815258491`, `87402033755607018`), `0` backtracks, intact `0_H` lanes, and 1-tick digest sensitivity.],
     [`05_markov_stochastic_convergence.dec`], [`stdlib::num::{q4,markov}`], [Exact 108-trajectory step-4 identity (`tv = 0`), strict analytical mixing contraction (`tv_4 = 25/432 > tv_10 = 871/314928 > tv_20 > tv_40`), and live 4,800-tick non-backtracking walker (`tv = 7/4800`, `p_0 = 301/4800`, `p_2 = 1801/4800`, `0` backtracks).],
+    [`06_phase_s4_opt_tco_and_arity.dec`], [`stdlib::num::net`], [True x86-64 self-tail-call `jmp` optimization (`1,000,000`-iteration sum `500000500000` in $O(1)$ stack), 10-parameter stack-arg call (`50`), inline `00`/`01` equality & constant folding (`121`), deterministic `arena_mark`/`arena_reset` reclamation (`>= 102,400` bytes), and pure-`num` `DuonicPulse` + `ShardNumTable` (`key = 131073`).],
     bottomrule,
   ),
 )<tab:selfhost-num-witnesses>

@@ -135,6 +135,44 @@
           "sha256": "d7b0592997d47b2b550508d663afe8943a98ba9d58d087ce77e9d4d0a0c3ff40"
         }
       ]
+    },
+    {
+      "id": "P8@ec9568b",
+      "stage": "P8",
+      "status": "DEV_UNSTABLE_INTEGRATION_HEAD",
+      "pr_numbers": [56, 57],
+      "repository": "rpoyau/aod",
+      "ref_name": "dev",
+      "canonical_version": "v41.02",
+      "commit": "ec9568b874d42046846390a3fd09d03a7c366e48",
+      "tree": "89cb846da82f358abc134d8411fdd25ea1c0dec7",
+      "base_commit_binding": "e0134017a816c699ee71a4342044c007b63917db",
+      "upstream_artifacts": [
+        {
+          "upstream_path": "typst/lib/main_registry.json",
+          "sha256": "871ab1bfcace890b2543d97efee92f1b7e7386cf4d9e30a0692538c385b4f1d3"
+        },
+        {
+          "upstream_path": "typst/lib/aod_schema.typ",
+          "sha256": "6fa865ba193f1f2e1dce27fe126dd799f1dd6726ada2c4ff43531696685460b4"
+        },
+        {
+          "upstream_path": "typst/manual/sections/02_hydrogen_facing_shell_tests.typ",
+          "sha256": "fac54e1910fba333b2f834d83216a8a47cec989106f298a5e7845717f825f471"
+        },
+        {
+          "upstream_path": "typst/manual/sections/09_prediction_test_fixture_registry.typ",
+          "sha256": "285aa98f3bfde86bb5696724d2b9ce97c4c23b8c64f77d437a96cdb69ef53817"
+        }
+      ],
+      "paired_selfhost_modules": [
+        "stdlib/num/q4.dec",
+        "stdlib/num/wavelet.dec",
+        "stdlib/num/support.dec",
+        "stdlib/num/chamber.dec",
+        "stdlib/num/markov.dec",
+        "stdlib/num/net.dec"
+      ]
     }
   ],
   "historical_bindings": [

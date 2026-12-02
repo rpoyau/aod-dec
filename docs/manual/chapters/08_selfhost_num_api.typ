@@ -197,3 +197,49 @@ Source SHA-256: `6a3720d17bba05f937ce96706b4fdc5ed6ffc85907fae816b8dee5dd80fea61
   bottomrule,
 )
 
+== Module `stdlib/num/net.dec` <sec:num-api-7>
+
+Source SHA-256: `c01e6c991ede56633574f4cdadf5ca0f7143bc5618908c1c57d52782af623411` (0 consts, 0 enums, 6 structs, 27 decs).
+
+#table(
+  columns: (auto, auto, 1fr),
+  align: (left, left, left),
+  toprule,
+  [*Kind*], [*Symbol*], [*Declaration*],
+  midrule,
+    [`struct`], [`ParseNumOut`], [`struct ParseNumOut`],
+    [`struct`], [`ParseCsvOut`], [`struct ParseCsvOut`],
+    [`struct`], [`DuonicPulse`], [`struct DuonicPulse`],
+    [`struct`], [`DuonicCurrent`], [`struct DuonicCurrent`],
+    [`struct`], [`ShardBucket`], [`struct ShardBucket`],
+    [`struct`], [`ShardNumTable`], [`struct ShardNumTable`],
+    [`dec`], [`num_abs_local`], [`dec num_abs_local(x: num) -> num`],
+    [`dec`], [`num_min_local`], [`dec num_min_local(a: num, b: num) -> num`],
+    [`dec`], [`num_max_local`], [`dec num_max_local(a: num, b: num) -> num`],
+    [`dec`], [`skip_ascii_ws`], [`dec skip_ascii_ws(s: bytes, pos: num, n: num) -> num`],
+    [`dec`], [`scan_word_end`], [`dec scan_word_end(s: bytes, pos: num, n: num) -> num`],
+    [`dec`], [`split_ascii_words_loop`], [`dec split_ascii_words_loop(s: bytes, pos: num, n: num, acc: [bytes]) -> [bytes]`],
+    [`dec`], [`split_ascii_words_step`], [`dec split_ascii_words_step(s: bytes, p0: num, n: num, acc: [bytes]) -> [bytes]`],
+    [`dec`], [`split_ascii_words`], [`dec split_ascii_words(s: bytes) -> [bytes]`],
+    [`dec`], [`parse_uint_loop`], [`dec parse_uint_loop(s: bytes, pos: num, n: num, acc: num) -> ParseNumOut`],
+    [`dec`], [`parse_uint_step`], [`dec parse_uint_step(s: bytes, pos: num, n: num, acc: num) -> ParseNumOut`],
+    [`dec`], [`parse_signed_int_bytes`], [`dec parse_signed_int_bytes(s: bytes) -> ParseNumOut`],
+    [`dec`], [`parse_neg_int_bytes`], [`dec parse_neg_int_bytes(s: bytes, n: num) -> ParseNumOut`],
+    [`dec`], [`negate_parse_out`], [`dec negate_parse_out(r: ParseNumOut) -> ParseNumOut`],
+    [`dec`], [`find_slash_bytes`], [`dec find_slash_bytes(s: bytes, pos: num, n: num) -> num`],
+    [`dec`], [`parse_num_bytes`], [`dec parse_num_bytes(s: bytes) -> ParseNumOut`],
+    [`dec`], [`parse_ratio_bytes`], [`dec parse_ratio_bytes(s: bytes, sl: num, n: num) -> ParseNumOut`],
+    [`dec`], [`find_comma_bytes`], [`dec find_comma_bytes(s: bytes, pos: num, n: num) -> num`],
+    [`dec`], [`parse_num_csv_loop`], [`dec parse_num_csv_loop(s: bytes, pos: num, n: num, acc: [num]) -> ParseCsvOut`],
+    [`dec`], [`parse_num_csv`], [`dec parse_num_csv(s: bytes) -> ParseCsvOut`],
+    [`dec`], [`format_ok_nums_loop`], [`dec format_ok_nums_loop(vals: [num], idx: num, n: num, acc: [bytes]) -> [bytes]`],
+    [`dec`], [`format_ok_nums`], [`dec format_ok_nums(vals: [num]) -> bytes`],
+    [`dec`], [`admit_sensor_pulse`], [`dec admit_sensor_pulse(p: DuonicPulse) -> DuonicCurrent`],
+    [`dec`], [`make_empty_buckets_loop`], [`dec make_empty_buckets_loop(rem: num, acc: [ShardBucket]) -> [ShardBucket]`],
+    [`dec`], [`make_shard_table`], [`dec make_shard_table(n_shards: num) -> ShardNumTable`],
+    [`dec`], [`find_key_in_bucket`], [`dec find_key_in_bucket(keys: [num], target: num, idx: num, n: num) -> num`],
+    [`dec`], [`shard_table_get`], [`dec shard_table_get(tbl: ShardNumTable, key: num, default_val: num) -> num`],
+    [`dec`], [`shard_table_put`], [`dec shard_table_put(tbl: ShardNumTable, key: num, val: num) -> ShardNumTable`],
+  bottomrule,
+)
+

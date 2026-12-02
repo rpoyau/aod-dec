@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "main"
+      - "dev"
       - "v3/phase-s3-selfhost-toolchain"
       - "v3/selfhost-num-2to1"
       - "v3/markov-q4-and-fractal-shell-wavelets"
@@ -15,6 +16,7 @@ on:
   pull_request:
     branches:
       - "main"
+      - "dev"
       - "v3/phase-s3-selfhost-toolchain"
       - "v3/selfhost-num-2to1"
       - "v3/markov-q4-and-fractal-shell-wavelets"

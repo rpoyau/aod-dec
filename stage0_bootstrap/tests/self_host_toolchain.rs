@@ -355,10 +355,42 @@ fn stage0_bootstrap_fixed_point_and_full_selfhost_toolchain_suite() {
             .arg("stdlib/num/support.dec")
             .arg("stdlib/num/chamber.dec")
             .arg("stdlib/num/markov.dec")
-            .arg("stdlib/num/text.dec"),
+            .arg("stdlib/num/text.dec")
+            .arg("stdlib/num/net.dec"),
         "aod_docgen check",
     );
     assert!(docgen_out.contains("aod_docgen: check OK"));
+
+    // 7b. Verify pinned vendored files & P8@ec9568b dev binding in SOURCE_BINDING.json
+    let sb = fs::read_to_string(root.join("SOURCE_BINDING.json"))
+        .expect("read SOURCE_BINDING.json");
+    assert!(sb.contains("\"id\": \"P8@ec9568b\""));
+    assert!(sb.contains("ec9568b874d42046846390a3fd09d03a7c366e48"));
+    for (rel, expected) in [
+        (
+            "bindings/aod/main_registry.json",
+            "e9044676f91fdcaeffa8f1a1d21d605358a0923ec9fd6788146822b6d496c884",
+        ),
+        (
+            "bindings/aod/aod_schema.typ",
+            "4e6861360657c906ab18499afd1c114b87c8521ead1df471ddc28ab8e9c44d46",
+        ),
+        (
+            "bindings/aod/s2_vectors/rational_core.jsonl",
+            "a852094458a884ec456fd712a1fbfdb8cff46f2e90095b74bafe7644ad72cc99",
+        ),
+        (
+            "bindings/aod/s2_vectors/symbolic_and_display.jsonl",
+            "d2ea7c41ff7fb7b62258cb137576f12f667c38377406d695557fa37b3541d19f",
+        ),
+        (
+            "bindings/aod/s4_fixtures/wavelet_shedding_simulation.csv",
+            "d7b0592997d47b2b550508d663afe8943a98ba9d58d087ce77e9d4d0a0c3ff40",
+        ),
+    ] {
+        let actual = stage0_bootstrap::sha256::sha256_hex(&fs::read(root.join(rel)).unwrap());
+        assert_eq!(actual, expected, "vendored binding drift in {rel}");
+    }
 
     // 8. Run self-hosted `aod_manual_data check` (live chamber + Markov simulations -> JSON parity)
     let data_out = run_checked(
@@ -370,7 +402,7 @@ fn stage0_bootstrap_fixed_point_and_full_selfhost_toolchain_suite() {
     );
     assert!(data_out.contains("aod_manual_data: check OK"));
 
-    // 9. Run self-hosted `aod_manual_verify` (5 witnesses + 14 negative controls + 10 chapters zero-raster)
+    // 9. Run self-hosted `aod_manual_verify` (6 witnesses + 14 negative controls + 10 chapters zero-raster)
     let mv_out = run_checked(
         Command::new(bin_dir.join("aod_manual_verify"))
             .current_dir(&root)
@@ -378,7 +410,7 @@ fn stage0_bootstrap_fixed_point_and_full_selfhost_toolchain_suite() {
             .arg(&scratch_dir),
         "aod_manual_verify",
     );
-    assert!(mv_out.contains("\"witnesses_verified\": 5"));
+    assert!(mv_out.contains("\"witnesses_verified\": 6"));
     assert!(mv_out.contains("\"negative_controls_verified\": 14"));
     assert!(mv_out.contains("\"typst_chapters_zero_raster_checked\": 10"));
     assert!(mv_out.contains("\"status\": \"PASS\""));

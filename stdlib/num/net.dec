@@ -1,0 +1,243 @@
+# Pure `num`-only `aod-net` Wire Parser, Duonic Pulse Admission, & Sharded Table (`stdlib::num::net`)
+# ZERO lower numeric primitives; ZERO Rust execution; compiled directly by self-hosted `stage2` ELF64.
+
+use aod::sys:
+    num_to_bytes
+use stdlib::num::text:
+    join_bytes
+
+struct ParseNumOut:
+    ok: bool
+    val: num
+
+struct ParseCsvOut:
+    ok: bool
+    vals: [num]
+
+struct DuonicPulse:
+    channel: num
+    sigma: num
+    c3_cap: num
+    rd_unclipped: num
+    win_len: num
+    lag: num
+
+struct DuonicCurrent:
+    channel: num
+    sigma: num
+    rho_clipped: num
+    pressure: num
+    overhang: num
+    sadar_flux: num
+
+struct ShardBucket:
+    keys: [num]
+    vals: [num]
+
+struct ShardNumTable:
+    n_shards: num
+    count: num
+    buckets: [ShardBucket]
+
+dec num_abs_local(x: num) -> num:
+    select(x < 0, -x, x)
+
+dec num_min_local(a: num, b: num) -> num:
+    select(a <= b, a, b)
+
+dec num_max_local(a: num, b: num) -> num:
+    select(a >= b, a, b)
+
+dec skip_ascii_ws(s: bytes, pos: num, n: num) -> num:
+    select(
+        pos >= n,
+        pos,
+        select(
+            s[pos] == 32 or s[pos] == 9 or s[pos] == 10 or s[pos] == 13,
+            skip_ascii_ws(s, pos + 1, n),
+            pos,
+        ),
+    )
+
+dec scan_word_end(s: bytes, pos: num, n: num) -> num:
+    select(
+        pos >= n,
+        pos,
+        select(
+            s[pos] == 32 or s[pos] == 9 or s[pos] == 10 or s[pos] == 13,
+            pos,
+            scan_word_end(s, pos + 1, n),
+        ),
+    )
+
+dec split_ascii_words_loop(s: bytes, pos: num, n: num, acc: [bytes]) -> [bytes]:
+    let p0 = skip_ascii_ws(s, pos, n)
+    select(
+        p0 >= n,
+        acc,
+        split_ascii_words_step(s, p0, n, acc),
+    )
+
+dec split_ascii_words_step(s: bytes, p0: num, n: num, acc: [bytes]) -> [bytes]:
+    let p1 = scan_word_end(s, p0, n)
+    split_ascii_words_loop(s, p1, n, push(acc, slice_bytes(s, p0, p1)))
+
+dec split_ascii_words(s: bytes) -> [bytes]:
+    let empty: [bytes] = []
+    split_ascii_words_loop(s, 0, len(s), empty)
+
+dec parse_uint_loop(s: bytes, pos: num, n: num, acc: num) -> ParseNumOut:
+    select(
+        pos >= n,
+        ParseNumOut(true, acc),
+        parse_uint_step(s, pos, n, acc),
+    )
+
+dec parse_uint_step(s: bytes, pos: num, n: num, acc: num) -> ParseNumOut:
+    let c = s[pos]
+    select(
+        c >= 48 and c <= 57,
+        parse_uint_loop(s, pos + 1, n, acc * 10 + (c - 48)),
+        ParseNumOut(false, 0),
+    )
+
+dec parse_signed_int_bytes(s: bytes) -> ParseNumOut:
+    let n = len(s)
+    select(
+        n == 0,
+        ParseNumOut(false, 0),
+        select(
+            s[0] == 45,
+            parse_neg_int_bytes(s, n),
+            parse_uint_loop(s, 0, n, 0),
+        ),
+    )
+
+dec parse_neg_int_bytes(s: bytes, n: num) -> ParseNumOut:
+    select(
+        n <= 1,
+        ParseNumOut(false, 0),
+        negate_parse_out(parse_uint_loop(s, 1, n, 0)),
+    )
+
+dec negate_parse_out(r: ParseNumOut) -> ParseNumOut:
+    select(r.ok, ParseNumOut(true, -r.val), ParseNumOut(false, 0))
+
+dec find_slash_bytes(s: bytes, pos: num, n: num) -> num:
+    select(
+        pos >= n,
+        -1,
+        select(s[pos] == 47, pos, find_slash_bytes(s, pos + 1, n)),
+    )
+
+dec parse_num_bytes(s: bytes) -> ParseNumOut:
+    let n = len(s)
+    let sl = find_slash_bytes(s, 0, n)
+    select(
+        sl < 0,
+        parse_signed_int_bytes(s),
+        parse_ratio_bytes(s, sl, n),
+    )
+
+dec parse_ratio_bytes(s: bytes, sl: num, n: num) -> ParseNumOut:
+    let p = parse_signed_int_bytes(slice_bytes(s, 0, sl))
+    let q = parse_uint_loop(s, sl + 1, n, 0)
+    select(
+        p.ok and q.ok and sl + 1 < n and q.val > 0,
+        ParseNumOut(true, p.val / q.val),
+        ParseNumOut(false, 0),
+    )
+
+dec find_comma_bytes(s: bytes, pos: num, n: num) -> num:
+    select(
+        pos >= n,
+        -1,
+        select(s[pos] == 44, pos, find_comma_bytes(s, pos + 1, n)),
+    )
+
+dec parse_num_csv_loop(s: bytes, pos: num, n: num, acc: [num]) -> ParseCsvOut:
+    let cm = find_comma_bytes(s, pos, n)
+    let end_p = select(cm < 0, n, cm)
+    let item = parse_num_bytes(slice_bytes(s, pos, end_p))
+    select(
+        not item.ok,
+        ParseCsvOut(false, acc),
+        select(
+            cm < 0,
+            ParseCsvOut(true, push(acc, item.val)),
+            parse_num_csv_loop(s, cm + 1, n, push(acc, item.val)),
+        ),
+    )
+
+dec parse_num_csv(s: bytes) -> ParseCsvOut:
+    let empty: [num] = []
+    select(len(s) == 0, ParseCsvOut(true, empty), parse_num_csv_loop(s, 0, len(s), empty))
+
+dec format_ok_nums_loop(vals: [num], idx: num, n: num, acc: [bytes]) -> [bytes]:
+    select(
+        idx >= n,
+        push(acc, b"\n"),
+        format_ok_nums_loop(vals, idx + 1, n, push(push(acc, b" "), num_to_bytes(vals[idx]))),
+    )
+
+dec format_ok_nums(vals: [num]) -> bytes:
+    join_bytes(format_ok_nums_loop(vals, 0, len(vals), [b"OK"]))
+
+dec admit_sensor_pulse(p: DuonicPulse) -> DuonicCurrent:
+    assert p.c3_cap > 0 and p.rd_unclipped >= 0 and p.win_len >= 0
+    assert p.sigma == -1 or p.sigma == 0 or p.sigma == 1
+    assert num_abs_local(p.lag) <= 1
+    let rho = num_min_local(p.rd_unclipped, p.win_len)
+    let pd = p.c3_cap * rho
+    let qd = p.c3_cap * num_max_local(0, p.rd_unclipped - p.win_len)
+    let att = p.lag * p.sigma
+    assert num_abs_local(att) <= 1
+    let fwd = pd * att
+    let rev = pd * (-att)
+    assert fwd + rev == 0
+    DuonicCurrent(p.channel, p.sigma, rho, pd, qd, fwd)
+
+dec make_empty_buckets_loop(rem: num, acc: [ShardBucket]) -> [ShardBucket]:
+    let ek: [num] = []
+    let ev: [num] = []
+    select(
+        rem <= 0,
+        acc,
+        make_empty_buckets_loop(rem - 1, push(acc, ShardBucket(ek, ev))),
+    )
+
+dec make_shard_table(n_shards: num) -> ShardNumTable:
+    assert n_shards >= 1
+    let empty_b: [ShardBucket] = []
+    ShardNumTable(n_shards, 0, make_empty_buckets_loop(n_shards, empty_b))
+
+dec find_key_in_bucket(keys: [num], target: num, idx: num, n: num) -> num:
+    select(
+        idx >= n,
+        -1,
+        select(keys[idx] == target, idx, find_key_in_bucket(keys, target, idx + 1, n)),
+    )
+
+dec shard_table_get(tbl: ShardNumTable, key: num, default_val: num) -> num:
+    let sid = key % tbl.n_shards
+    let b = tbl.buckets[sid]
+    let pos = find_key_in_bucket(b.keys, key, 0, len(b.keys))
+    select(pos < 0, default_val, b.vals[pos])
+
+dec shard_table_put(tbl: ShardNumTable, key: num, val: num) -> ShardNumTable:
+    let sid = key % tbl.n_shards
+    let b = tbl.buckets[sid]
+    let pos = find_key_in_bucket(b.keys, key, 0, len(b.keys))
+    select(
+        pos < 0,
+        ShardNumTable(
+            tbl.n_shards,
+            tbl.count + 1,
+            set_at(tbl.buckets, sid, ShardBucket(push(b.keys, key), push(b.vals, val))),
+        ),
+        ShardNumTable(
+            tbl.n_shards,
+            tbl.count,
+            set_at(tbl.buckets, sid, ShardBucket(b.keys, set_at(b.vals, pos, val))),
+        ),
+    )
