@@ -1,0 +1,76 @@
+# Self-Hosted Pure-`num` Canonical `.dec` Formatter (`tools/selfhost/aod_fmt.dec`)
+# Compiled directly to static libc-free ELF64 by `stage2` (ZERO Rust execution).
+# Usage: aod_fmt check <file1.dec> [file2.dec ...]
+#        aod_fmt write <file1.dec> [file2.dec ...]
+
+use aod::sys:
+    cli_args, read_file_bytes, write_file_bytes, write_stdout_bytes, num_to_bytes
+use stdlib::num::text:
+    join_bytes, split_lines, trim_right
+
+struct FmtAcc:
+    out_lines: [bytes]
+    prev_blank: bool
+    started: bool
+
+dec fmt_line_fold(acc: FmtAcc, raw_line: bytes) -> FmtAcc:
+    let clean = trim_right(raw_line)
+    let is_blank = len(clean) == 0
+    select(
+        is_blank and (not acc.started or acc.prev_blank),
+        acc,
+        FmtAcc(
+            push(acc.out_lines, concat_bytes(clean, b"\n")),
+            is_blank,
+            true,
+        ),
+    )
+
+dec strip_trailing_blank_lines(lines: [bytes]) -> [bytes]:
+    let n = len(lines)
+    select(
+        n > 0 and lines[n - 1] == b"\n",
+        strip_trailing_blank_lines(slice(lines, 0, n - 1)),
+        lines,
+    )
+
+dec format_dec_source(src: bytes) -> bytes:
+    let lines = split_lines(src)
+    let empty: [bytes] = []
+    let acc = fold(lines, FmtAcc(empty, false, false), fmt_line_fold)
+    let trimmed = strip_trailing_blank_lines(acc.out_lines)
+    join_bytes(trimmed)
+
+dec process_files_loop(mode: bytes, args: [bytes], idx: num, n: num, checked: num) -> num:
+    select(
+        idx >= n,
+        checked,
+        process_file_one(mode, args, idx, n, checked),
+    )
+
+dec process_file_one(mode: bytes, args: [bytes], idx: num, n: num, checked: num) -> num:
+    let path = args[idx]
+    let src = read_file_bytes(path)
+    let f1 = format_dec_source(src)
+    let f2 = format_dec_source(f1)
+    assert f1 == f2
+    let _done = select(
+        mode == b"write",
+        write_file_bytes(path, f1),
+        verify_unchanged(src, f1),
+    )
+    process_files_loop(mode, args, idx + 1, n, checked + 1)
+
+dec verify_unchanged(src: bytes, formatted: bytes) -> num:
+    assert src == formatted
+    len(formatted)
+
+dec main() -> num:
+    let args = cli_args()
+    assert len(args) >= 3
+    let mode = args[1]
+    assert mode == b"check" or mode == b"write"
+    let count = process_files_loop(mode, args, 2, len(args), 0)
+    let msg = join_bytes([b"aod_fmt: ", mode, b" OK (", num_to_bytes(count), b" files)\n"])
+    let _w = write_stdout_bytes(msg)
+    0

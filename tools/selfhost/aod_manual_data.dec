@@ -1,0 +1,138 @@
+# Self-Hosted Pure-`num` Live Manual Witness Data Generator & Drift Checker (`tools/selfhost/aod_manual_data.dec`)
+# Compiled directly to static libc-free ELF64 by `stage2` (ZERO Rust `sim.rs`, ZERO floats).
+# Usage: aod_manual_data write <out.json>
+#        aod_manual_data check <out.json>
+
+use aod::sys:
+    cli_args, read_file_bytes, write_file_bytes, write_stdout_bytes, sha256_hex, num_to_bytes
+use stdlib::num::q4:
+    q4_shell_dist
+use stdlib::num::wavelet:
+    COORD0_ALPHA_BEAT, COORD0_MU_BEAT, balmer_norm
+use stdlib::num::support:
+    proton_336
+use stdlib::num::chamber:
+    MODEL_STATUS_TAG, WallMode, ModelProvenance, Vec3, Box3, CarrierSpec, ChamberState, SensorRegion,
+    make_carrier, concentric_box, run_observed_chamber
+use stdlib::num::markov:
+    q4_exact_step4_ensemble, total_variation_dist, run_q4_markov_audit, q4_step_tv_to_stationary
+use stdlib::num::text:
+    join_bytes, json_kv_str, json_kv_num, json_kv_raw
+
+dec build_chamber_spec(walls: WallMode, b: Box3) -> ChamberState:
+    let p336 = proton_336()
+    ChamberState(
+        ModelProvenance::DeclaredSandboxNotS3Authenticated,
+        walls,
+        b,
+        0,
+        3,
+        4,
+        [
+            make_carrier(CarrierSpec(1, Vec3(26, 32, 32), Vec3(1, 0, 0), p336, 2, 1, 3, 17)),
+            make_carrier(CarrierSpec(2, Vec3(38, 32, 32), Vec3(-1, 0, 0), p336, 2, -1, 3, 31)),
+        ],
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    )
+
+dec generate_witness_json() -> bytes:
+    let s_core = SensorRegion(0, concentric_box(32, 32, 32, 4))
+    let s_inner = SensorRegion(1, concentric_box(32, 32, 32, 8))
+    let s_mid = SensorRegion(2, concentric_box(32, 32, 32, 14))
+    let s_outer = SensorRegion(3, concentric_box(32, 32, 32, 24))
+    let empty_s: [SensorRegion] = []
+
+    # 1. Live transparent pure-`num` opposing 3:3:6 spatial chamber (`Open` 24 ticks + `Reflective` 48 ticks)
+    let open_prep = build_chamber_spec(WallMode::Open, Box3(0, 64, 0, 64, 0, 64))
+    let open0 = run_observed_chamber(open_prep, 24, empty_s)
+    let open4 = run_observed_chamber(open_prep, 24, [s_core, s_inner, s_mid, s_outer])
+    assert open0.digest == open4.digest and open4.final_state.backtrack_violations == 0
+
+    let refl_prep = build_chamber_spec(WallMode::Reflective, Box3(20, 44, 20, 44, 20, 44))
+    let refl0 = run_observed_chamber(refl_prep, 48, empty_s)
+    let refl4 = run_observed_chamber(refl_prep, 48, [s_core, s_inner, s_mid, s_outer])
+    assert refl0.digest == refl4.digest and refl4.final_state.backtrack_violations == 0
+
+    # 2. Live exact & stochastic Q_4 Markovian convergence
+    let ens4 = q4_exact_step4_ensemble()
+    let exact4 = q4_shell_dist(4)
+    assert total_variation_dist(ens4, exact4) == 0
+    let d40 = q4_shell_dist(40)
+    let tv4 = q4_step_tv_to_stationary(4)
+    let tv10 = q4_step_tv_to_stationary(10)
+    let m4800 = run_q4_markov_audit(17, 4800)
+    assert m4800.backtrack_violations == 0
+
+    join_bytes([
+        b"{\n",
+        b"  ", json_kv_str(b"schema", b"aod.selfhost.num_witnesses.v1"), b",\n",
+        b"  ", json_kv_str(b"model_status", MODEL_STATUS_TAG), b",\n",
+        b"  ", json_kv_str(b"coord0_alpha_beat", num_to_bytes(COORD0_ALPHA_BEAT)), b",\n",
+        b"  ", json_kv_str(b"coord0_mu_beat", num_to_bytes(COORD0_MU_BEAT)), b",\n",
+        b"  ", json_kv_str(b"balmer_4_to_2", num_to_bytes(balmer_norm(4))), b",\n",
+        b"  ", json_kv_str(b"balmer_5_to_2", num_to_bytes(balmer_norm(5))), b",\n",
+        b"  \"chamber_open_24\": {\n",
+        b"    ", json_kv_num(b"ticks", open4.final_state.tick), b",\n",
+        b"    ", json_kv_num(b"carriers", len(open4.final_state.carriers)), b",\n",
+        b"    ", json_kv_num(b"resonant_contacts", open4.final_state.resonant_contacts), b",\n",
+        b"    ", json_kv_num(b"shed_events", open4.final_state.total_shed_events), b",\n",
+        b"    ", json_kv_num(b"returns", open4.final_state.total_returns), b",\n",
+        b"    ", json_kv_num(b"hinges", open4.final_state.total_hinges), b",\n",
+        b"    ", json_kv_num(b"backtrack_violations", open4.final_state.backtrack_violations), b",\n",
+        b"    ", json_kv_num(b"observer_back_reaction_bytes", 0), b",\n",
+        b"    ", json_kv_str(b"state_digest", num_to_bytes(open4.digest)), b"\n",
+        b"  },\n",
+        b"  \"chamber_reflective_48\": {\n",
+        b"    ", json_kv_num(b"ticks", refl4.final_state.tick), b",\n",
+        b"    ", json_kv_num(b"returns", refl4.final_state.total_returns), b",\n",
+        b"    ", json_kv_num(b"hinges", refl4.final_state.total_hinges), b",\n",
+        b"    ", json_kv_num(b"backtrack_violations", refl4.final_state.backtrack_violations), b",\n",
+        b"    ", json_kv_num(b"observer_back_reaction_bytes", 0), b",\n",
+        b"    ", json_kv_str(b"state_digest", num_to_bytes(refl4.digest)), b"\n",
+        b"  },\n",
+        b"  \"markov_q4\": {\n",
+        b"    ", json_kv_str(b"step4_p0", num_to_bytes(ens4.p0)), b",\n",
+        b"    ", json_kv_str(b"step4_p2", num_to_bytes(ens4.p2)), b",\n",
+        b"    ", json_kv_str(b"step4_p4", num_to_bytes(ens4.p4)), b",\n",
+        b"    ", json_kv_str(b"step40_p0", num_to_bytes(d40.p0)), b",\n",
+        b"    ", json_kv_str(b"step40_p2", num_to_bytes(d40.p2)), b",\n",
+        b"    ", json_kv_str(b"step40_p4", num_to_bytes(d40.p4)), b",\n",
+        b"    ", json_kv_str(b"analytical_tv_step4", num_to_bytes(tv4)), b",\n",
+        b"    ", json_kv_str(b"analytical_tv_step10", num_to_bytes(tv10)), b",\n",
+        b"    ", json_kv_num(b"stochastic_steps", m4800.steps), b",\n",
+        b"    ", json_kv_num(b"stochastic_closures", m4800.closures), b",\n",
+        b"    ", json_kv_num(b"stochastic_backtracks", m4800.backtrack_violations), b",\n",
+        b"    ", json_kv_str(b"stochastic_tv_4800", num_to_bytes(m4800.tv_distance)), b",\n",
+        b"    ", json_kv_str(b"stochastic_p0_4800", num_to_bytes(m4800.empirical.p0)), b",\n",
+        b"    ", json_kv_str(b"stochastic_p2_4800", num_to_bytes(m4800.empirical.p2)), b",\n",
+        b"    ", json_kv_str(b"stochastic_p4_4800", num_to_bytes(m4800.empirical.p4)), b"\n",
+        b"  }\n",
+        b"}\n",
+    ])
+
+dec verify_json_match(path: bytes, expected: bytes) -> num:
+    let got = read_file_bytes(path)
+    assert got == expected
+    len(got)
+
+dec main() -> num:
+    let args = cli_args()
+    assert len(args) >= 3
+    let mode = args[1]
+    let out_path = args[2]
+    assert mode == b"check" or mode == b"write"
+    let json_bytes = generate_witness_json()
+    let _res = select(
+        mode == b"write",
+        write_file_bytes(out_path, json_bytes),
+        verify_json_match(out_path, json_bytes),
+    )
+    let _w = write_stdout_bytes(join_bytes([b"aod_manual_data: ", mode, b" OK (", sha256_hex(json_bytes), b")\n"]))
+    0

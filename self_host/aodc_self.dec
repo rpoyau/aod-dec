@@ -94,8 +94,8 @@ const NUM_SWAR_LO_MASK: trit = 1537228672809129301
 
 const ELF_BASE_VADDR: trit = 0x00400000
 const ELF_ENTRY_VADDR: trit = 0x00400078
-const RT_TABLE_VADDR: trit = 0x00405C00
-const FN_TABLE_VADDR: trit = 0x00406000
+const RT_TABLE_VADDR: trit = 0x00407C00
+const FN_TABLE_VADDR: trit = 0x00408000
 
 const RT_ALLOC: trit = 0
 const RT_CLI_ARGS: trit = 1
@@ -166,6 +166,20 @@ const RT_BN_OP_FLOORDIV_REM: trit = 65
 const RT_BN_OP_CMP: trit = 66
 const RT_BN_EMIT_MAG: trit = 67
 const RT_BN_EMIT: trit = 68
+const RT_WRITE_FILE: trit = 69
+const RT_WRITE_STDOUT: trit = 70
+const RT_READ_STDIN: trit = 71
+const RT_BN_MAG_TO_BYTES: trit = 72
+const RT_NUM_TO_BYTES: trit = 73
+const RT_SHA256_HEX: trit = 74
+const RT_EXEC_CAPTURE: trit = 75
+const RT_EXEC_STATUS: trit = 76
+const RT_STREAM_ACCEPT: trit = 77
+const RT_STREAM_CONNECT: trit = 78
+const RT_STREAM_READ_LINE: trit = 79
+const RT_STREAM_WRITE_BYTES: trit = 80
+const RT_STREAM_READ_FRAME: trit = 81
+const RT_STREAM_WRITE_FRAME: trit = 82
 
 # ============================================================================
 # Section 2: Compiler Data Structures
@@ -3093,8 +3107,925 @@ dec build_rt_bn_emit() -> bytes:
         b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
     ])
 
+# --- Phase S3 Native `aod::sys` Helpers: File/Stdio, `num_to_bytes`, FIPS 180-4 SHA-256, `exec`, & `aod-net` Stream I/O ---
+
+dec build_write_all_rbx_rsi() -> bytes:
+    # Helper fragment: rbx = fd, rsi = bytes_ptr -> writes all bytes, returns rax = RT_NUM_MAKE(len, 1); clobbers rbp, r12, rdi, rsi, rdx, rcx
+    let wr_step = join_bytes([
+        b3(0x48, 0x89, 0xDF),
+        b3(0x48, 0x89, 0xEE),
+        b3(0x4C, 0x89, 0xE2),
+        b5(0xB8, 1, 0, 0, 0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(call_rt(RT_ASSERT_FAIL)),
+        b3(0x48, 0x01, 0xC5),
+        b3(0x49, 0x29, 0xC4),
+    ])
+    let wr_hdr = b3(0x4D, 0x85, 0xE4)
+    let wr_lp = cb2(wr_hdr, jz_over(cb2(wr_step, jmp_back(len(wr_hdr) + 6 + len(wr_step)))))
+    join_bytes([
+        b4(0x48, 0x8D, 0x6E, 0x08),
+        b3(0x4C, 0x8B, 0x26),
+        b2(0x41, 0x54),
+        wr_lp,
+        b1(0x5F),
+        b5(0xBE, 1, 0, 0, 0),
+        call_rt(RT_NUM_MAKE),
+    ])
+
+dec build_rt_write_file() -> bytes:
+    # rdi = path (bytes), rsi = data (bytes) -> rax = written (TY_NUM)
+    join_bytes([
+        b4(0x55, 0x53, 0x41, 0x54),
+        b1(0x56),
+        build_cstr_from_rdi(),
+        b3(0x48, 0x89, 0xC7),
+        b5(0xBE, 0x41, 0x02, 0x00, 0x00),
+        b5(0xBA, 0xA4, 0x01, 0x00, 0x00),
+        b5(0xB8, 2, 0, 0, 0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(call_rt(RT_ASSERT_FAIL)),
+        b3(0x48, 0x89, 0xC3),
+        b1(0x5E),
+        build_write_all_rbx_rsi(),
+        b1(0x50),
+        b3(0x48, 0x89, 0xDF),
+        b5(0xB8, 3, 0, 0, 0),
+        b2(0x0F, 0x05),
+        b1(0x58),
+        b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
+    ])
+
+dec build_rt_write_stdout() -> bytes:
+    # rdi = data (bytes) -> rax = written (TY_NUM)
+    join_bytes([
+        b4(0x55, 0x53, 0x41, 0x54),
+        b3(0x48, 0x89, 0xFE),
+        b5(0xBB, 1, 0, 0, 0),
+        build_write_all_rbx_rsi(),
+        b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
+    ])
+
+dec build_rt_read_stdin() -> bytes:
+    # () -> rax = all bytes from fd 0 until EOF (up to 4 MiB)
+    let read_call = join_bytes([
+        b2(0x31, 0xFF),
+        b3(0x4C, 0x89, 0xFE),
+        b5(0xBA, 0x00, 0x00, 0x01, 0x00),
+        b2(0x31, 0xC0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(call_rt(RT_ASSERT_FAIL)),
+        b3(0x48, 0x85, 0xC0),
+    ])
+    let adv = b3(0x49, 0x01, 0xC7)
+    let lp = jz_over(cb2(adv, jmp_back(len(read_call) + 6 + len(adv))))
+    join_bytes([
+        b4(0x55, 0x53, 0x41, 0x54),
+        b5(0xBF, 0x10, 0x00, 0x40, 0x00),
+        call_rt(RT_ALLOC),
+        b3(0x48, 0x89, 0xC5),
+        b4(0x4C, 0x8D, 0x7D, 0x08),
+        read_call,
+        lp,
+        b3(0x4C, 0x89, 0xF8),
+        b4(0x48, 0x8D, 0x4D, 0x08),
+        b3(0x48, 0x29, 0xC8),
+        b4(0x48, 0x89, 0x45, 0x00),
+        b4(0x49, 0x83, 0xC7, 0x07),
+        b4(0x49, 0x83, 0xE7, 0xF8),
+        b3(0x48, 0x89, 0xE8),
+        b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
+    ])
+
+dec build_rt_bn_mag_to_bytes() -> bytes:
+    # rdi = mag_ptr -> rax = ASCII decimal bytes object [len, digits...]
+    let zero_ret = cb2(emit_inline_bytes_lit(b"0"), b1(0xC3))
+    let inner_step = join_bytes([
+        b3(0x48, 0xFF, 0xC9),
+        b5(0x49, 0x8B, 0x44, 0xCC, 0x08),
+        b3(0x49, 0xF7, 0xF1),
+        b5(0x49, 0x89, 0x44, 0xCC, 0x08),
+        b3(0x48, 0x85, 0xC9),
+    ])
+    let inner_lp = cb2(inner_step, jz_over(jmp_back(len(inner_step) + 6)))
+    let trim_top = cb2(b3(0x48, 0xFF, 0xCB), b4(0x49, 0x89, 0x1C, 0x24))
+    let outer_body = join_bytes([
+        b2(0x31, 0xD2),
+        octets([0x41, 0xB9, 10, 0, 0, 0]),
+        inner_lp,
+        b4(0x49, 0x8B, 0x1C, 0x24),
+        b4(0x49, 0x8B, 0x04, 0xDC),
+        b3(0x48, 0x85, 0xC0),
+        jnz_over(trim_top),
+        b3(0x80, 0xC2, 0x30),
+        b5(0x48, 0x8B, 0x4C, 0x24, 0x18),
+        b3(0x48, 0xFF, 0xC9),
+        b2(0x88, 0x11),
+        b5(0x48, 0x89, 0x4C, 0x24, 0x18),
+    ])
+    let outer_hdr = join_bytes([
+        b5(0x4C, 0x8B, 0x64, 0x24, 0x08),
+        b4(0x49, 0x8B, 0x0C, 0x24),
+        b3(0x48, 0x85, 0xC9),
+    ])
+    let outer_lp = cb2(outer_hdr, jz_over(cb2(outer_body, jmp_back(len(outer_hdr) + 6 + len(outer_body)))))
+    join_bytes([
+        b4(0x48, 0x83, 0x3F, 0x00),
+        jnz_over(zero_ret),
+        b4(0x55, 0x53, 0x41, 0x54),
+        b4(0x48, 0x83, 0xEC, 0x20),
+        b4(0x48, 0x89, 0x3C, 0x24),
+        b3(0x48, 0x8B, 0x1F),
+        b4(0x48, 0x8D, 0x7B, 0x01),
+        b4(0x48, 0xC1, 0xE7, 0x03),
+        call_rt(RT_ALLOC),
+        b5(0x48, 0x89, 0x44, 0x24, 0x08),
+        b3(0x48, 0x89, 0xC7),
+        b4(0x48, 0x8B, 0x34, 0x24),
+        b4(0x48, 0x8D, 0x4B, 0x01),
+        b3(0xF3, 0x48, 0xA5),
+        b4(0x48, 0x6B, 0xEB, 0x14),
+        b4(0x48, 0x8D, 0x7D, 0x10),
+        b3(0x48, 0x89, 0xFD),
+        call_rt(RT_ALLOC),
+        b3(0x48, 0x01, 0xE8),
+        b5(0x48, 0x89, 0x44, 0x24, 0x10),
+        b5(0x48, 0x89, 0x44, 0x24, 0x18),
+        outer_lp,
+        # Allocate [n, digits...] and copy from [rsp+24] of length ([rsp+16] - [rsp+24])
+        b5(0x48, 0x8B, 0x5C, 0x24, 0x10),
+        b5(0x48, 0x2B, 0x5C, 0x24, 0x18),
+        b4(0x48, 0x8D, 0x7B, 0x08),
+        call_rt(RT_ALLOC),
+        b3(0x48, 0x89, 0x18),
+        b3(0x48, 0x89, 0xC5),
+        b4(0x48, 0x8D, 0x78, 0x08),
+        b5(0x48, 0x8B, 0x74, 0x24, 0x18),
+        b3(0x48, 0x89, 0xD9),
+        b2(0xF3, 0xA4),
+        b3(0x48, 0x89, 0xE8),
+        b4(0x48, 0x83, 0xC4, 0x20),
+        b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
+    ])
+
+dec build_rt_num_to_bytes() -> bytes:
+    # rdi = num (00, 01, 10, or 11) -> rax = canonical ASCII bytes
+    let hinge_ret = join_bytes([
+        mov_rcx_imm64(NUM_HINGE_WORD),
+        b3(0x48, 0x39, 0xCF),
+        jnz_over(cb2(emit_inline_bytes_lit(b"0_H"), b1(0xC3))),
+        emit_inline_bytes_lit(b"0_H[H]"),
+        b1(0xC3),
+    ])
+    let add_minus = join_bytes([
+        emit_inline_bytes_lit(b"-"),
+        b3(0x48, 0x89, 0xC7),
+        b3(0x48, 0x89, 0xEE),
+        call_rt(RT_CONCAT_BYTES),
+        b3(0x48, 0x89, 0xC5),
+    ])
+    let add_den = join_bytes([
+        b3(0x48, 0x89, 0xEF),
+        b5(0xBE, 0x2F, 0, 0, 0),
+        call_rt(RT_PUSH_BYTE),
+        b3(0x48, 0x89, 0xC5),
+        b3(0x4C, 0x89, 0xE7),
+        call_rt(RT_BN_MAG_TO_BYTES),
+        b3(0x48, 0x89, 0xEF),
+        b3(0x48, 0x89, 0xC6),
+        call_rt(RT_CONCAT_BYTES),
+        b3(0x48, 0x89, 0xC5),
+    ])
+    join_bytes([
+        b3(0x48, 0x89, 0xF8),
+        b4(0x48, 0xC1, 0xE8, 0x3E),
+        b4(0x48, 0x83, 0xF8, 0x01),
+        jnz_over(hinge_ret),
+        b4(0x55, 0x53, 0x41, 0x54),
+        call_rt(RT_BN_PROMOTE),
+        b3(0x48, 0x89, 0xC3),
+        b3(0x49, 0x89, 0xCC),
+        b3(0x48, 0x89, 0xD7),
+        call_rt(RT_BN_MAG_TO_BYTES),
+        b3(0x48, 0x89, 0xC5),
+        b3(0x48, 0x85, 0xDB),
+        jns_over(add_minus),
+        b5(0x49, 0x83, 0x3C, 0x24, 0x01),
+        jnz_over(cb2(b5(0x49, 0x83, 0x7C, 0x24, 0x08), cb2(b1(0x01), jz_over(add_den)))),
+        b5(0x49, 0x83, 0x3C, 0x24, 0x01),
+        jz_over(add_den),
+        b3(0x48, 0x89, 0xE8),
+        b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
+    ])
+
+dec build_sha256_const_table() -> bytes:
+    # FIPS 180-4 SHA-256 initial hash values H0[0..7] (32B) + round constants K[0..63] (256B) = 288 bytes
+    let h0 = join_bytes([
+        u32_le_bytes(0x6A09E667), u32_le_bytes(0xBB67AE85), u32_le_bytes(0x3C6EF372), u32_le_bytes(0xA54FF53A),
+        u32_le_bytes(0x510E527F), u32_le_bytes(0x9B05688C), u32_le_bytes(0x1F83D9AB), u32_le_bytes(0x5BE0CD19),
+    ])
+    let k0 = join_bytes([
+        u32_le_bytes(0x428A2F98), u32_le_bytes(0x71374491), u32_le_bytes(0xB5C0FBCF), u32_le_bytes(0xE9B5DBA5),
+        u32_le_bytes(0x3956C25B), u32_le_bytes(0x59F111F1), u32_le_bytes(0x923F82A4), u32_le_bytes(0xAB1C5ED5),
+        u32_le_bytes(0xD807AA98), u32_le_bytes(0x12835B01), u32_le_bytes(0x243185BE), u32_le_bytes(0x550C7DC3),
+        u32_le_bytes(0x72BE5D74), u32_le_bytes(0x80DEB1FE), u32_le_bytes(0x9BDC06A7), u32_le_bytes(0xC19BF174),
+    ])
+    let k1 = join_bytes([
+        u32_le_bytes(0xE49B69C1), u32_le_bytes(0xEFBE4786), u32_le_bytes(0x0FC19DC6), u32_le_bytes(0x240CA1CC),
+        u32_le_bytes(0x2DE92C6F), u32_le_bytes(0x4A7484AA), u32_le_bytes(0x5CB0A9DC), u32_le_bytes(0x76F988DA),
+        u32_le_bytes(0x983E5152), u32_le_bytes(0xA831C66D), u32_le_bytes(0xB00327C8), u32_le_bytes(0xBF597FC7),
+        u32_le_bytes(0xC6E00BF3), u32_le_bytes(0xD5A79147), u32_le_bytes(0x06CA6351), u32_le_bytes(0x14292967),
+    ])
+    let k2 = join_bytes([
+        u32_le_bytes(0x27B70A85), u32_le_bytes(0x2E1B2138), u32_le_bytes(0x4D2C6DFC), u32_le_bytes(0x53380D13),
+        u32_le_bytes(0x650A7354), u32_le_bytes(0x766A0ABB), u32_le_bytes(0x81C2C92E), u32_le_bytes(0x92722C85),
+        u32_le_bytes(0xA2BFE8A1), u32_le_bytes(0xA81A664B), u32_le_bytes(0xC24B8B70), u32_le_bytes(0xC76C51A3),
+        u32_le_bytes(0xD192E819), u32_le_bytes(0xD6990624), u32_le_bytes(0xF40E3585), u32_le_bytes(0x106AA070),
+    ])
+    let k3 = join_bytes([
+        u32_le_bytes(0x19A4C116), u32_le_bytes(0x1E376C08), u32_le_bytes(0x2748774C), u32_le_bytes(0x34B0BCB5),
+        u32_le_bytes(0x391C0CB3), u32_le_bytes(0x4ED8AA4A), u32_le_bytes(0x5B9CCA4F), u32_le_bytes(0x682E6FF3),
+        u32_le_bytes(0x748F82EE), u32_le_bytes(0x78A5636F), u32_le_bytes(0x84C87814), u32_le_bytes(0x8CC70208),
+        u32_le_bytes(0x90BEFFFA), u32_le_bytes(0xA4506CEB), u32_le_bytes(0xBEF9A3F7), u32_le_bytes(0xC67178F2),
+    ])
+    cb5(h0, k0, k1, k2, k3)
+
+dec sha_ld32(off: trit) -> bytes:
+    cb2(b3(0x8B, 0x84, 0x24), i32_le_bytes(off))
+
+dec sha_ld32_edx(off: trit) -> bytes:
+    cb2(b3(0x8B, 0x94, 0x24), i32_le_bytes(off))
+
+dec sha_ld32_ebx(off: trit) -> bytes:
+    cb2(b3(0x8B, 0x9C, 0x24), i32_le_bytes(off))
+
+dec sha_st32(off: trit) -> bytes:
+    cb2(b3(0x89, 0x84, 0x24), i32_le_bytes(off))
+
+dec sha_st32_edx(off: trit) -> bytes:
+    cb2(b3(0x89, 0x94, 0x24), i32_le_bytes(off))
+
+dec build_rt_sha256_hex() -> bytes:
+    # rdi = data (bytes) -> rax = 64-byte lowercase hex FIPS 180-4 SHA-256 digest (bytes)
+    let tbl = build_sha256_const_table()
+    # Load W[0..15] big-endian from padded + block_off
+    let ld_w_step = join_bytes([
+        b3(0x8B, 0x04, 0x8E),
+        b2(0x0F, 0xC8),
+        b3(0x89, 0x04, 0x8C),
+        b3(0x48, 0xFF, 0xC1),
+    ])
+    let ld_w_hdr = b4(0x48, 0x83, 0xF9, 0x10)
+    let ld_w_lp = cb2(ld_w_hdr, jae_over(cb2(ld_w_step, jmp_back(len(ld_w_hdr) + 6 + len(ld_w_step)))))
+    # Expand W[16..63]
+    let exp_w_step = join_bytes([
+        b4(0x8B, 0x44, 0x8C, 0xC4),
+        b2(0x89, 0xC2),
+        b3(0xC1, 0xC8, 7),
+        b3(0xC1, 0xCA, 18),
+        b2(0x31, 0xD0),
+        b4(0x8B, 0x54, 0x8C, 0xC4),
+        b3(0xC1, 0xEA, 3),
+        b2(0x31, 0xD0),
+        b4(0x03, 0x44, 0x8C, 0xC0),
+        b4(0x03, 0x44, 0x8C, 0xE4),
+        b2(0x89, 0xC3),
+        b4(0x8B, 0x44, 0x8C, 0xF8),
+        b2(0x89, 0xC2),
+        b3(0xC1, 0xC8, 17),
+        b3(0xC1, 0xCA, 19),
+        b2(0x31, 0xD0),
+        b4(0x8B, 0x54, 0x8C, 0xF8),
+        b3(0xC1, 0xEA, 10),
+        b2(0x31, 0xD0),
+        b2(0x01, 0xD8),
+        b3(0x89, 0x04, 0x8C),
+        b3(0x48, 0xFF, 0xC1),
+    ])
+    let exp_w_hdr = b4(0x48, 0x83, 0xF9, 0x40)
+    let exp_w_lp = cb2(exp_w_hdr, jae_over(cb2(exp_w_step, jmp_back(len(exp_w_hdr) + 6 + len(exp_w_step)))))
+    # Copy H[0..7] -> a..h (offsets 256..287 -> 288..319)
+    let cp_h_step = join_bytes([
+        cb2(b3(0x8B, 0x84, 0x8C), i32_le_bytes(256)),
+        cb2(b3(0x89, 0x84, 0x8C), i32_le_bytes(288)),
+        b3(0x48, 0xFF, 0xC1),
+    ])
+    let cp_h_hdr = b4(0x48, 0x83, 0xF9, 0x08)
+    let cp_h_lp = cb2(cp_h_hdr, jae_over(cb2(cp_h_step, jmp_back(len(cp_h_hdr) + 6 + len(cp_h_step)))))
+    # 64 compression rounds
+    let rnd_step = join_bytes([
+        # S1(e) where e = [rsp+304] -> eax
+        sha_ld32(304),
+        b2(0x89, 0xC2),
+        b3(0xC1, 0xC8, 6),
+        b3(0xC1, 0xCA, 11),
+        b2(0x31, 0xD0),
+        sha_ld32_edx(304),
+        b3(0xC1, 0xCA, 25),
+        b2(0x31, 0xD0),
+        # ch(e,f,g) -> ebx
+        sha_ld32_ebx(304),
+        sha_ld32_edx(308),
+        b2(0x21, 0xD3),
+        sha_ld32_edx(304),
+        b2(0xF7, 0xD2),
+        cb2(b3(0x23, 0x94, 0x24), i32_le_bytes(312)),
+        b2(0x31, 0xD3),
+        # temp1 = h + S1 + ch + K[rcx] + W[rcx] -> ebp
+        b5(0x41, 0x8B, 0x54, 0x8C, 0x20),
+        b3(0x03, 0x14, 0x8C),
+        cb2(b3(0x03, 0x94, 0x24), i32_le_bytes(316)),
+        b2(0x01, 0xC2),
+        b2(0x01, 0xDA),
+        b2(0x89, 0xD5),
+        # S0(a) where a = [rsp+288] -> eax
+        sha_ld32(288),
+        b2(0x89, 0xC2),
+        b3(0xC1, 0xC8, 2),
+        b3(0xC1, 0xCA, 13),
+        b2(0x31, 0xD0),
+        sha_ld32_edx(288),
+        b3(0xC1, 0xCA, 22),
+        b2(0x31, 0xD0),
+        # maj(a,b,c) = (a & b) ^ (a & c) ^ (b & c) -> ebx
+        sha_ld32_ebx(288),
+        cb2(b3(0x23, 0x9C, 0x24), i32_le_bytes(292)),
+        sha_ld32_edx(288),
+        cb2(b3(0x23, 0x94, 0x24), i32_le_bytes(296)),
+        b2(0x31, 0xD3),
+        sha_ld32_edx(292),
+        cb2(b3(0x23, 0x94, 0x24), i32_le_bytes(296)),
+        b2(0x31, 0xD3),
+        # temp2 = S0 + maj -> eax
+        b2(0x01, 0xD8),
+        # Shift h..a
+        sha_ld32_edx(312), sha_st32_edx(316),
+        sha_ld32_edx(308), sha_st32_edx(312),
+        sha_ld32_edx(304), sha_st32_edx(308),
+        sha_ld32_edx(300), b2(0x01, 0xEA), sha_st32_edx(304),
+        sha_ld32_edx(296), sha_st32_edx(300),
+        sha_ld32_edx(292), sha_st32_edx(296),
+        sha_ld32_edx(288), sha_st32_edx(292),
+        b2(0x01, 0xE8), sha_st32(288),
+        b3(0x48, 0xFF, 0xC1),
+    ])
+    let rnd_hdr = b4(0x48, 0x83, 0xF9, 0x40)
+    let rnd_lp = cb2(rnd_hdr, jae_over(cb2(rnd_step, jmp_back(len(rnd_hdr) + 6 + len(rnd_step)))))
+    # Add a..h back into H[0..7]
+    let add_h_step = join_bytes([
+        cb2(b3(0x8B, 0x84, 0x8C), i32_le_bytes(288)),
+        cb2(b3(0x01, 0x84, 0x8C), i32_le_bytes(256)),
+        b3(0x48, 0xFF, 0xC1),
+    ])
+    let add_h_lp = cb2(cp_h_hdr, jae_over(cb2(add_h_step, jmp_back(len(cp_h_hdr) + 6 + len(add_h_step)))))
+    # Block loop
+    let blk_body = join_bytes([
+        cb2(b4(0x48, 0x8B, 0xB4, 0x24), i32_le_bytes(320)),
+        cb2(b4(0x48, 0x03, 0xB4, 0x24), i32_le_bytes(336)),
+        b2(0x31, 0xC9),
+        ld_w_lp,
+        b5(0xB9, 16, 0, 0, 0),
+        exp_w_lp,
+        b2(0x31, 0xC9),
+        cp_h_lp,
+        b2(0x31, 0xC9),
+        rnd_lp,
+        b2(0x31, 0xC9),
+        add_h_lp,
+        cb2(b4(0x48, 0x83, 0x84, 0x24), cb2(i32_le_bytes(336), b1(64))),
+    ])
+    let blk_hdr = join_bytes([
+        cb2(b4(0x48, 0x8B, 0x84, 0x24), i32_le_bytes(336)),
+        cb2(b4(0x48, 0x3B, 0x84, 0x24), i32_le_bytes(328)),
+    ])
+    let blk_lp = cb2(blk_hdr, jae_over(cb2(blk_body, jmp_back(len(blk_hdr) + 6 + len(blk_body)))))
+    # Hex format 8 words * 8 nibbles -> [out + 8 .. out + 72]
+    let nib_step = join_bytes([
+        b2(0x89, 0xD0),
+        b3(0xC1, 0xE8, 28),
+        b3(0xC1, 0xE2, 4),
+        b3(0x83, 0xF8, 10),
+        jae_over(b3(0x83, 0xC0, 0x30)),
+        b3(0x83, 0xF8, 16),
+        jae_over(b3(0x83, 0xC0, 0x57)),
+        b2(0x88, 0x07),
+        b3(0x48, 0xFF, 0xC7),
+        b3(0x48, 0xFF, 0xCB),
+    ])
+    let nib_hdr = b3(0x48, 0x85, 0xDB)
+    let nib_lp = cb2(nib_hdr, jz_over(cb2(nib_step, jmp_back(len(nib_hdr) + 6 + len(nib_step)))))
+    let hex_w_step = join_bytes([
+        cb2(b3(0x8B, 0x94, 0x8C), i32_le_bytes(256)),
+        b5(0xBB, 8, 0, 0, 0),
+        nib_lp,
+        b3(0x48, 0xFF, 0xC1),
+    ])
+    let hex_lp = cb2(cp_h_hdr, jae_over(cb2(hex_w_step, jmp_back(len(cp_h_hdr) + 6 + len(hex_w_step)))))
+    # Init H[0..7] from [r12 + rcx*4]
+    let init_h_step = join_bytes([
+        b4(0x41, 0x8B, 0x04, 0x8C),
+        cb2(b3(0x89, 0x84, 0x8C), i32_le_bytes(256)),
+        b3(0x48, 0xFF, 0xC1),
+    ])
+    let init_h_lp = cb2(cp_h_hdr, jae_over(cb2(init_h_step, jmp_back(len(cp_h_hdr) + 6 + len(init_h_step)))))
+    join_bytes([
+        b4(0x55, 0x53, 0x41, 0x54),
+        cb2(b3(0x48, 0x81, 0xEC), i32_le_bytes(352)),
+        cb2(b4(0x48, 0x89, 0xBC, 0x24), i32_le_bytes(344)),
+        octets([0x4C, 0x8D, 0x25, 5, 0, 0, 0]),
+        jmp_over(tbl),
+        b2(0x31, 0xC9),
+        init_h_lp,
+        # padded_len = (orig_len + 72) & ~63
+        cb2(b4(0x48, 0x8B, 0xB4, 0x24), i32_le_bytes(344)),
+        b3(0x48, 0x8B, 0x06),
+        b4(0x48, 0x8D, 0x78, 72),
+        b4(0x48, 0x83, 0xE7, 0xC0),
+        cb2(b4(0x48, 0x89, 0xBC, 0x24), i32_le_bytes(328)),
+        call_rt(RT_ALLOC),
+        cb2(b4(0x48, 0x89, 0x84, 0x24), i32_le_bytes(320)),
+        # Zero-fill padded buffer
+        b3(0x48, 0x89, 0xC7),
+        cb2(b4(0x48, 0x8B, 0x8C, 0x24), i32_le_bytes(328)),
+        b2(0x31, 0xC0),
+        b2(0xF3, 0xAA),
+        # Copy orig_len bytes + append 0x80 + store big-endian bit length
+        cb2(b4(0x48, 0x8B, 0xB4, 0x24), i32_le_bytes(344)),
+        b3(0x48, 0x8B, 0x0E),
+        b4(0x48, 0x83, 0xC6, 0x08),
+        cb2(b4(0x48, 0x8B, 0xBC, 0x24), i32_le_bytes(320)),
+        b2(0xF3, 0xA4),
+        b3(0xC6, 0x07, 0x80),
+        cb2(b4(0x48, 0x8B, 0xB4, 0x24), i32_le_bytes(344)),
+        b3(0x48, 0x8B, 0x06),
+        b4(0x48, 0xC1, 0xE0, 0x03),
+        b3(0x48, 0x0F, 0xC8),
+        cb2(b4(0x48, 0x8B, 0x94, 0x24), i32_le_bytes(320)),
+        cb2(b4(0x48, 0x03, 0x94, 0x24), i32_le_bytes(328)),
+        b4(0x48, 0x89, 0x42, 0xF8),
+        # Run block compression loop
+        b2(0x31, 0xC0),
+        cb2(b4(0x48, 0x89, 0x84, 0x24), i32_le_bytes(336)),
+        blk_lp,
+        # Format 64-byte hex string
+        b5(0xBF, 72, 0, 0, 0),
+        call_rt(RT_ALLOC),
+        b3(0x48, 0x89, 0xC5),
+        octets([0x48, 0xC7, 0x45, 0x00, 64, 0, 0, 0]),
+        b4(0x48, 0x8D, 0x7D, 0x08),
+        b2(0x31, 0xC9),
+        hex_lp,
+        b3(0x48, 0x89, 0xE8),
+        cb2(b3(0x48, 0x81, 0xC4), i32_le_bytes(352)),
+        b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
+    ])
+
+dec build_rt_exec(capture: trit) -> bytes:
+    # rdi = prog (bytes), rsi = args ([bytes]) -> capture==1: stdout bytes (traps on nonzero exit); capture==0: exit code (TY_NUM)
+    # Stack frame: [rsp+0]=pipe_fds(8B), [rsp+8]=status(8B), [rsp+16]=prog_bytes, [rsp+24]=args_seq, [rsp+32]=argv_ptr, [rsp+40]=envp_ptr, [rsp+48]=child_pid, [rsp+56]=cap_buf
+    let fill_step = join_bytes([
+        b5(0x48, 0x8B, 0x44, 0x24, 0x18),
+        b5(0x48, 0x8B, 0x7C, 0xD8, 0x08),
+        build_cstr_from_rdi(),
+        b5(0x48, 0x8B, 0x54, 0x24, 0x20),
+        b5(0x48, 0x89, 0x44, 0xDA, 0x08),
+        b3(0x48, 0xFF, 0xC3),
+    ])
+    let fill_hdr = b3(0x4C, 0x39, 0xE3)
+    let fill_lp = cb2(fill_hdr, jae_over(cb2(fill_step, jmp_back(len(fill_hdr) + 6 + len(fill_step)))))
+    let pipe_setup = select(
+        capture == 1,
+        join_bytes([
+            b3(0x48, 0x89, 0xE7),
+            b5(0xB8, 22, 0, 0, 0),
+            b2(0x0F, 0x05),
+            b3(0x48, 0x85, 0xC0),
+            jns_over(call_rt(RT_ASSERT_FAIL)),
+        ]),
+        b"",
+    )
+    let child_pipe = select(
+        capture == 1,
+        join_bytes([
+            b3(0x8B, 0x3C, 0x24),
+            b5(0xB8, 3, 0, 0, 0),
+            b2(0x0F, 0x05),
+            b4(0x8B, 0x7C, 0x24, 0x04),
+            b5(0xBE, 1, 0, 0, 0),
+            b5(0xB8, 33, 0, 0, 0),
+            b2(0x0F, 0x05),
+            b4(0x8B, 0x7C, 0x24, 0x04),
+            b5(0xB8, 3, 0, 0, 0),
+            b2(0x0F, 0x05),
+        ]),
+        b"",
+    )
+    let child_code = join_bytes([
+        child_pipe,
+        b5(0x48, 0x8B, 0x74, 0x24, 0x20),
+        b3(0x48, 0x8B, 0x3E),
+        b5(0x48, 0x8B, 0x54, 0x24, 0x28),
+        b5(0xB8, 59, 0, 0, 0),
+        b2(0x0F, 0x05),
+        b5(0xBF, 127, 0, 0, 0),
+        b5(0xB8, 231, 0, 0, 0),
+        b2(0x0F, 0x05),
+    ])
+    let rd_step = join_bytes([
+        b3(0x8B, 0x3C, 0x24),
+        b3(0x4C, 0x89, 0xFE),
+        b5(0xBA, 0x00, 0x00, 0x01, 0x00),
+        b2(0x31, 0xC0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(call_rt(RT_ASSERT_FAIL)),
+        b3(0x48, 0x85, 0xC0),
+    ])
+    let rd_adv = b3(0x49, 0x01, 0xC7)
+    let rd_lp = jz_over(cb2(rd_adv, jmp_back(len(rd_step) + 6 + len(rd_adv))))
+    let parent_read = select(
+        capture == 1,
+        join_bytes([
+            b4(0x8B, 0x7C, 0x24, 0x04),
+            b5(0xB8, 3, 0, 0, 0),
+            b2(0x0F, 0x05),
+            b5(0xBF, 0x10, 0x00, 0x40, 0x00),
+            call_rt(RT_ALLOC),
+            b5(0x48, 0x89, 0x44, 0x24, 0x38),
+            b4(0x4C, 0x8D, 0x78, 0x08),
+            rd_step,
+            rd_lp,
+            b3(0x8B, 0x3C, 0x24),
+            b5(0xB8, 3, 0, 0, 0),
+            b2(0x0F, 0x05),
+            b5(0x48, 0x8B, 0x6C, 0x24, 0x38),
+            b3(0x4C, 0x89, 0xF8),
+            b4(0x48, 0x8D, 0x4D, 0x08),
+            b3(0x48, 0x29, 0xC8),
+            b4(0x48, 0x89, 0x45, 0x00),
+            b4(0x49, 0x83, 0xC7, 0x07),
+            b4(0x49, 0x83, 0xE7, 0xF8),
+        ]),
+        b"",
+    )
+    let parent_ret = select(
+        capture == 1,
+        join_bytes([
+            b4(0x8B, 0x44, 0x24, 0x08),
+            b2(0x85, 0xC0),
+            jz_over(call_rt(RT_ASSERT_FAIL)),
+            b5(0x48, 0x8B, 0x44, 0x24, 0x38),
+        ]),
+        join_bytes([
+            b4(0x8B, 0x44, 0x24, 0x08),
+            b2(0x89, 0xC2),
+            b3(0x83, 0xE2, 0x7F),
+            b2(0x85, 0xD2),
+            if_nz_else(
+                cb2(b3(0x83, 0xCA, 0x80), b2(0x89, 0xD0)),
+                b3(0xC1, 0xE8, 8),
+            ),
+            b5(0x25, 0xFF, 0x00, 0x00, 0x00),
+            b3(0x48, 0x89, 0xC7),
+            b5(0xBE, 1, 0, 0, 0),
+            call_rt(RT_NUM_MAKE),
+        ]),
+    )
+    join_bytes([
+        b4(0x55, 0x53, 0x41, 0x54),
+        b4(0x48, 0x83, 0xEC, 0x40),
+        b5(0x48, 0x89, 0x7C, 0x24, 0x10),
+        b5(0x48, 0x89, 0x74, 0x24, 0x18),
+        # Allocate argv[(count + 2) * 8] and envp[8]
+        b3(0x4C, 0x8B, 0x26),
+        b4(0x49, 0x8D, 0x7C, 0x24),
+        b1(0x02),
+        b4(0x48, 0xC1, 0xE7, 0x03),
+        call_rt(RT_ALLOC),
+        b5(0x48, 0x89, 0x44, 0x24, 0x20),
+        b5(0xBF, 16, 0, 0, 0),
+        call_rt(RT_ALLOC),
+        octets([0x48, 0xC7, 0x00, 0, 0, 0, 0]),
+        b5(0x48, 0x89, 0x44, 0x24, 0x28),
+        # argv[0] = cstr(prog)
+        b5(0x48, 0x8B, 0x7C, 0x24, 0x10),
+        build_cstr_from_rdi(),
+        b5(0x48, 0x8B, 0x54, 0x24, 0x20),
+        b3(0x48, 0x89, 0x02),
+        # argv[1..count] = cstr(args[i])
+        b2(0x31, 0xDB),
+        fill_lp,
+        # argv[count + 1] = NULL
+        b5(0x48, 0x8B, 0x54, 0x24, 0x20),
+        b5(0x48, 0xC7, 0x44, 0xDA, 0x08),
+        b4(0, 0, 0, 0),
+        pipe_setup,
+        b5(0xB8, 57, 0, 0, 0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(call_rt(RT_ASSERT_FAIL)),
+        b3(0x48, 0x85, 0xC0),
+        jnz_over(child_code),
+        b5(0x48, 0x89, 0x44, 0x24, 0x30),
+        parent_read,
+        # wait4(pid, &status, 0, 0)
+        b5(0x48, 0x8B, 0x7C, 0x24, 0x30),
+        b5(0x48, 0x8D, 0x74, 0x24, 0x08),
+        b2(0x31, 0xD2),
+        b3(0x45, 0x31, 0xD2),
+        b5(0xB8, 61, 0, 0, 0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(call_rt(RT_ASSERT_FAIL)),
+        parent_ret,
+        b4(0x48, 0x83, 0xC4, 0x40),
+        b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
+    ])
+
+dec build_rt_stream_open(is_connect: trit) -> bytes:
+    # rdi = path (bytes) -> rax = bool (1=ok, 0=err); /net/* uses stdio (fd 0/1), other paths use Linux AF_UNIX stream socket
+    let stdio_ret = join_bytes([
+        octets([0x49, 0xC7, 0x45, 0xE8, 0, 0, 0, 0]),
+        octets([0x49, 0xC7, 0x45, 0xF0, 1, 0, 0, 0]),
+        octets([0x49, 0xC7, 0x45, 0xF8, 0, 0, 0, 0]),
+        b5(0xB8, 1, 0, 0, 0),
+        b1(0xC3),
+    ])
+    let close_prev = join_bytes([
+        b4(0x49, 0x8B, 0x7D, 0xE8),
+        b4(0x48, 0x83, 0xFF, 0x03),
+        jb_over(cb3(b5(0xB8, 3, 0, 0, 0), b2(0x0F, 0x05), b1(0x90))),
+    ])
+    let close_prev_if_sock = join_bytes([
+        b4(0x49, 0x83, 0x7D, 0xF8),
+        b1(0x00),
+        jz_over(close_prev),
+    ])
+    let ret0_frame = cb3(b2(0x31, 0xC0), b4(0x48, 0x81, 0xC4, 128), cb2(b3(0, 0, 0), b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3)))
+    let ret1_frame = cb3(b5(0xB8, 1, 0, 0, 0), b4(0x48, 0x81, 0xC4, 128), cb2(b3(0, 0, 0), b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3)))
+    let bind_listen = join_bytes([
+        # unlink(rsp+2)
+        b4(0x48, 0x8D, 0x7C, 0x24),
+        b1(0x02),
+        b5(0xB8, 87, 0, 0, 0),
+        b2(0x0F, 0x05),
+        # socket(AF_UNIX=1, SOCK_STREAM=1, 0)
+        b5(0xBF, 1, 0, 0, 0),
+        b5(0xBE, 1, 0, 0, 0),
+        b2(0x31, 0xD2),
+        b5(0xB8, 41, 0, 0, 0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(ret0_frame),
+        b3(0x48, 0x89, 0xC3),
+        # bind(rbx, rsp, 110)
+        b3(0x48, 0x89, 0xDF),
+        b3(0x48, 0x89, 0xE6),
+        b5(0xBA, 110, 0, 0, 0),
+        b5(0xB8, 49, 0, 0, 0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(ret0_frame),
+        # listen(rbx, 8)
+        b3(0x48, 0x89, 0xDF),
+        b5(0xBE, 8, 0, 0, 0),
+        b5(0xB8, 50, 0, 0, 0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(ret0_frame),
+        b4(0x49, 0x89, 0x5D, 0xE0),
+    ])
+    let sock_action = select(
+        is_connect == 0,
+        join_bytes([
+            b4(0x49, 0x8B, 0x45, 0xE0),
+            b3(0x48, 0x85, 0xC0),
+            jns_over(bind_listen),
+            close_prev_if_sock,
+            b4(0x49, 0x8B, 0x7D, 0xE0),
+            b2(0x31, 0xF6),
+            b2(0x31, 0xD2),
+            b5(0xB8, 43, 0, 0, 0),
+            b2(0x0F, 0x05),
+            b3(0x48, 0x85, 0xC0),
+            jns_over(ret0_frame),
+            b4(0x49, 0x89, 0x45, 0xE8),
+            b4(0x49, 0x89, 0x45, 0xF0),
+            octets([0x49, 0xC7, 0x45, 0xF8, 1, 0, 0, 0]),
+            ret1_frame,
+        ]),
+        join_bytes([
+            close_prev_if_sock,
+            b5(0xBF, 1, 0, 0, 0),
+            b5(0xBE, 1, 0, 0, 0),
+            b2(0x31, 0xD2),
+            b5(0xB8, 41, 0, 0, 0),
+            b2(0x0F, 0x05),
+            b3(0x48, 0x85, 0xC0),
+            jns_over(ret0_frame),
+            b3(0x48, 0x89, 0xC3),
+            b3(0x48, 0x89, 0xDF),
+            b3(0x48, 0x89, 0xE6),
+            b5(0xBA, 110, 0, 0, 0),
+            b5(0xB8, 42, 0, 0, 0),
+            b2(0x0F, 0x05),
+            b3(0x48, 0x85, 0xC0),
+            jns_over(cb4(b3(0x48, 0x89, 0xDF), b5(0xB8, 3, 0, 0, 0), b2(0x0F, 0x05), ret0_frame)),
+            b4(0x49, 0x89, 0x5D, 0xE8),
+            b4(0x49, 0x89, 0x5D, 0xF0),
+            octets([0x49, 0xC7, 0x45, 0xF8, 1, 0, 0, 0]),
+            ret1_frame,
+        ]),
+    )
+    let check_net_prefix = join_bytes([
+        b4(0x48, 0x83, 0x3F, 0x05),
+        jb_over(join_bytes([
+            octets([0x81, 0x7F, 0x08, 0x2F, 0x6E, 0x65, 0x74]),
+            jnz_over(join_bytes([
+                b4(0x80, 0x7F, 0x0C, 0x2F),
+                jnz_over(stdio_ret),
+            ])),
+        ])),
+    ])
+    join_bytes([
+        check_net_prefix,
+        b4(0x55, 0x53, 0x41, 0x54),
+        cb2(b3(0x48, 0x81, 0xEC), i32_le_bytes(128)),
+        b3(0x48, 0x8B, 0x0F),
+        b3(0x48, 0x85, 0xC9),
+        jnz_over(call_rt(RT_ASSERT_FAIL)),
+        b4(0x48, 0x83, 0xF9, 107),
+        jbe_over(call_rt(RT_ASSERT_FAIL)),
+        b3(0x48, 0x89, 0xFD),
+        # Zero 112 bytes at rsp, set AF_UNIX=1, copy path
+        b3(0x48, 0x89, 0xE7),
+        b5(0xB9, 112, 0, 0, 0),
+        b2(0x31, 0xC0),
+        b2(0xF3, 0xAA),
+        octets([0x66, 0xC7, 0x04, 0x24, 1, 0]),
+        b4(0x48, 0x8D, 0x74, 0x24),
+        b1(0x02),
+        b3(0x48, 0x89, 0xF7),
+        b4(0x48, 0x8D, 0x75, 0x08),
+        b4(0x48, 0x8B, 0x4D, 0x00),
+        b2(0xF3, 0xA4),
+        sock_action,
+    ])
+
+dec build_rt_stream_read_line() -> bytes:
+    # rdi = path (bytes), rsi = max_bytes (i64) -> rax = line bytes (up to '\n' inclusive; empty on EOF)
+    let done_ret = join_bytes([
+        b4(0x4C, 0x89, 0x65, 0x00),
+        b3(0x48, 0x89, 0xE8),
+        b4(0x48, 0x83, 0xC4, 0x10),
+        b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
+    ])
+    let rd_body = join_bytes([
+        b3(0x48, 0x89, 0xDF),
+        b5(0x4A, 0x8D, 0x74, 0x25, 0x08),
+        b5(0xBA, 1, 0, 0, 0),
+        b2(0x31, 0xC0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(call_rt(RT_ASSERT_FAIL)),
+        b3(0x48, 0x85, 0xC0),
+        jnz_over(done_ret),
+        b3(0x49, 0xFF, 0xC4),
+        b5(0x42, 0x80, 0x7C, 0x25, 0x07),
+        b1(0x0A),
+        jnz_over(done_ret),
+    ])
+    let rd_hdr = b4(0x4C, 0x3B, 0x24, 0x24)
+    let rd_lp = cb2(rd_hdr, jae_over(cb2(rd_body, jmp_back(len(rd_hdr) + 6 + len(rd_body)))))
+    join_bytes([
+        b4(0x48, 0x83, 0xFE, 0x01),
+        jge_over(call_rt(RT_ASSERT_FAIL)),
+        b4(0x55, 0x53, 0x41, 0x54),
+        b4(0x48, 0x83, 0xEC, 0x10),
+        b4(0x48, 0x89, 0x34, 0x24),
+        b4(0x48, 0x8D, 0x7E, 0x08),
+        call_rt(RT_ALLOC),
+        b3(0x48, 0x89, 0xC5),
+        b4(0x49, 0x8B, 0x5D, 0xE8),
+        b3(0x45, 0x31, 0xE4),
+        rd_lp,
+        done_ret,
+    ])
+
+dec build_rt_stream_write_bytes() -> bytes:
+    # rdi = path (bytes), rsi = payload (bytes) -> rax = written (TY_NUM)
+    join_bytes([
+        b4(0x55, 0x53, 0x41, 0x54),
+        b4(0x49, 0x8B, 0x5D, 0xF0),
+        build_write_all_rbx_rsi(),
+        b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
+    ])
+
+dec build_rt_stream_read_frame() -> bytes:
+    # rdi = path (bytes), rsi = max_bytes (i64) -> rax = payload bytes (4-byte LE length prefix; empty on clean EOF)
+    let ret_empty = join_bytes([
+        emit_inline_bytes_lit(b""),
+        b4(0x48, 0x83, 0xC4, 0x18),
+        b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
+    ])
+    let hdr_step = join_bytes([
+        b3(0x48, 0x89, 0xDF),
+        b4(0x4A, 0x8D, 0x34, 0x24),
+        b5(0xBA, 4, 0, 0, 0),
+        b3(0x4C, 0x29, 0xE2),
+        b2(0x31, 0xC0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(call_rt(RT_ASSERT_FAIL)),
+        b3(0x48, 0x85, 0xC0),
+        jnz_over(cb2(b3(0x4D, 0x85, 0xE4), jnz_over(ret_empty))),
+        b3(0x48, 0x85, 0xC0),
+        jnz_over(call_rt(RT_ASSERT_FAIL)),
+        b3(0x49, 0x01, 0xC4),
+    ])
+    let hdr_cmp = b4(0x49, 0x83, 0xFC, 0x04)
+    let hdr_lp = cb2(hdr_cmp, jae_over(cb2(hdr_step, jmp_back(len(hdr_cmp) + 6 + len(hdr_step)))))
+    let pay_step = join_bytes([
+        b3(0x48, 0x89, 0xDF),
+        b5(0x4A, 0x8D, 0x74, 0x25, 0x08),
+        b5(0x48, 0x8B, 0x54, 0x24, 0x10),
+        b3(0x4C, 0x29, 0xE2),
+        b2(0x31, 0xC0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(call_rt(RT_ASSERT_FAIL)),
+        b3(0x48, 0x85, 0xC0),
+        jnz_over(call_rt(RT_ASSERT_FAIL)),
+        b3(0x49, 0x01, 0xC4),
+    ])
+    let pay_cmp = b5(0x4C, 0x3B, 0x64, 0x24, 0x10)
+    let pay_lp = cb2(pay_cmp, jae_over(cb2(pay_step, jmp_back(len(pay_cmp) + 6 + len(pay_step)))))
+    join_bytes([
+        b4(0x48, 0x83, 0xFE, 0x01),
+        jge_over(call_rt(RT_ASSERT_FAIL)),
+        b4(0x55, 0x53, 0x41, 0x54),
+        b4(0x48, 0x83, 0xEC, 0x18),
+        b5(0x48, 0x89, 0x74, 0x24, 0x08),
+        b4(0x49, 0x8B, 0x5D, 0xE8),
+        b3(0x45, 0x31, 0xE4),
+        hdr_lp,
+        b3(0x8B, 0x04, 0x24),
+        b5(0x48, 0x3B, 0x44, 0x24, 0x08),
+        jbe_over(call_rt(RT_ASSERT_FAIL)),
+        b5(0x48, 0x89, 0x44, 0x24, 0x10),
+        b4(0x48, 0x8D, 0x78, 0x08),
+        call_rt(RT_ALLOC),
+        b3(0x48, 0x89, 0xC5),
+        b5(0x48, 0x8B, 0x44, 0x24, 0x10),
+        b4(0x48, 0x89, 0x45, 0x00),
+        b3(0x45, 0x31, 0xE4),
+        pay_lp,
+        b3(0x48, 0x89, 0xE8),
+        b4(0x48, 0x83, 0xC4, 0x18),
+        b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
+    ])
+
+dec build_rt_stream_write_frame() -> bytes:
+    # rdi = path (bytes), rsi = payload (bytes) -> rax = 4 + len(payload) (TY_NUM)
+    let hdr_step = join_bytes([
+        b3(0x48, 0x89, 0xDF),
+        b4(0x4A, 0x8D, 0x34, 0x24),
+        b5(0xBA, 4, 0, 0, 0),
+        b3(0x4C, 0x29, 0xE2),
+        b5(0xB8, 1, 0, 0, 0),
+        b2(0x0F, 0x05),
+        b3(0x48, 0x85, 0xC0),
+        jns_over(call_rt(RT_ASSERT_FAIL)),
+        b3(0x49, 0x01, 0xC4),
+    ])
+    let hdr_cmp = b4(0x49, 0x83, 0xFC, 0x04)
+    let hdr_lp = cb2(hdr_cmp, jae_over(cb2(hdr_step, jmp_back(len(hdr_cmp) + 6 + len(hdr_step)))))
+    join_bytes([
+        b4(0x55, 0x53, 0x41, 0x54),
+        b4(0x48, 0x83, 0xEC, 0x10),
+        b5(0x48, 0x89, 0x74, 0x24, 0x08),
+        b3(0x48, 0x8B, 0x06),
+        b3(0x89, 0x04, 0x24),
+        b4(0x49, 0x8B, 0x5D, 0xF0),
+        b3(0x45, 0x31, 0xE4),
+        hdr_lp,
+        b5(0x48, 0x8B, 0x74, 0x24, 0x08),
+        build_write_all_rbx_rsi(),
+        # Return 4 + len(payload) as TY_NUM cleanly
+        b5(0x48, 0x8B, 0x74, 0x24, 0x08),
+        b3(0x48, 0x8B, 0x3E),
+        b4(0x48, 0x83, 0xC7, 0x04),
+        b5(0xBE, 1, 0, 0, 0),
+        call_rt(RT_NUM_MAKE),
+        b4(0x48, 0x83, 0xC4, 0x10),
+        b5(0x41, 0x5C, 0x5B, 0x5D, 0xC3),
+    ])
+
 dec build_start_code(main_idx: trit, main_prints_int: trit) -> bytes:
-    # _start: Q4 H1 check, 256 MiB mmap bump arena in r15..r14, cli_args list in r13, call main, exit(0)
+    # _start: Q4 H1 check, 256 MiB mmap bump arena in r15..r14, 32B stream state at [r13-32..r13-8], cli_args in r13
     let strlen_step = b3(0x48, 0xFF, 0xC1)
     let strlen_hdr = octets([0x80, 0x3C, 0x0E, 0x00])
     let strlen_lp = cb2(strlen_hdr, jz_over(cb2(strlen_step, jmp_back(len(strlen_hdr) + 6 + len(strlen_step)))))
@@ -3174,6 +4105,12 @@ dec build_start_code(main_idx: trit, main_prints_int: trit) -> bytes:
         jb_over(call_rt(RT_ASSERT_FAIL)),
         b3(0x49, 0x89, 0xC7),
         octets([0x4C, 0x8D, 0xB0, 0x00, 0x00, 0x00, 0x10]),
+        # Reserve 32-byte global stream state header at [r15..r15+32] -> [r13-32..r13-8]: listen=-1, in=0, out=1, is_sock=0
+        octets([0x49, 0xC7, 0x07, 0xFF, 0xFF, 0xFF, 0xFF]),
+        octets([0x49, 0xC7, 0x47, 0x08, 0, 0, 0, 0]),
+        octets([0x49, 0xC7, 0x47, 0x10, 1, 0, 0, 0]),
+        octets([0x49, 0xC7, 0x47, 0x18, 0, 0, 0, 0]),
+        b4(0x49, 0x83, 0xC7, 0x20),
         # Build cli_args in r13 from [rbx]
         b3(0x4C, 0x8B, 0x23),
         b3(0x4C, 0x89, 0xE7),
@@ -3280,6 +4217,20 @@ dec build_rt_section(main_idx: trit, main_prints_int: trit) -> bytes:
         build_rt_bn_op_cmp(),
         build_rt_bn_emit_mag(),
         build_rt_bn_emit(),
+        build_rt_write_file(),
+        build_rt_write_stdout(),
+        build_rt_read_stdin(),
+        build_rt_bn_mag_to_bytes(),
+        build_rt_num_to_bytes(),
+        build_rt_sha256_hex(),
+        build_rt_exec(1),
+        build_rt_exec(0),
+        build_rt_stream_open(0),
+        build_rt_stream_open(1),
+        build_rt_stream_read_line(),
+        build_rt_stream_write_bytes(),
+        build_rt_stream_read_frame(),
+        build_rt_stream_write_frame(),
     ]
     let helpers = pad_rt_helpers(raw_helpers, 128)
     let init_acc = RtLayoutAcc(ELF_ENTRY_VADDR + len(st_code), [], [st_code])
@@ -5590,7 +6541,7 @@ dec emit_builtin_num_ops(env: CgEnv, w: bytes, pos: trit) -> ExprOut:
                             select(
                                 w == b"trit_lane",
                                 emit_num_binary_rt(env, pos, RT_NUM_TRIT_LANE, TY_NUM),
-                                emit_struct_or_fn_call(env, w, pos),
+                                emit_builtin_sys_s3(env, w, pos),
                             ),
                         ),
                     ),
@@ -5598,6 +6549,87 @@ dec emit_builtin_num_ops(env: CgEnv, w: bytes, pos: trit) -> ExprOut:
             ),
         ),
     )
+
+dec emit_builtin_sys_s3(env: CgEnv, w: bytes, pos: trit) -> ExprOut:
+    select(
+        w == b"write_file_bytes",
+        emit_two_bytes_rt(env, pos, RT_WRITE_FILE, TY_NUM),
+        select(
+            w == b"write_stdout_bytes",
+            emit_one_bytes_rt(env, pos, RT_WRITE_STDOUT, TY_NUM),
+            select(
+                w == b"read_stdin_bytes",
+                emit_zero_arg_rt(env, pos, RT_READ_STDIN, TY_BYTES),
+                select(
+                    w == b"num_to_bytes",
+                    emit_num_unary_rt(env, pos, RT_NUM_TO_BYTES, TY_BYTES),
+                    select(
+                        w == b"sha256_hex",
+                        emit_one_bytes_rt(env, pos, RT_SHA256_HEX, TY_BYTES),
+                        select(
+                            w == b"exec_capture",
+                            emit_exec_call(env, pos, RT_EXEC_CAPTURE, TY_BYTES),
+                            select(
+                                w == b"exec_status",
+                                emit_exec_call(env, pos, RT_EXEC_STATUS, TY_NUM),
+                                emit_builtin_stream_s3(env, w, pos),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+dec emit_builtin_stream_s3(env: CgEnv, w: bytes, pos: trit) -> ExprOut:
+    select(
+        w == b"accept_stream",
+        emit_one_bytes_rt(env, pos, RT_STREAM_ACCEPT, TY_BOOL),
+        select(
+            w == b"connect_stream",
+            emit_one_bytes_rt(env, pos, RT_STREAM_CONNECT, TY_BOOL),
+            select(
+                w == b"read_stream_line",
+                emit_bytes_int_rt(env, pos, RT_STREAM_READ_LINE, TY_BYTES),
+                select(
+                    w == b"write_stream_bytes",
+                    emit_two_bytes_rt(env, pos, RT_STREAM_WRITE_BYTES, TY_NUM),
+                    select(
+                        w == b"read_stream_frame",
+                        emit_bytes_int_rt(env, pos, RT_STREAM_READ_FRAME, TY_BYTES),
+                        select(
+                            w == b"write_stream_frame",
+                            emit_two_bytes_rt(env, pos, RT_STREAM_WRITE_FRAME, TY_NUM),
+                            emit_struct_or_fn_call(env, w, pos),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+dec emit_zero_arg_rt(env: CgEnv, pos: trit, rt_slot: trit, ret_ty: trit) -> ExprOut:
+    let ep = expect_close_paren(env.toks, pos)
+    ExprOut(ep, ret_ty, env.next_slot, call_rt(rt_slot))
+
+dec emit_one_bytes_rt(env: CgEnv, pos: trit, rt_slot: trit, ret_ty: trit) -> ExprOut:
+    let a0 = emit_expr(env, pos, TY_BYTES)
+    let ep = expect_close_paren(env.toks, a0.pos)
+    ExprOut(ep, ret_ty, a0.max_slot, call_rt1(a0.code, rt_slot))
+
+dec emit_bytes_int_rt(env: CgEnv, pos: trit, rt_slot: trit, ret_ty: trit) -> ExprOut:
+    let a0 = emit_expr(env, pos, TY_BYTES)
+    assert env.toks[a0.pos].kind == TK_COMMA
+    let a1 = emit_expr(env, a0.pos + 1, 0)
+    let ep = expect_close_paren(env.toks, a1.pos)
+    ExprOut(ep, ret_ty, max_int(a0.max_slot, a1.max_slot), call_rt2(a0.code, ensure_int_code(a1), rt_slot))
+
+dec emit_exec_call(env: CgEnv, pos: trit, rt_slot: trit, ret_ty: trit) -> ExprOut:
+    let prog = emit_expr(env, pos, TY_BYTES)
+    assert env.toks[prog.pos].kind == TK_COMMA
+    let argv = emit_expr(env, prog.pos + 1, TY_LIST_BASE + TY_BYTES)
+    let ep = expect_close_paren(env.toks, argv.pos)
+    ExprOut(ep, ret_ty, max_int(prog.max_slot, argv.max_slot), call_rt2(prog.code, argv.code, rt_slot))
 
 dec emit_num_unary_rt(env: CgEnv, pos: trit, rt_slot: trit, ret_ty: trit) -> ExprOut:
     let a0 = emit_expr(env, pos, TY_NUM)
