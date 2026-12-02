@@ -213,6 +213,46 @@
         "tools/selfhost/aod_manual_data.dec",
         "tools/selfhost/aod_manual_verify.dec"
       ]
+    },
+    {
+      "id": "P10@812d012",
+      "stage": "P10",
+      "status": "DEV_UNSTABLE_INTEGRATION_HEAD",
+      "pr_numbers": [64],
+      "repository": "rpoyau/aod",
+      "ref_name": "dev",
+      "canonical_version": "v41.02",
+      "commit": "812d01237ddaac9a4a11518f41687ecae3564eba",
+      "tree": "9240b10ce98643def83f4fbc37f0910a2f06cd73",
+      "base_commit_binding": "dad6b8b95532d97be30c49e1fda4ee7682a7385b",
+      "upstream_artifacts": [
+        {
+          "upstream_path": "typst/lib/main_registry.json",
+          "sha256": "033b866582c3b0f3c79bef3a4f2d66af0934b68ed6dd80ee2fa128a078714b39"
+        },
+        {
+          "upstream_path": "typst/lib/aod_schema.typ",
+          "sha256": "8c104f8b0b031a1a032c7db2b117e3181caf2e2dffd11176671c4c9dc1812e1b"
+        },
+        {
+          "upstream_path": "manual/engine/vectors/rational_core.jsonl",
+          "sha256": "2c35664cc70cffb73a4f440ae29c36d72c82748f95fed2f8622c779ba84eeca5"
+        },
+        {
+          "upstream_path": "manual/engine/vectors/symbolic_and_display.jsonl",
+          "sha256": "47a26be8abd0e64102a58e22e273e219ded36867a29dac5dd004a7f913a143bb"
+        },
+        {
+          "upstream_path": "manual/engine/sectors/cluster_sadar.py",
+          "sha256": "f7e4108c9c8fa867ca41572081a1c7062626cd0e1be00a02aa2082dd01cd1483"
+        }
+      ],
+      "paired_selfhost_modules": [
+        "stdlib/num/cluster_sadar.dec",
+        "manual_examples/12_cluster_sadar_packets_shells.dec",
+        "tools/selfhost/aod_manual_data.dec",
+        "tools/selfhost/aod_manual_verify.dec"
+      ]
     }
   ],
   "historical_bindings": [

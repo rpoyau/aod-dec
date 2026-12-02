@@ -3,7 +3,7 @@
 = Scale-Invariant Cluster SADAR API, Self-Hosted Tools, and Fixture Index <sec:api-reference>
 
 #aod-paragraph("Setup.")
-This chapter documents the `P9@dad6b8b` pure-`num` extension module `stdlib/num/cluster_sadar.dec`
+This chapter documents the `P10@812d012` pure-`num` extension module `stdlib/num/cluster_sadar.dec`
 (extracted directly by self-hosted `stage2` `tools/selfhost/aod_docgen.dec`), the eight standalone static
 libc-free ELF64 toolchain executables under `tools/selfhost/`, and all twelve migrated pure-`num` Manual
 fixtures under `manual_examples/01..12`. The seven core Phase S1--S4 modules (`q4`, `wavelet`, `support`,
@@ -11,7 +11,7 @@ fixtures under `manual_examples/01..12`. The seven core Phase S1--S4 modules (`q
 
 == Module `stdlib/num/cluster_sadar.dec` <sec:num-api-cluster-sadar>
 
-Source SHA-256: `4d236434c6b39907e34e24fea274ea8990b47204a7a23c5612800bec92fc2db4` (11 consts, 2 enums, 8 structs, 28 decs).
+Source SHA-256: `b8d24e21047f0945144e0f5d166e95f806bab3a1d8bf761cb98d91379f75d988` (13 consts, 3 enums, 8 structs, 30 decs).
 
 #block(width: 100%)[
   #set text(size: 8.1pt)
@@ -24,6 +24,8 @@ Source SHA-256: `4d236434c6b39907e34e24fea274ea8990b47204a7a23c5612800bec92fc2db
     midrule,
     [`const`], [`PI_12`], [`const PI_12: num = 4`],
     [`const`], [`RD_12`], [`const RD_12: num = 9`],
+    [`const`], [`PI_32`], [`const PI_32: num = 10`],
+    [`const`], [`RD_32`], [`const RD_32: num = 21`],
     [`const`], [`PI_33`], [`const PI_33: num = 30`],
     [`const`], [`RD_33`], [`const RD_33: num = 61`],
     [`const`], [`PI_34`], [`const PI_34: num = 68`],
@@ -33,6 +35,7 @@ Source SHA-256: `4d236434c6b39907e34e24fea274ea8990b47204a7a23c5612800bec92fc2db
     [`const`], [`GATE_HOLD_SPIN_MULTIPLET`], [`const GATE_HOLD_SPIN_MULTIPLET: bytes = b"HOLD_UNCALIBRATED_Q4_SPIN_MULTIPLET_MAP"`],
     [`const`], [`GATE_HOLD_PRIMARY_SOURCE`], [`const GATE_HOLD_PRIMARY_SOURCE: bytes = b"HOLD_PRIMARY_SOURCE_TRANSCRIPTION"`],
     [`const`], [`GATE_SOLAR_O0_SEPARATE`], [`const GATE_SOLAR_O0_SEPARATE: bytes = b"PRESERVED_SEPARATE_IN_RC040"`],
+    [`enum`], [`PacketSeatMode`], [`enum PacketSeatMode`],
     [`enum`], [`PacketOutcome`], [`enum PacketOutcome`],
     [`enum`], [`ShellRegime`], [`enum ShellRegime`],
     [`struct`], [`TickInterval`], [`struct TickInterval`],
@@ -40,28 +43,30 @@ Source SHA-256: `4d236434c6b39907e34e24fea274ea8990b47204a7a23c5612800bec92fc2db
     [`struct`], [`RecipientKickAudit`], [`struct RecipientKickAudit`],
     [`struct`], [`ClusterSadarRecord`], [`struct ClusterSadarRecord`],
     [`struct`], [`InternalLegAudit`], [`struct InternalLegAudit`],
-    [`struct`], [`HeavyEnclosureAudit`], [`struct HeavyEnclosureAudit`],
+    [`struct`], [`TetratrionDecayAudit`], [`struct TetratrionDecayAudit`],
     [`struct`], [`EnclosureParityRow`], [`struct EnclosureParityRow`],
     [`struct`], [`CadenceShellAudit`], [`struct CadenceShellAudit`],
     [`dec`], [`cs_min`], [`dec cs_min(a: num, b: num) -> num`],
     [`dec`], [`cs_max`], [`dec cs_max(a: num, b: num) -> num`],
+    [`dec`], [`is_valid_packet_byte`], [`dec is_valid_packet_byte(c: num) -> bool`],
+    [`dec`], [`validate_packet_symbols_loop`], [`dec validate_packet_symbols_loop(s: bytes, pos: num, n: num) -> bool`],
     [`dec`], [`count_byte_loop`], [`dec count_byte_loop(s: bytes, target: num, pos: num, n: num, acc: num) -> num`],
     [`dec`], [`count_byte`], [`dec count_byte(s: bytes, target: num) -> num`],
+    [`dec`], [`burn_dwell_len_loop`], [`dec burn_dwell_len_loop(s: bytes, keep_single_dwell: bool, pos: num, n: num, prev_zero: bool, acc: num) -> num`],
     [`dec`], [`raw_tick_sum_loop`], [`dec raw_tick_sum_loop(ivs: [TickInterval], idx: num, n: num, acc: num) -> num`],
     [`dec`], [`tick_in_any_loop`], [`dec tick_in_any_loop(ivs: [TickInterval], t: num, idx: num, n: num) -> bool`],
     [`dec`], [`min_iv_start_loop`], [`dec min_iv_start_loop(ivs: [TickInterval], idx: num, n: num, cur: num) -> num`],
     [`dec`], [`max_iv_end_loop`], [`dec max_iv_end_loop(ivs: [TickInterval], idx: num, n: num, cur: num) -> num`],
     [`dec`], [`count_union_ticks_loop`], [`dec count_union_ticks_loop(ivs: [TickInterval], t: num, hi: num, acc: num) -> num`],
-    [`dec`], [`eval_all_scale_packet`], [`dec eval_all_scale_packet(rank: num, symbols: bytes, intervals: [TickInterval], c3: num, c_close: num, p_pair_standing: num, chi_a: num, chi_b: num, scale_factor: num) -> WaveletPacketAudit`],
-    [`dec`], [`eval_reflect_kick`], [`dec eval_reflect_kick(shell_m: num, packet_in: num, seat_open: bool, sadar_in: num, chi_before: num) -> RecipientKickAudit`],
+    [`dec`], [`eval_all_scale_packet`], [`dec eval_all_scale_packet(rank: num, seat_mode: PacketSeatMode, symbols: bytes, keep_single_dwell: bool, intervals: [TickInterval], c3: num, c_close: num, p_pair_standing: num, chi_a: num, chi_b: num, scale_factor: num) -> WaveletPacketAudit`],
+    [`dec`], [`eval_reflect_kick`], [`dec eval_reflect_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, sadar_in: num, chi_before: num) -> RecipientKickAudit`],
     [`dec`], [`eval_up_kick`], [`dec eval_up_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, sadar_in: num, chi_before: num) -> RecipientKickAudit`],
     [`dec`], [`eval_down_kick`], [`dec eval_down_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, sadar_in: num, chi_before: num) -> RecipientKickAudit`],
     [`dec`], [`eval_chiral_flip_kick`], [`dec eval_chiral_flip_kick(packet_in: num, sadar_in: num, chi_before: num, core_rd: num, carrier_rd: num) -> RecipientKickAudit`],
+    [`dec`], [`eval_open_duon_pass`], [`dec eval_open_duon_pass(shell_m: num, packet_in: num, chi_before: num) -> RecipientKickAudit`],
     [`dec`], [`eval_coord0_cluster`], [`dec eval_coord0_cluster(a: num, b: num, c: num, enclosure_l: num, hinges: num) -> ClusterSadarRecord`],
     [`dec`], [`eval_internal_leg`], [`dec eval_internal_leg(rd_lo: num, rd_hi: num) -> InternalLegAudit`],
-    [`dec`], [`gamma_shell`], [`dec gamma_shell(m: num) -> num`],
-    [`dec`], [`find_shell_m_loop`], [`dec find_shell_m_loop(z_num: num, m: num) -> num`],
-    [`dec`], [`eval_heavy_enclosure`], [`dec eval_heavy_enclosure(z_num: num, n_num: num, e_count: num, a_out: num, b_out: num, c_out: num, l_out: num) -> HeavyEnclosureAudit`],
+    [`dec`], [`eval_tetratrion_decay_and_hdt`], [`dec eval_tetratrion_decay_and_hdt(enclosure_l: num, qext_n: bytes, qext_p: bytes, qext_e: bytes) -> TetratrionDecayAudit`],
     [`dec`], [`eval_enclosure_parity_row`], [`dec eval_enclosure_parity_row(l_val: num, c3: num, carrier_rd: num) -> EnclosureParityRow`],
     [`dec`], [`eval_cadence_shell_law`], [`dec eval_cadence_shell_law(rank: num, p_num: num, q_den: num) -> CadenceShellAudit`],
     [`dec`], [`pow10_loop`], [`dec pow10_loop(rem: num, acc: num) -> num`],

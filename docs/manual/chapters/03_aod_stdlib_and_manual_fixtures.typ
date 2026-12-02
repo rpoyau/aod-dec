@@ -5,6 +5,7 @@
 
 #let _w = json("/docs/manual/data/selfhost_num_witnesses.json")
 #let _cs = _w.cluster_sadar_rc047_to_rc051
+#let _wrap-gate(s) = raw(s.replace("_", "_\u{200b}"))
 
 = Pure-`num` Standard Library, Executable Manual Fixtures, and Scale-Invariant Cluster SADAR <sec:stdlib>
 
@@ -34,7 +35,7 @@ tools, and all twelve migrated `manual_examples/01..12`).
       [`stdlib::num::markov`], [`ex/05`], [Exact 108-trajectory step-4 ensemble identity (`tv = 0`), analytical mixing contraction, and live 4,800-tick non-backtracking $Q_4$ walker (`0` backtracks).],
       [`stdlib::num::text`], [`tools/selfhost/*`, `man/10`], [Zero-float byte/line splitting, comment stripping, substring search, and canonical JSON emitters powering all self-hosted tools.],
       [`stdlib::num::net`], [`ex/06`, `aod_net_daemon`], [Wire parser (`parse_num_bytes`, `parse_num_csv`), `DuonicPulse` admission, and sharded `ShardNumTable` over `/net/bus` and `AF_UNIX`.],
-      [`stdlib::num::cluster_sadar`], [`man/10, 12`], [Full `RC-047..RC-051` exact parity: all-scale shed Duon Wavelet Packets ($r = 0..3$), 3-outcome `1:2` recipient kick/reflect/emit + `0_H` chiral-flip maser, Coord-0 H/D/T cluster SADAR, heavy-enclosure Cs-133 (`3:2:1::16`) scale-covariant rotor, rank $r = 1..2$ rings/star-system orbits, and live decimal CSV parsing.],
+      [`stdlib::num::cluster_sadar`], [`man/10, 12`], [Full `RC-047..RC-051` exact parity: two-channel shed Duad/Duon Wavelet Packets ($r = 0..3$), 10-event `1:2` shell kick/reflect/`0_H` flip/open-duon pass, H/D/T shell ladders, `3:4 -> 3:3` decay & `(19/50, 31/50)` partition, conditional Ditrion `RD=21` rings/orbits, and live decimal CSV parsing.],
       bottomrule,
     )
   ],
@@ -86,7 +87,7 @@ equations (#aod-cite("aod-manual-v41")) and execute without Rust or floats on `s
    and SWELLS/Tau `UNRESOLVED_PROVENANCE_QUARANTINED` guard (`RC-011`/`RC-020`), and live zero-hardcoding
    ingestion of all 90 ticks from `bindings/aod/s4_fixtures/wavelet_shedding_simulation.csv` inside
    `10_s4_cycle_shedding_90tick.dec` (`ticks=90`, shedding on `29..39`, exact `19:31` outward/local balance).
-6. *Scale-Invariant Cluster SADAR, All-Scale Wavelet Packets, `1:2` Kicks, H/D/T, Cs-133, and Rank $r = 1..2$
+6. *Two-Channel Wavelet Packets, `1:2` Kicks, H/D/T Shell Ladders, `3:4 -> 3:3` Decay, and Rank $r = 1..2$
    Shells (`12_cluster_sadar_packets_shells.dec`):* Mirrors upstream `RC-047..RC-051` directly in
    `stdlib/num/cluster_sadar.dec` and populates #tabref("tab:live-cluster-sadar") and
    #figref("fig:cluster-sadar-shells") live from `/docs/manual/data/selfhost_num_witnesses.json` (preserving
@@ -98,19 +99,19 @@ equations (#aod-cite("aod-manual-v41")) and execute without Rust or floats on `s
   kind: table,
   caption: [Live `stage2`-generated `RC-047..RC-051` witness ledger read directly from `/docs/manual/data/selfhost_num_witnesses.json` (zero hardcoded table cells).],
   block(width: 100%)[
-    #set text(size: 8.0pt)
+    #set text(size: 7.5pt)
     #set par(justify: false)
     #table(
-      columns: (20%, 40%, 40%),
+      columns: (21%, 40%, 39%),
       align: (left, left, left),
       toprule,
       [*Upstream Vector*], [*Exact `stage2` Output*], [*Scope & Provenance Gate*],
       midrule,
-      [`RC-047` All-scale packets ($r = 0..3$)], [ratio #raw(_cs.rc047_ratio_r0), $P_"scaled" = #_cs.rc047_p_scaled_r0 .. #_cs.rc047_p_scaled_r3$, stand #_cs.rc047_standing_r3], [All `0_H` hinges preserved; zero rank-transport residual across $12^r$ scaling.],
-      [`RC-048` `1:2` kick/reflect + `0_H` flip], [reflect #raw(_cs.rc048_reflect_sadar_out), Ly$alpha$ #raw(_cs.rc048_up_kick_ly_alpha), spont #raw(_cs.rc048_down_kick_spont), stim #raw(_cs.rc048_down_kick_stim_total), maser #raw(_cs.rc048_chiral_flip_maser)], [Exact zero conservation residual across elastic reflection, up/down kicks, and `0_H` chiral flip.],
-      [`RC-049` Coord-0 H / D / T (`a:b:c::6`)], [H: RD=#_cs.rc049_protium_rd (#raw(_cs.rc049_protium_beat), #_cs.rc049_protium_rotor_endo/#_cs.rc049_protium_rotor_exo); D: RD=#_cs.rc049_deuterium_rd (#raw(_cs.rc049_deuterium_beat), #_cs.rc049_deuterium_rotor_endo/#_cs.rc049_deuterium_rotor_exo); T: RD=#_cs.rc049_tritium_rd (#raw(_cs.rc049_tritium_beat), #_cs.rc049_tritium_rotor_endo/#_cs.rc049_tritium_rotor_exo; 2H #raw(_cs.rc049_tritium_2h_beat))], [Tritium paired $2 times 3:4$ cancels leaving `(1,0,1)`; #text(size: 6.4pt)[#raw(_cs.tritium_qext_gate)]; #text(size: 6.4pt)[#raw(_cs.spin_multiplet_gate)].],
-      [`RC-050` Heavy Cs-133 (`3:2:1::16`)], [RD_full=#_cs.rc050_cs133_rd_full, RD_out=#_cs.rc050_cs133_rd_outer (#raw(_cs.rc050_cs133_outer_beat)), $k = #_cs.rc050_cs133_scale_k$, rotor full #_cs.rc050_cs133_full_endo/#_cs.rc050_cs133_full_exo, out #_cs.rc050_cs133_outer_endo/#_cs.rc050_cs133_outer_exo], [Unpaired parity `(1,0,1)` matches H & T; 4D rotor reduces identically to `200` at $L = 6$.],
-      [`RC-051` Rings ($r=1$) & Orbits ($r=2$)], [$C_6..C_(12)$ shed (#_cs.rc051_shed_c6,#_cs.rc051_shed_c7,#_cs.rc051_shed_c8,#_cs.rc051_shed_c9,#_cs.rc051_shed_c10,#_cs.rc051_shed_c11,#_cs.rc051_shed_c12); $(r_"out"/r_"in")^3$: Cassini #raw(_cs.rc051_cassini_r3), C/B #raw(_cs.rc051_saturn_cb_r3), Jup--Sat #raw(_cs.rc051_jup_sat_r3), Nep--Plu #raw(_cs.rc051_nep_plu_r3), Earth--Ven #raw(_cs.rc051_ear_ven_r3)], [Radical-free exact cadence-shell law; Solar O0 gate #text(size: 6.4pt)[#raw(_cs.solar_o0_gate)].],
+      [`RC-047` Two-channel packets ($r=0..3$)], [ratio #raw(_cs.rc047_ratio_r0), $P_"scaled" = #_cs.rc047_p_scaled_r0 .. #_cs.rc047_p_scaled_r3$, duad stand #_cs.rc047_standing_r2, duon stand #_cs.rc047_standing_r3], [Seated duads ($E_2^(plus.minus)$) burn optional dwell; open duons ($E_2^0$) keep single `0_D` alongside `0_H`.],
+      [`RC-048` 10-event `1:2` kick & pass], [reflect #raw(_cs.rc048_reflect_sadar_out), Ly$alpha$ #raw(_cs.rc048_up_kick_ly_alpha), spont #raw(_cs.rc048_down_kick_spont), stim #raw(_cs.rc048_down_kick_stim_total), maser #raw(_cs.rc048_chiral_flip_maser_out), pass #raw(_cs.rc048_open_duon_pass)], [Zero conservation residual across seated-duad kicks, `0_H` maser flip, and open-duon sensor pass.],
+      [`RC-049` H / D / T shell ladders], [H: RD=#_cs.rc049_protium_rd (Ly$alpha$ #raw(_cs.rc049_protium_ly_alpha), #_cs.rc049_protium_rotor_endo/#_cs.rc049_protium_rotor_exo); D: RD=#_cs.rc049_deuterium_rd (Ly$alpha$ #raw(_cs.rc049_deuterium_ly_alpha), #_cs.rc049_deuterium_rotor_endo/#_cs.rc049_deuterium_rotor_exo); T: RD=#_cs.rc049_tritium_rd (Ly$alpha$ #raw(_cs.rc049_tritium_ly_alpha), 2H #raw(_cs.rc049_tritium_2h_ly_alpha))], [Intra-isotope `27/20` invariant; #text(size: 6.4pt)[#_wrap-gate(_cs.tritium_qext_gate)]; #text(size: 6.4pt)[#_wrap-gate(_cs.spin_multiplet_gate)].],
+      [`RC-050` `3:4 -> 3:3` decay & stability], [$Delta Pi_"duon" = #_cs.rc050_open_duon_pi$, $Delta R D_"duon" = #_cs.rc050_open_duon_rd$, rotor #raw(_cs.rc050_visible_frac) seated vs #raw(_cs.rc050_open_duon_frac) $E_2^0$, $Q_beta = $ #raw(_cs.rc050_qext_qbeta_mev)], [Matches Tau Stage 2 (`RC-027`); D (`RD=99<137`) fusion-stabilized; T (`RD=167>137`) both channels active.],
+      [`RC-051` Conditional rings & orbits], [$C_6..C_(12)$ shed (#_cs.rc051_shed_c6,#_cs.rc051_shed_c7,#_cs.rc051_shed_c8,#_cs.rc051_shed_c9,#_cs.rc051_shed_c10,#_cs.rc051_shed_c11,#_cs.rc051_shed_c12); $(r_"out"/r_"in")^3$: Cassini #raw(_cs.rc051_cassini_r3), C/B #raw(_cs.rc051_saturn_cb_r3), Jup--Sat #raw(_cs.rc051_jup_sat_r3), Nep--Plu #raw(_cs.rc051_nep_plu_r3), Earth--Ven #raw(_cs.rc051_ear_ven_r3)], [Conditional Ditrion (`RD=21`) cadence-shell fixture; Solar O0 gate #text(size: 6.4pt)[#_wrap-gate(_cs.solar_o0_gate)].],
       bottomrule,
     )
   ],
@@ -120,7 +121,7 @@ equations (#aod-cite("aod-manual-v41")) and execute without Rust or floats on `s
   kind: image,
   supplement: [Figure],
   fig-cluster-sadar-shells(),
-  caption: [Live pure-vector summary of `RC-049..RC-051` rendered directly from `/docs/manual/data/selfhost_num_witnesses.json`: (a) 50-microslot `Q4 x mu` rotor splits for H, D, T, and Cs-133; (b) uniform even/odd enclosure parity sweep ($C_6..C_(12)$) and radical-free cadence-shell ratios across planetary rings ($r=1$) and star-system orbits ($r=2$).],
+  caption: [Live pure-vector summary of `RC-049..RC-051` rendered directly from `/docs/manual/data/selfhost_num_witnesses.json`: (a) H/D/T core-dressed Lyman-$alpha$ shifts and 50-microslot `Q4 x mu` rotor splits alongside `3:4 -> 3:3` decay (`19/50` seated vs `31/50` $E_2^0$); (b) conditional Ditrion (`RD=21`) enclosure sweep ($C_6..C_(12)$) and cadence-shell ratios across Rank $r=1$ rings/moons and Rank $r=2$ star-system orbits.],
 )<fig:cluster-sadar-shells>
 
 #aod-paragraph("Falsification.")
