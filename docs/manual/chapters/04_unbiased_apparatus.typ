@@ -31,8 +31,9 @@ and `Reflective` (#_rf.ticks ticks in `Box3(20..44)^3`) cavities under `0`, `1`,
 passive `SensorRegion` observers (#figref("fig:sandbox-chamber")). Replaying the exact same walk in
 `run_chamber_committed_edges` with inline boundary-crossing tracing enabled versus disabled (`F4`) yields
 byte-for-byte identical committed carrier edges and identical BigTrit digests (#_op.observer_back_reaction_bytes
-bytes of drift), while recording `in`=#_op.inward_crossings, `out`=#_op.outward_crossings, `net`=#_op.signed_net_crossings,
-and `bips`=#_op.certified_bips across `s_core` (`F1`).
+bytes of drift), while exporting ordered `crossing_events` and `bip_certificates` traces (`in`=#_op.inward_crossings,
+`out`=#_op.outward_crossings, `net`=#_op.signed_net_crossings, and `bips`=#_op.certified_bips across `s_core`,
+with `0` crossings and `0` bips on unvisited sensors, `F1`).
 
 #figure(
   kind: image,

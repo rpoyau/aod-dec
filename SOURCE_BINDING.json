@@ -300,6 +300,56 @@
         "tools/selfhost/aod_manual_data.dec",
         "tools/selfhost/aod_manual_verify.dec"
       ]
+    },
+    {
+      "id": "P12@c76eb5d",
+      "stage": "P12",
+      "status": "DEV_UNSTABLE_INTEGRATION_HEAD",
+      "pr_numbers": [66],
+      "repository": "rpoyau/aod",
+      "ref_name": "dev",
+      "canonical_version": "v41.02",
+      "commit": "c76eb5d178d8941f86c1a5a7a339dce83e5e30f1",
+      "tree": "c1132cc9da569dd23471a7b15f57ef956f0a7c00",
+      "base_commit_binding": "793df4a3c78e2c72315840f44582f1b19f918bb2",
+      "upstream_artifacts": [
+        {
+          "upstream_path": "typst/lib/main_registry.json",
+          "sha256": "23ba18bcba62adc9e854dc30c9fbac2986cf5d9daf9c84995655acebd8cc96d1"
+        },
+        {
+          "upstream_path": "typst/lib/aod_schema.typ",
+          "sha256": "8c104f8b0b031a1a032c7db2b117e3181caf2e2dffd11176671c4c9dc1812e1b"
+        },
+        {
+          "upstream_path": "manual/engine/vectors/rational_core.jsonl",
+          "sha256": "c3ce8b99f806f35c87e7bff7b14d07f4c14d957d5dc139f43d297f5dcf73a15d"
+        },
+        {
+          "upstream_path": "manual/engine/vectors/symbolic_and_display.jsonl",
+          "sha256": "47a26be8abd0e64102a58e22e273e219ded36867a29dac5dd004a7f913a143bb"
+        },
+        {
+          "upstream_path": "manual/engine/sectors/cluster_sadar.py",
+          "sha256": "4745cfd5a0a19091d8d36c71145fca91c64ae83c97a9104b18573e1be8aeb013"
+        },
+        {
+          "upstream_path": "manual/data/boundary_sadar/heavy_metals_frg_awareness_shells.csv",
+          "sha256": "52609215c3ec9dd6bc21932f4dcffba0c17409ad7e471be92e03c9cf33658579"
+        },
+        {
+          "upstream_path": "manual/data/boundary_sadar/heavy_metals_qext_observations.csv",
+          "sha256": "c642d108fe103fa219cee97d20aad4eff90194b8f452c2fbd039d4c0bbfdba5b"
+        }
+      ],
+      "paired_selfhost_modules": [
+        "stdlib/num/chamber.dec",
+        "stdlib/num/cluster_sadar.dec",
+        "manual_examples/11_apparatus_opposing_sensors.dec",
+        "manual_examples/12_cluster_sadar_packets_shells.dec",
+        "tools/selfhost/aod_manual_data.dec",
+        "tools/selfhost/aod_manual_verify.dec"
+      ]
     }
   ],
   "historical_bindings": [

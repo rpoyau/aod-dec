@@ -40,6 +40,9 @@ dec verify_committed_edge_passivity(prep: ChamberState, ticks: num, sensor: Sens
     assert e_on.committed_edges == e_off.committed_edges
     assert sha256_hex(e_on.committed_edges) == sha256_hex(e_off.committed_edges)
     assert len(e_on.committed_edges) > 0
+    assert len(e_off.crossing_events) == 0 and len(e_off.bip_certificates) == 0
+    assert select(e_on.tally.total_crossings > 0, len(e_on.crossing_events) > 0, len(e_on.crossing_events) == 0)
+    assert select(e_on.tally.certified_bip_count > 0, len(e_on.bip_certificates) > 0, len(e_on.bip_certificates) == 0)
     e_on.tally
 
 dec main() -> num:
@@ -47,6 +50,7 @@ dec main() -> num:
     let s_inner = SensorRegion(1, concentric_box(32, 32, 32, 8))
     let s_mid = SensorRegion(2, concentric_box(32, 32, 32, 14))
     let s_outer = SensorRegion(3, concentric_box(32, 32, 32, 24))
+    let s_unvis = SensorRegion(9, concentric_box(60, 60, 60, 1))
     let empty_s: [SensorRegion] = []
 
     let prep = build_cavity(WallMode::Open, Box3(0, 64, 0, 64, 0, 64))
@@ -60,8 +64,10 @@ dec main() -> num:
 
     let t_open_core = verify_committed_edge_passivity(prep, 24, s_core, r4.digest)
     let t_open_outer = verify_committed_edge_passivity(prep, 24, s_outer, r4.digest)
+    let t_open_unvis = verify_committed_edge_passivity(prep, 24, s_unvis, r4.digest)
     assert t_open_core.inward_count == 2 and t_open_core.outward_count == 2 and t_open_core.signed_net_crossings == 0
     assert (not t_open_core.has_certified_bip) and t_open_outer.has_certified_bip and t_open_outer.certified_bip_count == 1
+    assert t_open_unvis.total_crossings == 0 and (not t_open_unvis.has_certified_bip) and t_open_unvis.certified_bip_count == 0
 
     let refl_prep = build_cavity(WallMode::Reflective, Box3(20, 44, 20, 44, 20, 44))
     let refl0 = run_observed_chamber(refl_prep, 48, empty_s)

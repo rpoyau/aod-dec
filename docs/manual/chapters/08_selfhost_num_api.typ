@@ -82,7 +82,7 @@ Source SHA-256: `74bcaefb33f606c70e8916649a11908f7c49d863c35bdca86e2e66ecd3a27ad
 
 == Module `stdlib/num/chamber.dec` <sec:num-api-4>
 
-Source SHA-256: `0a9e068d6003115044c295be0d0db70e1aca944c25935f9e602bafd2e603638c` (2 consts, 2 enums, 16 structs, 25 decs).
+Source SHA-256: `01b00720a62fc0f9d1e23a5204434de55283b301a0fa1b2e38a49c122de83799` (2 consts, 2 enums, 16 structs, 27 decs).
 
 #table(
   columns: (auto, auto, 1fr),
@@ -131,6 +131,8 @@ Source SHA-256: `0a9e068d6003115044c295be0d0db70e1aca944c25935f9e602bafd2e603638
     [`struct`], [`CommittedEdgeRun`], [`struct CommittedEdgeRun`],
     [`struct`], [`EdgeStepCarrierAcc`], [`struct EdgeStepCarrierAcc`],
     [`dec`], [`encode_committed_edge_line`], [`dec encode_committed_edge_line(tick: num, c: Carrier) -> bytes`],
+    [`dec`], [`encode_crossing_event_line`], [`dec encode_crossing_event_line(tick: num, cid: num, out_sign: num, chi_mu: num) -> bytes`],
+    [`dec`], [`encode_bip_cert_line`], [`dec encode_bip_cert_line(tick: num, nc: Carrier) -> bytes`],
     [`dec`], [`edge_carrier_fold`], [`dec edge_carrier_fold(acc: EdgeStepCarrierAcc, nc: Carrier) -> EdgeStepCarrierAcc`],
     [`struct`], [`EdgeWalkState`], [`struct EdgeWalkState`],
     [`dec`], [`chamber_edge_walk_step`], [`dec chamber_edge_walk_step(ws: EdgeWalkState) -> EdgeWalkState`],
