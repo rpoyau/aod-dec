@@ -444,6 +444,53 @@
         "stdlib/num/cluster_sadar.dec",
         "tools/selfhost/aod_manual_verify.dec"
       ]
+    },
+    {
+      "id": "P15@942104c",
+      "stage": "P15",
+      "status": "DEV_UNSTABLE_INTEGRATION_HEAD",
+      "pr_numbers": [69],
+      "repository": "rpoyau/aod",
+      "ref_name": "dev",
+      "canonical_version": "v41.02",
+      "commit": "942104c47b1644ab397d2565b1c5c51880319fdc",
+      "tree": "167d059fa424fb8c564f196da1fc32b00a3cccf3",
+      "base_commit_binding": "62b1bbfaf3411ec7e758572b600deb48a7c1647c",
+      "upstream_artifacts": [
+        {
+          "upstream_path": "typst/lib/main_registry.json",
+          "sha256": "d9fcf86bf2a0f27a09f214346927647f368ebf05b9b5068e0891b973d203c818"
+        },
+        {
+          "upstream_path": "typst/lib/aod_schema.typ",
+          "sha256": "8c104f8b0b031a1a032c7db2b117e3181caf2e2dffd11176671c4c9dc1812e1b"
+        },
+        {
+          "upstream_path": "manual/engine/vectors/rational_core.jsonl",
+          "sha256": "2ae6f33a90602e24e192b3fb740a949ace633fc62d6da4494001154de1e644db"
+        },
+        {
+          "upstream_path": "manual/engine/vectors/symbolic_and_display.jsonl",
+          "sha256": "47a26be8abd0e64102a58e22e273e219ded36867a29dac5dd004a7f913a143bb"
+        },
+        {
+          "upstream_path": "manual/engine/sectors/cluster_sadar.py",
+          "sha256": "415aee0d2a116646b6203eb2c3b7c4e9fb8a493e076b30104f530eb7545f9f7c"
+        },
+        {
+          "upstream_path": "manual/data/boundary_sadar/heavy_metals_frg_awareness_shells.csv",
+          "sha256": "52609215c3ec9dd6bc21932f4dcffba0c17409ad7e471be92e03c9cf33658579"
+        },
+        {
+          "upstream_path": "manual/data/boundary_sadar/heavy_metals_qext_observations.csv",
+          "sha256": "8737bc7f90c00364a61c3670b3f299068635d61aec9970bc0efa80817e22749b"
+        }
+      ],
+      "paired_selfhost_modules": [
+        "stdlib/num/cluster_sadar.dec",
+        "manual_examples/12_cluster_sadar_packets_shells.dec",
+        "tools/selfhost/aod_manual_verify.dec"
+      ]
     }
   ],
   "historical_bindings": [

@@ -20,14 +20,14 @@
   #v(0.35em)
   #text(size: 11.5pt)[2-to-1 Balanced-Ternary `num` Core, 3-Stage Self-Hosting Fixed Point (`stage2 == stage3`), Scale-Invariant Cluster SADAR, and Live Verification Suite] \
   #v(0.4em)
-  #text(size: 10.5pt)[#AODDocumentAuthor --- Self-Hosted Pure-`num` Line (Bound to AOD `v41.02` & `dev` `P14@62b1bbf`)]
+  #text(size: 10.5pt)[#AODDocumentAuthor --- Self-Hosted Pure-`num` Line (Bound to AOD `v41.02` & `dev` `P15@942104c`)]
 ]
 
 #v(0.5em)
 
 #aod-noteblock("Scope")[
   This manual documents the downstream executable reference compiler `rpoyau/aod-dec`
-  (#aod-cite("aod-main-v41, aod-manual-v41, aod-dev-p9, aod-dev-p10, aod-dev-p11, aod-dev-p12, aod-dev-p13, aod-dev-p14, afc-foundation, general-mechanics-style")).
+  (#aod-cite("aod-main-v41, aod-manual-v41, aod-dev-p9, aod-dev-p10, aod-dev-p11, aod-dev-p12, aod-dev-p13, aod-dev-p14, aod-dev-p15, afc-foundation, general-mechanics-style")).
   Under the Phase S1--S4 self-hosting purification contract, the unified `num`-only Dec core exposes *zero*
   binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed-width integers, or IEEE-754 floats) and
   collapses lower numeric primitives into a single exact 2-to-1 balanced-ternary rational `num`
@@ -53,11 +53,11 @@
   `DRAFT_CANDIDATE_UNDER_S4_REVIEW`, PR `#53`), consolidated `dev` integration head `P8@ec9568b`
   (PRs `#56`--`#57`, `RC-046`), Phase 1--4 `dev` head `P9@dad6b8b` (PRs `#60`--`#63`), Phase 6 remediated
   `dev` head `P10@812d012` (PR `#64`), Phase 7 `dev` head `P11@793df4a` (PR `#65`), Phase 8 `dev` head
-  `P12@c76eb5d` (PR `#66`), Phase 9 `dev` head `P13@ea4cca4` (PR `#67`), and Phase 10 promotion-controls
-  remediated `dev` head `P14@62b1bbf` (PR `#68`, window-scoped `RC-047` return certificates, `(Z, A)`-verified
-  `RC-052` joins, integer-count entry guards `cs_is_int`, conditional `RC-048` walk-summary verification, and
-  occupancy-model REOS boundaries across `60` golden vectors, `18` sectors, `161` `manual/data/` files).
-  Zero upstream mutations are permitted in `rpoyau/aod`.
+  `P12@c76eb5d` (PR `#66`), Phase 9 `dev` head `P13@ea4cca4` (PR `#67`), Phase 10 `dev` head `P14@62b1bbf`
+  (PR `#68`), and Phase 11 review-hardened `dev` head `P15@942104c` (PR `#69`, in-window `RC-047` hinge
+  presentation and cycle-gap reset, full `Z <= 118` IUPAC validation, total `cs_is_int` predicate, closed-window
+  sensor recurrence, and `RG6`/`RG8` vs unbound `RG12` framing across `60` golden vectors, `18` sectors, `161`
+  `manual/data/` files). Zero upstream mutations are permitted in `rpoyau/aod`.
 ]
 
 #outline(title: "Contents", depth: 2)

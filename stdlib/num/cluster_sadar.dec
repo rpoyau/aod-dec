@@ -281,7 +281,7 @@ dec cs_max(a: num, b: num) -> num:
     select(a >= b, a, b)
 
 dec cs_is_int(x: num) -> bool:
-    (x // 1) == x
+    find_byte(num_to_bytes(x), 47, 0) < 0
 
 dec eval_crossing_window_oriented(inward_count: num, outward_count: num, normal_sign: num, chi_mu: num, hinge_flips: num, certified_bip_count: num, active_trits: num) -> OrientedCrossingWindow:
     assert cs_is_int(inward_count) and cs_is_int(outward_count) and cs_is_int(hinge_flips) and cs_is_int(certified_bip_count) and cs_is_int(active_trits)
@@ -712,14 +712,15 @@ dec eval_sensor_recurrence_ratio(step_a: num, mod_a: num, step_b: num, mod_b: nu
     assert step_a >= 1 and mod_a >= (3 * step_a) and step_b >= 1 and mod_b >= (3 * step_b) and ticks >= 3
     let fin_a = walk(SensorRotorState(step_a, mod_a, 0, 0, 0, 0), ticks, sensor_rotor_step)
     let fin_b = walk(SensorRotorState(step_b, mod_b, 0, 0, 0, 0), ticks, sensor_rotor_step)
-    assert fin_a.bips >= 2 and fin_b.bips >= 2
+    assert fin_a.pos == 0 and fin_b.pos == 0 and fin_a.bips >= 2 and fin_b.bips >= 2
     fin_a.bips / fin_b.bips
 
 dec cs_gcd(a: num, b: num) -> num:
+    assert cs_is_int(a) and cs_is_int(b) and a >= 0 and b >= 0
     select(b == 0, a, cs_gcd(b, a % b))
 
 dec cs_lcm(a: num, b: num) -> num:
-    assert a > 0 and b > 0
+    assert cs_is_int(a) and cs_is_int(b) and a > 0 and b > 0
     (a // cs_gcd(a, b)) * b
 
 dec eval_coupled_rotor_demo(num_a: num, den_a: num, num_b: num, den_b: num) -> num:

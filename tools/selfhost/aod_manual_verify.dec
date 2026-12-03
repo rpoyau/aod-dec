@@ -190,8 +190,20 @@ dec main() -> num:
         b"cs_fractional_crossing_or_bip",
         b"use stdlib::num::cluster_sadar:\n    eval_crossing_window_oriented\ndec main() -> num:\n    let _r = eval_crossing_window_oriented(1 / 2, 0, 1, 1, 0, 1 / 2, 3)\n    0\n",
     )
-    let cs_neg_total = cs_n1 + cs_n2 + cs_n3 + cs_n4 + cs_n5 + cs_n6 + cs_n7
-    assert cs_neg_total == 7
+    let cs_n8 = verify_neg_one(
+        stage2,
+        work_dir,
+        b"cs_unclosed_sensor_window",
+        b"use stdlib::num::cluster_sadar:\n    eval_sensor_recurrence_ratio\ndec main() -> num:\n    let _r = eval_sensor_recurrence_ratio(3, 32, 5, 72, 29)\n    0\n",
+    )
+    let cs_n9 = verify_neg_one(
+        stage2,
+        work_dir,
+        b"cs_fractional_gcd_base",
+        b"use stdlib::num::cluster_sadar:\n    cs_gcd\ndec main() -> num:\n    let _g = cs_gcd(3 / 2, 0)\n    0\n",
+    )
+    let cs_neg_total = cs_n1 + cs_n2 + cs_n3 + cs_n4 + cs_n5 + cs_n6 + cs_n7 + cs_n8 + cs_n9
+    assert cs_neg_total == 9
 
     # 4. Verify zero rasters across Manual Typst chapters
     let typ_files = [

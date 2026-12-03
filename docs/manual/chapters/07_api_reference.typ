@@ -11,7 +11,7 @@ fixtures under `manual_examples/01..12`. The seven core Phase S1--S4 modules (`q
 
 == Module `stdlib/num/cluster_sadar.dec` <sec:num-api-cluster-sadar>
 
-Source SHA-256: `350ef9db51e7de17525ae55123ba7ce1a0446cfebbb882f5c503400fd1304f97` (17 consts, 4 enums, 16 structs, 49 decs).
+Source SHA-256: `621f0a2b9a86814fc1ef70d4a8a3d8d64bdfdea4db84af2772bf0b2450a5b2f8` (17 consts, 4 enums, 16 structs, 49 decs).
 
 #block(width: 100%)[
   #set text(size: 8.0pt)
@@ -130,7 +130,7 @@ Source SHA-256: `350ef9db51e7de17525ae55123ba7ce1a0446cfebbb882f5c503400fd1304f9
       [`tools/selfhost/aod_audit.dec`], [6-hook D.E.C. + `strict_num` static auditor and FIPS 180-4 SHA-256 attestor.],
       [`tools/selfhost/aod_docgen.dec`], [Deterministic Typst API table generator (`check` / `write`) over `stdlib/num/*.dec`.],
       [`tools/selfhost/aod_manual_data.dec`], [Live pure-`num` witness generator emitting `/docs/manual/data/selfhost_num_witnesses.json` (chamber + $Q_4$ Markov + `RC-047..RC-052`).],
-      [`tools/selfhost/aod_manual_verify.dec`], [End-to-end `stage2` verifier (`6` S1--S4 witnesses + `12` Manual fixtures + `14 + 7 + 7` negative controls + `10` zero-raster Typst files).],
+      [`tools/selfhost/aod_manual_verify.dec`], [End-to-end `stage2` verifier (`6` S1--S4 witnesses + `12` Manual fixtures + `14 + 7 + 9` negative controls + `10` zero-raster Typst files).],
       [`tools/selfhost/aod_audit_pdf.dec`], [Deterministic double-build PDF SHA-256 matcher and zero-raster `/Subtype /Image` auditor.],
       [`tools/selfhost/aod_net_daemon.dec`], [Pure-`num` `aod-net` stream daemon over `/net/bus` stdio and live `AF_UNIX` sockets.],
       [`tools/selfhost/test_sys_primitives.dec`], [Live `aod::sys` syscall, SHA-256 NIST vector, and framed socket verification suite.],

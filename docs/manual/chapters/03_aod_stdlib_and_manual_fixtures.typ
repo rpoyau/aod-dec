@@ -92,12 +92,14 @@ equations (#aod-cite("aod-manual-v41")) and execute without Rust or floats on `s
    $r = 1..2$ Shells, and Generalized Heavy-Metal FRG + Awareness (`12_cluster_sadar_packets_shells.dec`):* Mirrors
    upstream `RC-047..RC-052` directly in `stdlib/num/cluster_sadar.dec` and populates #tabref("tab:live-cluster-sadar")
    and #figref("fig:cluster-sadar-shells") live from `/docs/manual/data/selfhost_num_witnesses.json`, enforcing exact
-   integer counts (`cs_is_int`) on discrete crossing, bip, shell, and tick parameters while preserving rational `num`
-   ratios and burdens, separating observer boundary convention (`normal_sign`) from intrinsic `0_H` hinge chirality
-   (`chi_mu`), verifying conditional pre/post-contact period summaries with matched-arm `target_n` and `q_sadar`
-   equality (`eval_matched_walk_pair`), deriving LCM coupled-rotor demos (`eval_coupled_rotor_demo`, `385/366` and
-   `27/20`), binding the rational FRG value map (#mainequation("main:eq:frg-value-map")) for `Xe-132` (`1404/25`) and
-   conditional even--even $""^(176)"Yb" - ""^(174)"Yb"$ shift `102/7129823`, distinguishing occupancy-model REOS
+   integer counts via the total boolean predicate `cs_is_int` on discrete crossing, bip, shell, and tick parameters
+   while preserving rational `num` ratios and burdens, separating observer boundary convention (`normal_sign`) from
+   intrinsic `0_H` hinge chirality (`chi_mu`), verifying supplied pre/post-contact integer bip-count summaries with
+   matched-arm `target_n` and `q_sadar` equality (`eval_matched_walk_pair`), deriving closed-window LCM coupled-rotor
+   demos (`eval_coupled_rotor_demo`, `385/366` and `27/20`), evaluating the rational recurrent FRG ring value
+   (#mainequation("main:eq:frg-recurrent-ring-value"), #mainequation("main:eq:frg-identity")) for `Xe-132` (`1404/25`)
+   and conditional even--even $""^(176)"Yb" - ""^(174)"Yb"$ shift `102/7129823` while holding the external output
+   projection $lambda_(cal(Y))$ (#mainequation("main:eq:frg-value-map")) unbound, distinguishing occupancy-model REOS
    evaluations at fixed species (`eval_single_control_reos`) from cross-species finite differences
    (`eval_matched_reos_response`), verifying declared `Po-210` stoichiometric atom balance
    `(84,126,84) -> (82,124,82) + (2,2,0) + (0,0,2)`, and quarantining external `Yb` ($F' = 3/2$ at `+833.24(75) MHz`,
