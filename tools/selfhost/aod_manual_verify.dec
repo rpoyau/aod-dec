@@ -178,8 +178,20 @@ dec main() -> num:
         b"cs_mismatched_walk_sadar_step",
         b"use stdlib::num::cluster_sadar:\n    eval_witnessed_walk_kick, eval_matched_walk_pair\ndec main() -> num:\n    let w1 = eval_witnessed_walk_kick(2, true, 2, 3, 2, 5 / 36, 5, 1)\n    let w2 = eval_witnessed_walk_kick(2, false, 2, 3, 2, 5 / 36, 7, 1)\n    let _p = eval_matched_walk_pair(w1, w2)\n    0\n",
     )
-    let cs_neg_total = cs_n1 + cs_n2 + cs_n3 + cs_n4 + cs_n5
-    assert cs_neg_total == 5
+    let cs_n6 = verify_neg_one(
+        stage2,
+        work_dir,
+        b"cs_fractional_walk_bip_count",
+        b"use stdlib::num::cluster_sadar:\n    eval_witnessed_walk_kick\ndec main() -> num:\n    let _w = eval_witnessed_walk_kick(5 / 2, true, 2, 3, 2, 5 / 36, 5, 1)\n    0\n",
+    )
+    let cs_n7 = verify_neg_one(
+        stage2,
+        work_dir,
+        b"cs_fractional_crossing_or_bip",
+        b"use stdlib::num::cluster_sadar:\n    eval_crossing_window_oriented\ndec main() -> num:\n    let _r = eval_crossing_window_oriented(1 / 2, 0, 1, 1, 0, 1 / 2, 3)\n    0\n",
+    )
+    let cs_neg_total = cs_n1 + cs_n2 + cs_n3 + cs_n4 + cs_n5 + cs_n6 + cs_n7
+    assert cs_neg_total == 7
 
     # 4. Verify zero rasters across Manual Typst chapters
     let typ_files = [
