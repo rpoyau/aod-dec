@@ -13,17 +13,18 @@ use stdlib::num::support:
     proton_336
 use stdlib::num::chamber:
     MODEL_STATUS_TAG, WallMode, ModelProvenance, Vec3, Box3, CarrierSpec, ChamberState, SensorRegion,
-    make_carrier, concentric_box, run_observed_chamber
+    make_carrier, concentric_box, run_observed_chamber, run_chamber_committed_edges
 use stdlib::num::markov:
     q4_exact_step4_ensemble, total_variation_dist, run_q4_markov_audit, q4_step_tv_to_stationary
 use stdlib::num::text:
     join_bytes, json_kv_str, json_kv_num
 use stdlib::num::cluster_sadar:
+    GATE_HOLD_CORE_MASS_OCTAVE, GATE_HOLD_MATTER_I_CHAIN, GATE_HOLD_MATTER_I_CLOCK,
     GATE_HOLD_PRIMARY_SOURCE, GATE_HOLD_SPIN_MULTIPLET, GATE_SOLAR_O0_SEPARATE, RD_32,
-    PacketSeatMode, TickInterval, eval_all_scale_packet, eval_reflect_kick, eval_up_kick,
-    eval_down_kick, eval_chiral_flip_kick, eval_open_duon_pass,
+    PacketSeatMode, TickInterval, eval_crossing_window, eval_all_scale_packet, eval_reflect_kick,
+    eval_up_kick, eval_down_kick, eval_chiral_flip_kick, eval_open_duon_pass, eval_witnessed_walk_kick,
     eval_coord0_cluster, eval_tetratrion_decay_and_hdt,
-    eval_enclosure_parity_row, eval_cadence_shell_law
+    eval_enclosure_parity_row, eval_cadence_shell_law, eval_heavy_metal_frg_awareness
 
 dec build_chamber_spec(walls: WallMode, b: Box3) -> ChamberState:
     let p336 = proton_336()
@@ -55,12 +56,15 @@ dec generate_cluster_sadar_json() -> bytes:
     let pk1 = eval_all_scale_packet(1, PacketSeatMode::OpenDuon, b"+0H00-", true, ivs1, 3, 24, 27, 1, 0, 12)
     let pk2 = eval_all_scale_packet(2, PacketSeatMode::SeatedDuad, b"+000H-", false, ivs0, 3, 24, 36, 1, -1, 144)
     let pk3 = eval_all_scale_packet(3, PacketSeatMode::OpenDuon, b"-00H0", true, ivs1, 3, 24, 54, -1, 0, 1728)
+    let win_b = eval_crossing_window(1, 1, 1, 3)
     let k_ref = eval_reflect_kick(2, 3, 1 / 10, true, 4, 1)
     let k_up = eval_up_kick(1, 2, 3 / 4, true, 6, 1)
     let k_dn = eval_down_kick(3, 2, 0, true, 5, 1)
     let k_st = eval_down_kick(3, 2, 5 / 36, true, 5, 1)
     let k_ch = eval_chiral_flip_kick(549 / 1820, 4, 1, 61, 9)
+    let k_sp0h = eval_chiral_flip_kick(0, 4, 1, 61, 9)
     let k_od = eval_open_duon_pass(1, 31 / 50, 1)
+    let w_dec = eval_witnessed_walk_kick(2, false, 2, 3, 2, 5 / 36, 5, 1)
     let iso_h = eval_coord0_cluster(1, 0, 1, 6, 1)
     let iso_d = eval_coord0_cluster(1, 1, 1, 6, 1)
     let iso_t = eval_coord0_cluster(1, 2, 1, 6, 1)
@@ -78,6 +82,11 @@ dec generate_cluster_sadar_json() -> bytes:
     let r_js = eval_cadence_shell_law(2, 5, 2)
     let r_np = eval_cadence_shell_law(2, 3, 2)
     let r_ev = eval_cadence_shell_law(2, 13, 8)
+    let yb174 = eval_heavy_metal_frg_awareness(70, 104, 70)
+    let yb171 = eval_heavy_metal_frg_awareness(70, 101, 70)
+    let pb208 = eval_heavy_metal_frg_awareness(82, 126, 82)
+    let pb207 = eval_heavy_metal_frg_awareness(82, 125, 82)
+    let po210 = eval_heavy_metal_frg_awareness(84, 126, 84)
     join_bytes([
         b"  \"cluster_sadar_rc047_to_rc051\": {\n",
         b"    ", json_kv_str(b"rc047_ratio_r0", num_to_bytes(pk0.dimensionless_ratio)), b",\n",
@@ -87,12 +96,18 @@ dec generate_cluster_sadar_json() -> bytes:
         b"    ", json_kv_num(b"rc047_p_scaled_r3", pk3.p_packet_scaled), b",\n",
         b"    ", json_kv_num(b"rc047_standing_r2", pk2.standing_pressure), b",\n",
         b"    ", json_kv_num(b"rc047_standing_r3", pk3.standing_pressure), b",\n",
+        b"    ", json_kv_num(b"f1_boundary_crossings", win_b.total_crossings), b",\n",
+        b"    ", json_kv_num(b"f1_boundary_signed_net", win_b.signed_net), b",\n",
+        b"    ", json_kv_str(b"rc048_reflect_sadar_in", num_to_bytes(k_ref.sadar_in)), b",\n",
         b"    ", json_kv_str(b"rc048_reflect_sadar_out", num_to_bytes(k_ref.sadar_out)), b",\n",
         b"    ", json_kv_str(b"rc048_up_kick_ly_alpha", num_to_bytes(k_up.delta_shell)), b",\n",
         b"    ", json_kv_str(b"rc048_down_kick_spont", num_to_bytes(k_dn.emitted_packet)), b",\n",
         b"    ", json_kv_str(b"rc048_down_kick_stim_total", num_to_bytes(k_st.total_emitted)), b",\n",
         b"    ", json_kv_str(b"rc048_chiral_flip_maser_out", num_to_bytes(k_ch.total_emitted)), b",\n",
+        b"    ", json_kv_str(b"rc048_spont_0h_sadar_out", num_to_bytes(k_sp0h.sadar_out)), b",\n",
+        b"    ", json_kv_str(b"rc048_spont_0h_shell_delta", num_to_bytes(k_sp0h.sadar_shell_delta)), b",\n",
         b"    ", json_kv_str(b"rc048_open_duon_pass", num_to_bytes(k_od.total_emitted)), b",\n",
+        b"    ", json_kv_num(b"f2_decoupled_walk_op_e", w_dec.op_e), b",\n",
         b"    ", json_kv_num(b"rc049_protium_rd", iso_h.rd_core), b",\n",
         b"    ", json_kv_str(b"rc049_protium_ly_alpha", num_to_bytes(iso_h.lyman_alpha_duad)), b",\n",
         b"    ", json_kv_num(b"rc049_protium_rotor_endo", iso_h.rotor_endo), b",\n",
@@ -128,6 +143,27 @@ dec generate_cluster_sadar_json() -> bytes:
         b"    ", json_kv_str(b"tritium_qext_gate", GATE_HOLD_PRIMARY_SOURCE), b",\n",
         b"    ", json_kv_str(b"spin_multiplet_gate", GATE_HOLD_SPIN_MULTIPLET), b",\n",
         b"    ", json_kv_str(b"solar_o0_gate", GATE_SOLAR_O0_SEPARATE), b"\n",
+        b"  },\n",
+        b"  \"heavy_metals_rc052\": {\n",
+        b"    ", json_kv_num(b"yb174_outer_seats", yb174.outer_seats_s), b",\n",
+        b"    ", json_kv_str(b"yb174_frg_screening", num_to_bytes(yb174.frg_screening_ratio)), b",\n",
+        b"    ", json_kv_str(b"yb174_valence_duad", num_to_bytes(yb174.valence_s1_s2_duad)), b",\n",
+        b"    ", json_kv_str(b"yb174_reos_lambda", num_to_bytes(yb174.reos_shadow_lambda)), b",\n",
+        b"    ", json_kv_str(b"yb171_unpaired_34_contrast", num_to_bytes(yb171.unpaired_34_contrast)), b",\n",
+        b"    ", json_kv_num(b"pb208_outer_seats", pb208.outer_seats_s), b",\n",
+        b"    ", json_kv_str(b"pb208_frg_screening", num_to_bytes(pb208.frg_screening_ratio)), b",\n",
+        b"    ", json_kv_str(b"pb208_valence_duad", num_to_bytes(pb208.valence_s1_s2_duad)), b",\n",
+        b"    ", json_kv_str(b"pb208_reos_lambda", num_to_bytes(pb208.reos_shadow_lambda)), b",\n",
+        b"    ", json_kv_str(b"pb207_unpaired_34_contrast", num_to_bytes(pb207.unpaired_34_contrast)), b",\n",
+        b"    ", json_kv_num(b"po210_outer_seats", po210.outer_seats_s), b",\n",
+        b"    ", json_kv_str(b"po210_frg_screening", num_to_bytes(po210.frg_screening_ratio)), b",\n",
+        b"    ", json_kv_str(b"po210_valence_duad", num_to_bytes(po210.valence_s1_s2_duad)), b",\n",
+        b"    ", json_kv_str(b"po210_reos_lambda", num_to_bytes(po210.reos_shadow_lambda)), b",\n",
+        b"    ", json_kv_num(b"po210_x_shedding", po210.x_shedding), b",\n",
+        b"    ", json_kv_num(b"po210_expose_top_rung", po210.expose_top_rung), b",\n",
+        b"    ", json_kv_str(b"core_mass_octave_gate", GATE_HOLD_CORE_MASS_OCTAVE), b",\n",
+        b"    ", json_kv_str(b"matter_i_chain_gate", GATE_HOLD_MATTER_I_CHAIN), b",\n",
+        b"    ", json_kv_str(b"matter_i_clock_gate", GATE_HOLD_MATTER_I_CLOCK), b"\n",
         b"  }\n",
     ])
 
@@ -143,11 +179,19 @@ dec generate_witness_json() -> bytes:
     let open0 = run_observed_chamber(open_prep, 24, empty_s)
     let open4 = run_observed_chamber(open_prep, 24, [s_core, s_inner, s_mid, s_outer])
     assert open0.digest == open4.digest and open4.final_state.backtrack_violations == 0
+    let e_open_on = run_chamber_committed_edges(open_prep, 24, s_core, true)
+    let e_open_off = run_chamber_committed_edges(open_prep, 24, s_core, false)
+    assert e_open_on.committed_edges == e_open_off.committed_edges
+    let open_edges_sha = sha256_hex(e_open_on.committed_edges)
 
     let refl_prep = build_chamber_spec(WallMode::Reflective, Box3(20, 44, 20, 44, 20, 44))
     let refl0 = run_observed_chamber(refl_prep, 48, empty_s)
     let refl4 = run_observed_chamber(refl_prep, 48, [s_core, s_inner, s_mid, s_outer])
     assert refl0.digest == refl4.digest and refl4.final_state.backtrack_violations == 0
+    let e_refl_on = run_chamber_committed_edges(refl_prep, 48, s_core, true)
+    let e_refl_off = run_chamber_committed_edges(refl_prep, 48, s_core, false)
+    assert e_refl_on.committed_edges == e_refl_off.committed_edges
+    let refl_edges_sha = sha256_hex(e_refl_on.committed_edges)
 
     # 2. Live exact & stochastic Q_4 Markovian convergence
     let ens4 = q4_exact_step4_ensemble()
@@ -159,7 +203,7 @@ dec generate_witness_json() -> bytes:
     let m4800 = run_q4_markov_audit(17, 4800)
     assert m4800.backtrack_violations == 0
 
-    # 3. Live scale-invariant two-channel packets, 1:2 kicks, H/D/T shells, 3:4->3:3 decay, & r=1..2 shells
+    # 3. Live scale-invariant two-channel packets, 1:2 kicks, H/D/T shells, 3:4->3:3 decay, r=1..2 shells, & RC-052 heavy metals
     let cs_block = generate_cluster_sadar_json()
 
     join_bytes([
@@ -178,7 +222,12 @@ dec generate_witness_json() -> bytes:
         b"    ", json_kv_num(b"returns", open4.final_state.total_returns), b",\n",
         b"    ", json_kv_num(b"hinges", open4.final_state.total_hinges), b",\n",
         b"    ", json_kv_num(b"backtrack_violations", open4.final_state.backtrack_violations), b",\n",
+        b"    ", json_kv_num(b"inward_crossings", e_open_on.tally.inward_count), b",\n",
+        b"    ", json_kv_num(b"outward_crossings", e_open_on.tally.outward_count), b",\n",
+        b"    ", json_kv_num(b"signed_net_crossings", e_open_on.tally.signed_net_crossings), b",\n",
+        b"    ", json_kv_num(b"certified_bips", e_open_on.tally.certified_bip_count), b",\n",
         b"    ", json_kv_num(b"observer_back_reaction_bytes", 0), b",\n",
+        b"    ", json_kv_str(b"committed_edges_sha256", open_edges_sha), b",\n",
         b"    ", json_kv_str(b"state_digest", num_to_bytes(open4.digest)), b"\n",
         b"  },\n",
         b"  \"chamber_reflective_48\": {\n",
@@ -186,7 +235,12 @@ dec generate_witness_json() -> bytes:
         b"    ", json_kv_num(b"returns", refl4.final_state.total_returns), b",\n",
         b"    ", json_kv_num(b"hinges", refl4.final_state.total_hinges), b",\n",
         b"    ", json_kv_num(b"backtrack_violations", refl4.final_state.backtrack_violations), b",\n",
+        b"    ", json_kv_num(b"inward_crossings", e_refl_on.tally.inward_count), b",\n",
+        b"    ", json_kv_num(b"outward_crossings", e_refl_on.tally.outward_count), b",\n",
+        b"    ", json_kv_num(b"signed_net_crossings", e_refl_on.tally.signed_net_crossings), b",\n",
+        b"    ", json_kv_num(b"certified_bips", e_refl_on.tally.certified_bip_count), b",\n",
         b"    ", json_kv_num(b"observer_back_reaction_bytes", 0), b",\n",
+        b"    ", json_kv_str(b"committed_edges_sha256", refl_edges_sha), b",\n",
         b"    ", json_kv_str(b"state_digest", num_to_bytes(refl4.digest)), b"\n",
         b"  },\n",
         b"  \"markov_q4\": {\n",

@@ -1,10 +1,14 @@
 # Pure `num`-only Transparent Spatial Chamber, Non-Backtracking Q_4 Carrier Stepper, & Passive Observer Engine (`stdlib::num::chamber`)
 # ZERO hidden Rust `sim.rs` black box; ZERO lower numeric primitives; ZERO observer back-reaction.
 
+use aod::sys:
+    num_to_bytes
 use stdlib::num::q4:
     q4_flip_axis, q4_hamming, q4_pick_nonback_axis
 use stdlib::num::support:
     SupportForm, moving_boundary_step
+use stdlib::num::text:
+    join_bytes
 
 const MODEL_STATUS_TAG: bytes = b"DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED"
 const DIGEST_MOD: num = 1000000000000000003
@@ -349,3 +353,128 @@ dec run_observed_chamber(init: ChamberState, ticks: num, sensors: [SensorRegion]
     let empty_r: [ObserverReading] = []
     let obs = fold(sensors, ObserveFoldAcc(fin, empty_r), observe_sensor_step)
     ObservedRun(fin, dig, obs.readings)
+
+struct BoundaryCrossingTally:
+    sensor_id: num
+    inward_count: num
+    outward_count: num
+    signed_net_crossings: num
+    total_crossings: num
+    certified_bip_count: num
+    has_certified_bip: bool
+
+struct CommittedEdgeRun:
+    final_state: ChamberState
+    digest: num
+    committed_edges: bytes
+    tally: BoundaryCrossingTally
+
+struct EdgeStepCarrierAcc:
+    tick: num
+    box3: Box3
+    trace_on: bool
+    prev_cs: [Carrier]
+    idx: num
+    edge_chunks: [bytes]
+    in_cnt: num
+    out_cnt: num
+    bip_cnt: num
+
+dec encode_committed_edge_line(tick: num, c: Carrier) -> bytes:
+    join_bytes([
+        num_to_bytes(tick),
+        b":",
+        num_to_bytes(c.id),
+        b":",
+        num_to_bytes(c.q4),
+        b":",
+        num_to_bytes(c.incoming_axis),
+        b":",
+        num_to_bytes(trit_lane(c.chiral, 0)),
+        b":",
+        num_to_bytes(c.returns),
+        b":",
+        num_to_bytes(c.shed_events),
+        b"\n",
+    ])
+
+dec edge_carrier_fold(acc: EdgeStepCarrierAcc, nc: Carrier) -> EdgeStepCarrierAcc:
+    let pc = acc.prev_cs[acc.idx]
+    let line = encode_committed_edge_line(acc.tick, nc)
+    let was_in = point_in_box(pc.pos, acc.box3)
+    let now_in = point_in_box(nc.pos, acc.box3)
+    let d_in = select(acc.trace_on and (not was_in) and now_in, 1, 0)
+    let d_out = select(acc.trace_on and was_in and (not now_in), 1, 0)
+    let d_bip = select(acc.trace_on and (nc.returns > pc.returns) and (was_in or now_in), nc.returns - pc.returns, 0)
+    EdgeStepCarrierAcc(
+        acc.tick,
+        acc.box3,
+        acc.trace_on,
+        acc.prev_cs,
+        acc.idx + 1,
+        push(acc.edge_chunks, line),
+        acc.in_cnt + d_in,
+        acc.out_cnt + d_out,
+        acc.bip_cnt + d_bip,
+    )
+
+struct EdgeWalkState:
+    st: ChamberState
+    sensor: SensorRegion
+    trace_on: bool
+    edge_chunks: [bytes]
+    in_cnt: num
+    out_cnt: num
+    bip_cnt: num
+
+dec chamber_edge_walk_step(ws: EdgeWalkState) -> EdgeWalkState:
+    let next_st = chamber_step(ws.st)
+    let folded = fold(
+        next_st.carriers,
+        EdgeStepCarrierAcc(
+            next_st.tick,
+            ws.sensor.box3,
+            ws.trace_on,
+            ws.st.carriers,
+            0,
+            ws.edge_chunks,
+            ws.in_cnt,
+            ws.out_cnt,
+            ws.bip_cnt,
+        ),
+        edge_carrier_fold,
+    )
+    EdgeWalkState(
+        next_st,
+        ws.sensor,
+        ws.trace_on,
+        folded.edge_chunks,
+        folded.in_cnt,
+        folded.out_cnt,
+        folded.bip_cnt,
+    )
+
+dec run_chamber_committed_edges(init: ChamberState, ticks: num, sensor: SensorRegion, trace_enabled: bool) -> CommittedEdgeRun:
+    assert ticks >= 0
+    let empty_chunks: [bytes] = []
+    let fin_ws = walk(
+        EdgeWalkState(init, sensor, trace_enabled, empty_chunks, 0, 0, 0),
+        ticks,
+        chamber_edge_walk_step,
+    )
+    let net_c = fin_ws.out_cnt - fin_ws.in_cnt
+    let tot_c = fin_ws.in_cnt + fin_ws.out_cnt
+    CommittedEdgeRun(
+        fin_ws.st,
+        chamber_state_digest(fin_ws.st),
+        join_bytes(fin_ws.edge_chunks),
+        BoundaryCrossingTally(
+            sensor.id,
+            fin_ws.in_cnt,
+            fin_ws.out_cnt,
+            net_c,
+            tot_c,
+            fin_ws.bip_cnt,
+            fin_ws.bip_cnt > 0,
+        ),
+    )

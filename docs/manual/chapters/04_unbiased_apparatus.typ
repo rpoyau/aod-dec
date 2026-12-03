@@ -28,9 +28,11 @@ The transparent chamber fixtures (`examples/selfhost_num/04_transparent_chamber_
 `manual_examples/06_unbiased_chamber_sandbox.dec`, and `manual_examples/11_apparatus_opposing_sensors.dec`)
 evolve two opposing `3:3:6` supports (`proton_336()`) across `Open` (#_op.ticks ticks in `Box3(0..64)^3`)
 and `Reflective` (#_rf.ticks ticks in `Box3(20..44)^3`) cavities under `0`, `1`, `2`, and `4` concentric
-passive `SensorRegion` observers (#figref("fig:sandbox-chamber")). Because observers inspect immutable values
-without mutating `ChamberState`, every observer configuration produces the exact same BigTrit state digest
-(#_op.observer_back_reaction_bytes bytes of drift).
+passive `SensorRegion` observers (#figref("fig:sandbox-chamber")). Replaying the exact same walk in
+`run_chamber_committed_edges` with inline boundary-crossing tracing enabled versus disabled (`F4`) yields
+byte-for-byte identical committed carrier edges and identical BigTrit digests (#_op.observer_back_reaction_bytes
+bytes of drift), while recording `in`=#_op.inward_crossings, `out`=#_op.outward_crossings, `net`=#_op.signed_net_crossings,
+and `bips`=#_op.certified_bips across `s_core` (`F1`).
 
 #figure(
   kind: image,
@@ -41,9 +43,9 @@ without mutating `ChamberState`, every observer configuration produces the exact
 
 #figure(
   kind: table,
-  caption: [Live `stage2`-generated chamber and $Q_4$ Markovian convergence witness metrics read directly from `/docs/manual/data/selfhost_num_witnesses.json`.],
+  caption: [Live `stage2`-generated chamber, committed-edge passivity, and $Q_4$ Markovian convergence metrics read directly from `/docs/manual/data/selfhost_num_witnesses.json`.],
   block(width: 100%)[
-    #set text(size: 8.3pt)
+    #set text(size: 8.0pt)
     #set par(justify: false)
     #table(
       columns: (23%, 43%, 34%),
@@ -51,8 +53,8 @@ without mutating `ChamberState`, every observer configuration produces the exact
       toprule,
       [*Witness Run (`stage2`)*], [*Live Exact Value*], [*Verified Invariant*],
       midrule,
-      [`Open` cavity (#_op.ticks ticks)], [contacts=#_op.resonant_contacts, shed=#_op.shed_events, returns=#_op.returns, hinges=#_op.hinges, digest=#raw(_op.state_digest)], [Exact `0`/`1`/`2`/`4`-observer digest identity (#_op.observer_back_reaction_bytes bytes drift), #_op.backtrack_violations backtracks.],
-      [`Reflective` cavity (#_rf.ticks ticks)], [returns=#_rf.returns, hinges=#_rf.hinges, digest=#raw(_rf.state_digest)], [Multi-cycle wall reversal preserving `0_H` hinges, #_rf.backtrack_violations backtracks.],
+      [`Open` cavity (#_op.ticks ticks)], [xings (#_op.inward_crossings in, #_op.outward_crossings out, net #_op.signed_net_crossings, bips #_op.certified_bips), digest=#raw(_op.state_digest)], [Byte-identical committed edges (`trace_on == trace_off`), #_op.observer_back_reaction_bytes bytes drift, #_op.backtrack_violations backtracks.],
+      [`Reflective` cavity (#_rf.ticks ticks)], [returns=#_rf.returns, hinges=#_rf.hinges, xings (#_rf.inward_crossings in, #_rf.outward_crossings out, bips #_rf.certified_bips), digest=#raw(_rf.state_digest)], [Byte-identical committed edges (`trace_on == trace_off`), `0_H` hinges intact, #_rf.backtrack_violations backtracks.],
       [$Q_4$ exact step-4 & step-40], [`p0`=#raw(_mk.step4_p0), `p2`=#raw(_mk.step4_p2), `p4`=#raw(_mk.step4_p4); `tv_4`=#raw(_mk.analytical_tv_step4), `tv_10`=#raw(_mk.analytical_tv_step10)], [108-trajectory step-4 ensemble matches analytical distribution identically (`tv = 0`); step-40 denominator $= 3^(38)$.],
       [$Q_4$ stochastic (#_mk.stochastic_steps ticks)], [closures=#_mk.stochastic_closures, `tv`=#raw(_mk.stochastic_tv_4800), `p0`=#raw(_mk.stochastic_p0_4800), `p2`=#raw(_mk.stochastic_p2_4800), `p4`=#raw(_mk.stochastic_p4_4800)], [Zero backtracks (#_mk.stochastic_backtracks) with monotonic mixing toward exact stationary distribution.],
       bottomrule,
@@ -66,6 +68,6 @@ All six Phase S1--S4 standalone witnesses under `examples/selfhost_num/01..06.de
 chambers, Markov convergence, and Phase S4 TCO / bump-arena reclamation) are live-verified on every test run.
 
 #aod-paragraph("Falsification.")
-Any observer side effect altering carrier coordinates, shedding counts, `0_H` lanes, or BigTrit digests,
-or any non-zero backtrack count in `stdlib::num::chamber` or `stdlib::num::markov`, immediately breaks
-`r0.digest == r1.digest == r2.digest == r4.digest` inside `aod_manual_data check` and `aod_manual_verify`.
+Any observer side effect altering committed carrier edges (`e_on.committed_edges != e_off.committed_edges`),
+carrier coordinates, shedding counts, `0_H` lanes, or BigTrit digests, or any non-zero backtrack count in
+`stdlib::num::chamber` or `stdlib::num::markov`, immediately fails `aod_manual_data check` and `aod_manual_verify`.

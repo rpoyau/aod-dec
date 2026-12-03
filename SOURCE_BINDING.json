@@ -253,6 +253,53 @@
         "tools/selfhost/aod_manual_data.dec",
         "tools/selfhost/aod_manual_verify.dec"
       ]
+    },
+    {
+      "id": "P11@793df4a",
+      "stage": "P11",
+      "status": "DEV_UNSTABLE_INTEGRATION_HEAD",
+      "pr_numbers": [65],
+      "repository": "rpoyau/aod",
+      "ref_name": "dev",
+      "canonical_version": "v41.02",
+      "commit": "793df4a3c78e2c72315840f44582f1b19f918bb2",
+      "tree": "2867facac59529ea321300d66e4a87926239e279",
+      "base_commit_binding": "812d01237ddaac9a4a11518f41687ecae3564eba",
+      "upstream_artifacts": [
+        {
+          "upstream_path": "typst/lib/main_registry.json",
+          "sha256": "27da2c503a1b5fafbcf27d13012bb85a6fe9c1cd597865c6872f30ed760d1b58"
+        },
+        {
+          "upstream_path": "typst/lib/aod_schema.typ",
+          "sha256": "8c104f8b0b031a1a032c7db2b117e3181caf2e2dffd11176671c4c9dc1812e1b"
+        },
+        {
+          "upstream_path": "manual/engine/vectors/rational_core.jsonl",
+          "sha256": "95baaaa79623c3ec1b14c724593fa02a06179abe617f4224b1571e086316e62d"
+        },
+        {
+          "upstream_path": "manual/engine/vectors/symbolic_and_display.jsonl",
+          "sha256": "47a26be8abd0e64102a58e22e273e219ded36867a29dac5dd004a7f913a143bb"
+        },
+        {
+          "upstream_path": "manual/engine/sectors/cluster_sadar.py",
+          "sha256": "4e8146ae232e632ade063117f5e88f50e16acfd1b9908bc6c36003c0119df0a2"
+        },
+        {
+          "upstream_path": "manual/data/boundary_sadar/heavy_metals_frg_awareness_shells.csv",
+          "sha256": "3e84b851f4c743c844ddd221165aa1661f73759a0cae33a477a84fba36aa29dc"
+        }
+      ],
+      "paired_selfhost_modules": [
+        "stdlib/num/wavelet.dec",
+        "stdlib/num/chamber.dec",
+        "stdlib/num/cluster_sadar.dec",
+        "manual_examples/11_apparatus_opposing_sensors.dec",
+        "manual_examples/12_cluster_sadar_packets_shells.dec",
+        "tools/selfhost/aod_manual_data.dec",
+        "tools/selfhost/aod_manual_verify.dec"
+      ]
     }
   ],
   "historical_bindings": [

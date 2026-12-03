@@ -3,7 +3,7 @@
 = Scale-Invariant Cluster SADAR API, Self-Hosted Tools, and Fixture Index <sec:api-reference>
 
 #aod-paragraph("Setup.")
-This chapter documents the `P10@812d012` pure-`num` extension module `stdlib/num/cluster_sadar.dec`
+This chapter documents the Phase 7 pure-`num` extension module `stdlib/num/cluster_sadar.dec`
 (extracted directly by self-hosted `stage2` `tools/selfhost/aod_docgen.dec`), the eight standalone static
 libc-free ELF64 toolchain executables under `tools/selfhost/`, and all twelve migrated pure-`num` Manual
 fixtures under `manual_examples/01..12`. The seven core Phase S1--S4 modules (`q4`, `wavelet`, `support`,
@@ -11,13 +11,13 @@ fixtures under `manual_examples/01..12`. The seven core Phase S1--S4 modules (`q
 
 == Module `stdlib/num/cluster_sadar.dec` <sec:num-api-cluster-sadar>
 
-Source SHA-256: `b8d24e21047f0945144e0f5d166e95f806bab3a1d8bf761cb98d91379f75d988` (13 consts, 3 enums, 8 structs, 30 decs).
+Source SHA-256: `f39d4bb424143c45843a1365a360687b65311b38f4c01e6cebacbc7cd4afd8bf` (16 consts, 4 enums, 11 structs, 36 decs).
 
 #block(width: 100%)[
-  #set text(size: 8.1pt)
+  #set text(size: 8.0pt)
   #set par(justify: false)
   #table(
-    columns: (9%, 29%, 62%),
+    columns: (8%, 34%, 58%),
     align: (left, left, left),
     toprule,
     [*Kind*], [*Symbol*], [*Declaration*],
@@ -35,21 +35,30 @@ Source SHA-256: `b8d24e21047f0945144e0f5d166e95f806bab3a1d8bf761cb98d91379f75d98
     [`const`], [`GATE_HOLD_SPIN_MULTIPLET`], [`const GATE_HOLD_SPIN_MULTIPLET: bytes = b"HOLD_UNCALIBRATED_Q4_SPIN_MULTIPLET_MAP"`],
     [`const`], [`GATE_HOLD_PRIMARY_SOURCE`], [`const GATE_HOLD_PRIMARY_SOURCE: bytes = b"HOLD_PRIMARY_SOURCE_TRANSCRIPTION"`],
     [`const`], [`GATE_SOLAR_O0_SEPARATE`], [`const GATE_SOLAR_O0_SEPARATE: bytes = b"PRESERVED_SEPARATE_IN_RC040"`],
+    [`const`], [`GATE_HOLD_CORE_MASS_OCTAVE`], [`const GATE_HOLD_CORE_MASS_OCTAVE: bytes = b"HOLD_UNFOLDED_CORE_SHELL_MASS_OCTAVE"`],
+    [`const`], [`GATE_HOLD_MATTER_I_CHAIN`], [`const GATE_HOLD_MATTER_I_CHAIN: bytes = b"HOLD_MATTER_I_FULL_NUCLEAR_CHAIN_WITNESS"`],
+    [`const`], [`GATE_HOLD_MATTER_I_CLOCK`], [`const GATE_HOLD_MATTER_I_CLOCK: bytes = b"HOLD_MATTER_I_EXTERNAL_CLOCK_TRANSCRIPTION"`],
     [`enum`], [`PacketSeatMode`], [`enum PacketSeatMode`],
     [`enum`], [`PacketOutcome`], [`enum PacketOutcome`],
     [`enum`], [`ShellRegime`], [`enum ShellRegime`],
+    [`enum`], [`HeavyMetalRegime`], [`enum HeavyMetalRegime`],
     [`struct`], [`TickInterval`], [`struct TickInterval`],
+    [`struct`], [`BoundaryCrossingWindow`], [`struct BoundaryCrossingWindow`],
     [`struct`], [`WaveletPacketAudit`], [`struct WaveletPacketAudit`],
     [`struct`], [`RecipientKickAudit`], [`struct RecipientKickAudit`],
+    [`struct`], [`WitnessedWalkKickAudit`], [`struct WitnessedWalkKickAudit`],
     [`struct`], [`ClusterSadarRecord`], [`struct ClusterSadarRecord`],
     [`struct`], [`InternalLegAudit`], [`struct InternalLegAudit`],
     [`struct`], [`TetratrionDecayAudit`], [`struct TetratrionDecayAudit`],
     [`struct`], [`EnclosureParityRow`], [`struct EnclosureParityRow`],
     [`struct`], [`CadenceShellAudit`], [`struct CadenceShellAudit`],
+    [`struct`], [`HeavyMetalFrgRecord`], [`struct HeavyMetalFrgRecord`],
     [`dec`], [`cs_min`], [`dec cs_min(a: num, b: num) -> num`],
     [`dec`], [`cs_max`], [`dec cs_max(a: num, b: num) -> num`],
+    [`dec`], [`eval_crossing_window`], [`dec eval_crossing_window(inward_count: num, outward_count: num, certified_bip_count: num, active_trits: num) -> BoundaryCrossingWindow`],
     [`dec`], [`is_valid_packet_byte`], [`dec is_valid_packet_byte(c: num) -> bool`],
     [`dec`], [`validate_packet_symbols_loop`], [`dec validate_packet_symbols_loop(s: bytes, pos: num, n: num) -> bool`],
+    [`dec`], [`validate_intervals_loop`], [`dec validate_intervals_loop(ivs: [TickInterval], idx: num, n: num) -> bool`],
     [`dec`], [`count_byte_loop`], [`dec count_byte_loop(s: bytes, target: num, pos: num, n: num, acc: num) -> num`],
     [`dec`], [`count_byte`], [`dec count_byte(s: bytes, target: num) -> num`],
     [`dec`], [`burn_dwell_len_loop`], [`dec burn_dwell_len_loop(s: bytes, keep_single_dwell: bool, pos: num, n: num, prev_zero: bool, acc: num) -> num`],
@@ -59,16 +68,20 @@ Source SHA-256: `b8d24e21047f0945144e0f5d166e95f806bab3a1d8bf761cb98d91379f75d98
     [`dec`], [`max_iv_end_loop`], [`dec max_iv_end_loop(ivs: [TickInterval], idx: num, n: num, cur: num) -> num`],
     [`dec`], [`count_union_ticks_loop`], [`dec count_union_ticks_loop(ivs: [TickInterval], t: num, hi: num, acc: num) -> num`],
     [`dec`], [`eval_all_scale_packet`], [`dec eval_all_scale_packet(rank: num, seat_mode: PacketSeatMode, symbols: bytes, keep_single_dwell: bool, intervals: [TickInterval], c3: num, c_close: num, p_pair_standing: num, chi_a: num, chi_b: num, scale_factor: num) -> WaveletPacketAudit`],
-    [`dec`], [`eval_reflect_kick`], [`dec eval_reflect_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, sadar_in: num, chi_before: num) -> RecipientKickAudit`],
-    [`dec`], [`eval_up_kick`], [`dec eval_up_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, sadar_in: num, chi_before: num) -> RecipientKickAudit`],
-    [`dec`], [`eval_down_kick`], [`dec eval_down_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, sadar_in: num, chi_before: num) -> RecipientKickAudit`],
-    [`dec`], [`eval_chiral_flip_kick`], [`dec eval_chiral_flip_kick(packet_in: num, sadar_in: num, chi_before: num, core_rd: num, carrier_rd: num) -> RecipientKickAudit`],
+    [`dec`], [`eval_reflect_kick`], [`dec eval_reflect_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, q_sadar: num, chi_before: num) -> RecipientKickAudit`],
+    [`dec`], [`eval_up_kick`], [`dec eval_up_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, q_sadar: num, chi_before: num) -> RecipientKickAudit`],
+    [`dec`], [`eval_down_kick`], [`dec eval_down_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, q_sadar: num, chi_before: num) -> RecipientKickAudit`],
+    [`dec`], [`eval_chiral_flip_kick`], [`dec eval_chiral_flip_kick(packet_in: num, q_sadar: num, chi_before: num, core_rd: num, carrier_rd: num) -> RecipientKickAudit`],
     [`dec`], [`eval_open_duon_pass`], [`dec eval_open_duon_pass(shell_m: num, packet_in: num, chi_before: num) -> RecipientKickAudit`],
+    [`dec`], [`eval_witnessed_walk_kick`], [`dec eval_witnessed_walk_kick(pre_bips: num, seat_coupled: bool, post_bips: num, shell_m: num, target_n: num, packet_in: num, q_sadar: num, chi_before: num) -> WitnessedWalkKickAudit`],
     [`dec`], [`eval_coord0_cluster`], [`dec eval_coord0_cluster(a: num, b: num, c: num, enclosure_l: num, hinges: num) -> ClusterSadarRecord`],
     [`dec`], [`eval_internal_leg`], [`dec eval_internal_leg(rd_lo: num, rd_hi: num) -> InternalLegAudit`],
     [`dec`], [`eval_tetratrion_decay_and_hdt`], [`dec eval_tetratrion_decay_and_hdt(enclosure_l: num, qext_n: bytes, qext_p: bytes, qext_e: bytes) -> TetratrionDecayAudit`],
     [`dec`], [`eval_enclosure_parity_row`], [`dec eval_enclosure_parity_row(l_val: num, c3: num, carrier_rd: num) -> EnclosureParityRow`],
     [`dec`], [`eval_cadence_shell_law`], [`dec eval_cadence_shell_law(rank: num, p_num: num, q_den: num) -> CadenceShellAudit`],
+    [`dec`], [`coord0_gamma_m`], [`dec coord0_gamma_m(m: num) -> num`],
+    [`dec`], [`locate_coord0_group_loop`], [`dec locate_coord0_group_loop(z_num: num, m: num) -> num`],
+    [`dec`], [`eval_heavy_metal_frg_awareness`], [`dec eval_heavy_metal_frg_awareness(n_33: num, n_34: num, n_12: num) -> HeavyMetalFrgRecord`],
     [`dec`], [`pow10_loop`], [`dec pow10_loop(rem: num, acc: num) -> num`],
     [`dec`], [`parse_digits_loop`], [`dec parse_digits_loop(s: bytes, pos: num, hi: num, acc: num) -> num`],
     [`dec`], [`parse_digits_step`], [`dec parse_digits_step(s: bytes, pos: num, hi: num, acc: num) -> num`],
@@ -97,12 +110,12 @@ Source SHA-256: `b8d24e21047f0945144e0f5d166e95f806bab3a1d8bf761cb98d91379f75d98
       [`tools/selfhost/aod_fmt.dec`], [Idempotent canonical formatter (`check` / `write`) for pure-`num` Dec source.],
       [`tools/selfhost/aod_audit.dec`], [6-hook D.E.C. + `strict_num` static auditor and FIPS 180-4 SHA-256 attestor.],
       [`tools/selfhost/aod_docgen.dec`], [Deterministic Typst API table generator (`check` / `write`) over `stdlib/num/*.dec`.],
-      [`tools/selfhost/aod_manual_data.dec`], [Live pure-`num` witness generator emitting `/docs/manual/data/selfhost_num_witnesses.json` (chamber + $Q_4$ Markov + `RC-047..RC-051`).],
-      [`tools/selfhost/aod_manual_verify.dec`], [End-to-end `stage2` verifier (`6` S1--S4 witnesses + `12` Manual fixtures + `14` inline & `7` repo negative controls + `10` zero-raster Typst files).],
+      [`tools/selfhost/aod_manual_data.dec`], [Live pure-`num` witness generator emitting `/docs/manual/data/selfhost_num_witnesses.json` (chamber + $Q_4$ Markov + `RC-047..RC-052`).],
+      [`tools/selfhost/aod_manual_verify.dec`], [End-to-end `stage2` verifier (`6` S1--S4 witnesses + `12` Manual fixtures + `14 + 7 + 2` negative controls + `10` zero-raster Typst files).],
       [`tools/selfhost/aod_audit_pdf.dec`], [Deterministic double-build PDF SHA-256 matcher and zero-raster `/Subtype /Image` auditor.],
       [`tools/selfhost/aod_net_daemon.dec`], [Pure-`num` `aod-net` stream daemon over `/net/bus` stdio and live `AF_UNIX` sockets.],
       [`tools/selfhost/test_sys_primitives.dec`], [Live `aod::sys` syscall, SHA-256 NIST vector, and framed socket verification suite.],
-      [`manual_examples/01..12.dec`], [All `12` pure-`num` Manual fixtures (`01` ledger, `02` wavelets/DFT, `03` double-slit/saddle, `04` 4-cube/disk/moments, `05` conditional SI/`Q_ext`, `06` chamber, `07` SPARC/MAP-21, `08` awareness/Stokes/octants, `09` Higgs/SWELLS, `10` live 90-tick CSV trace, `11` 4-sensor chamber, `12` `RC-047..RC-051` cluster SADAR & shells).],
+      [`manual_examples/01..12.dec`], [All `12` pure-`num` Manual fixtures (`01` ledger, `02` wavelets/DFT, `03` double-slit/saddle, `04` 4-cube/disk/moments, `05` conditional SI/`Q_ext`, `06` chamber, `07` SPARC/MAP-21, `08` awareness/Stokes/octants, `09` Higgs/SWELLS, `10` live 90-tick CSV trace, `11` 4-sensor chamber + edge passivity, `12` `RC-047..RC-052` cluster SADAR & heavy-metal FRG).],
       bottomrule,
     )
   ],

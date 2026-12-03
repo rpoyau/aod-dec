@@ -22,11 +22,12 @@ struct WaveletSuperposition:
     standing_pressure: num
     hinge_preserved: bool
 
+# Single-support loop-current convention (`loop_cur_a == loop_cur_b`); in two-support opposing-chiral coordinates (`stdlib::num::cluster_sadar`), co-seating maps to `chi_b == -chi_a`.
 dec seat_duad:
-    (cur_a: num, cur_b: num, hinge: num) where cur_a == cur_b and cur_a != 0 and has_hinge(hinge) -> DuadRecord:
-        DuadRecord(DuadSeat::SeatedDuad, hinge, cur_a)
-    (cur_a: num, _cur_b: num, hinge: num) -> DuadRecord:
-        DuadRecord(DuadSeat::OpenDuon, hinge, cur_a)
+    (loop_cur_a: num, loop_cur_b: num, hinge: num) where loop_cur_a == loop_cur_b and loop_cur_a != 0 and has_hinge(hinge) -> DuadRecord:
+        DuadRecord(DuadSeat::SeatedDuad, hinge, loop_cur_a)
+    (loop_cur_a: num, _loop_cur_b: num, hinge: num) -> DuadRecord:
+        DuadRecord(DuadSeat::OpenDuon, hinge, loop_cur_a)
 
 dec seat_code:
     (DuadSeat::OpenDuon: DuadSeat) -> num:
