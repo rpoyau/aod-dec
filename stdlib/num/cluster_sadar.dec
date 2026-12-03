@@ -280,7 +280,11 @@ dec cs_min(a: num, b: num) -> num:
 dec cs_max(a: num, b: num) -> num:
     select(a >= b, a, b)
 
+dec cs_is_int(x: num) -> bool:
+    (x // 1) == x
+
 dec eval_crossing_window_oriented(inward_count: num, outward_count: num, normal_sign: num, chi_mu: num, hinge_flips: num, certified_bip_count: num, active_trits: num) -> OrientedCrossingWindow:
+    assert cs_is_int(inward_count) and cs_is_int(outward_count) and cs_is_int(hinge_flips) and cs_is_int(certified_bip_count) and cs_is_int(active_trits)
     assert inward_count >= 0 and outward_count >= 0 and certified_bip_count >= 0 and active_trits >= 0
     assert (normal_sign == 1 or normal_sign == -1) and (chi_mu == 1 or chi_mu == -1) and hinge_flips >= 0
     let s_net = normal_sign * (outward_count - inward_count)
@@ -335,7 +339,7 @@ dec validate_intervals_loop(ivs: [TickInterval], idx: num, n: num) -> bool:
         idx >= n,
         true,
         select(
-            ivs[idx].start >= 0 and ivs[idx].start <= ivs[idx].end and ivs[idx].end <= 4096,
+            cs_is_int(ivs[idx].start) and cs_is_int(ivs[idx].end) and ivs[idx].start >= 0 and ivs[idx].start <= ivs[idx].end and ivs[idx].end <= 4096,
             validate_intervals_loop(ivs, idx + 1, n),
             false,
         ),
@@ -414,6 +418,7 @@ dec count_union_ticks_loop(ivs: [TickInterval], t: num, hi: num, acc: num) -> nu
     )
 
 dec eval_all_scale_packet(rank: num, seat_mode: PacketSeatMode, symbols: bytes, keep_single_dwell: bool, intervals: [TickInterval], c3: num, c_close: num, p_pair_standing: num, chi_a: num, chi_b: num, scale_factor: num) -> WaveletPacketAudit:
+    assert cs_is_int(rank) and cs_is_int(c3) and cs_is_int(c_close) and cs_is_int(p_pair_standing) and cs_is_int(scale_factor)
     assert rank >= 0 and rank <= 8
     assert len(symbols) >= 1 and len(intervals) >= 1
     assert validate_packet_symbols_loop(symbols, 0, len(symbols))
@@ -466,6 +471,7 @@ dec eval_all_scale_packet(rank: num, seat_mode: PacketSeatMode, symbols: bytes, 
     )
 
 dec eval_reflect_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, q_sadar: num, chi_before: num) -> RecipientKickAudit:
+    assert cs_is_int(shell_m) and cs_is_int(target_n)
     assert shell_m >= 1 and target_n >= 1 and packet_in > 0 and q_sadar > 0 and (chi_before == -1 or chi_before == 1)
     let would_absorb = target_n > shell_m and seat_open and (packet_in == ((1 / (shell_m * shell_m)) - (1 / (target_n * target_n))))
     let would_stim_down = shell_m > target_n and seat_open and (packet_in == ((1 / (target_n * target_n)) - (1 / (shell_m * shell_m))))
@@ -497,6 +503,7 @@ dec eval_reflect_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bo
     )
 
 dec eval_up_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, q_sadar: num, chi_before: num) -> RecipientKickAudit:
+    assert cs_is_int(shell_m) and cs_is_int(target_n)
     assert shell_m >= 1 and target_n > shell_m and seat_open and q_sadar > 0
     assert chi_before == -1 or chi_before == 1
     let delta_sh = (1 / (shell_m * shell_m)) - (1 / (target_n * target_n))
@@ -527,6 +534,7 @@ dec eval_up_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, q
     )
 
 dec eval_down_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, q_sadar: num, chi_before: num) -> RecipientKickAudit:
+    assert cs_is_int(shell_m) and cs_is_int(target_n)
     assert shell_m > target_n and target_n >= 1 and seat_open and q_sadar > 0
     assert chi_before == -1 or chi_before == 1
     let delta_sh = (1 / (target_n * target_n)) - (1 / (shell_m * shell_m))
@@ -561,6 +569,7 @@ dec eval_down_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool,
     )
 
 dec eval_chiral_flip_kick(packet_in: num, q_sadar: num, chi_before: num, core_rd: num, carrier_rd: num) -> RecipientKickAudit:
+    assert cs_is_int(core_rd) and cs_is_int(carrier_rd)
     assert q_sadar > 0 and (chi_before == -1 or chi_before == 1) and core_rd > carrier_rd and carrier_rd > 0
     let word = barrier_add(chi_before, trit_shift(0_H, 1))
     assert has_hinge(word) and trit_lane(word, 0) == chi_before
@@ -607,6 +616,7 @@ dec eval_chiral_flip_kick(packet_in: num, q_sadar: num, chi_before: num, core_rd
     )
 
 dec eval_open_duon_pass(shell_m: num, packet_in: num, chi_before: num) -> RecipientKickAudit:
+    assert cs_is_int(shell_m)
     assert shell_m >= 1 and packet_in > 0 and (chi_before == -1 or chi_before == 1)
     let word = barrier_add(0_D, trit_shift(0_H, 1))
     assert has_hinge(word)
@@ -633,6 +643,7 @@ dec eval_open_duon_pass(shell_m: num, packet_in: num, chi_before: num) -> Recipi
     )
 
 dec eval_witnessed_walk_kick(pre_bips: num, seat_coupled: bool, post_bips: num, shell_m: num, target_n: num, packet_in: num, q_sadar: num, chi_before: num) -> WitnessedWalkKickAudit:
+    assert cs_is_int(pre_bips) and cs_is_int(post_bips) and cs_is_int(shell_m) and cs_is_int(target_n)
     assert pre_bips >= 2 and post_bips >= 0 and q_sadar > 0
     let k = select(
         seat_coupled,
@@ -655,6 +666,8 @@ dec eval_witnessed_walk_kick(pre_bips: num, seat_coupled: bool, post_bips: num, 
     )
 
 dec eval_matched_walk_pair(intact: WitnessedWalkKickAudit, removed: WitnessedWalkKickAudit) -> MatchedWalkOperativityAudit:
+    assert cs_is_int(intact.pre_bips) and cs_is_int(intact.post_bips) and cs_is_int(removed.pre_bips) and cs_is_int(removed.post_bips)
+    assert cs_is_int(intact.shell_before) and cs_is_int(intact.target_n)
     assert intact.seat_coupled and (not removed.seat_coupled)
     assert intact.pre_bips == removed.pre_bips
     assert intact.shell_before == removed.shell_before
@@ -695,6 +708,7 @@ dec sensor_rotor_step(st: SensorRotorState) -> SensorRotorState:
     )
 
 dec eval_sensor_recurrence_ratio(step_a: num, mod_a: num, step_b: num, mod_b: num, ticks: num) -> num:
+    assert cs_is_int(step_a) and cs_is_int(mod_a) and cs_is_int(step_b) and cs_is_int(mod_b) and cs_is_int(ticks)
     assert step_a >= 1 and mod_a >= (3 * step_a) and step_b >= 1 and mod_b >= (3 * step_b) and ticks >= 3
     let fin_a = walk(SensorRotorState(step_a, mod_a, 0, 0, 0, 0), ticks, sensor_rotor_step)
     let fin_b = walk(SensorRotorState(step_b, mod_b, 0, 0, 0, 0), ticks, sensor_rotor_step)
@@ -709,6 +723,7 @@ dec cs_lcm(a: num, b: num) -> num:
     (a // cs_gcd(a, b)) * b
 
 dec eval_coupled_rotor_demo(num_a: num, den_a: num, num_b: num, den_b: num) -> num:
+    assert cs_is_int(num_a) and cs_is_int(den_a) and cs_is_int(num_b) and cs_is_int(den_b)
     assert num_a >= 1 and den_a > num_a and num_b >= 1 and den_b > num_b
     let mod_a = 3 * den_a
     let mod_b = 3 * den_b
@@ -721,6 +736,7 @@ dec eval_coupled_rotor_demo(num_a: num, den_a: num, num_b: num, den_b: num) -> n
     eval_sensor_recurrence_ratio(num_a, mod_a, num_b, mod_b, ticks)
 
 dec eval_coord0_cluster(a: num, b: num, c: num, enclosure_l: num, hinges: num) -> ClusterSadarRecord:
+    assert cs_is_int(a) and cs_is_int(b) and cs_is_int(c) and cs_is_int(enclosure_l) and cs_is_int(hinges)
     assert a >= 1 and b >= 0 and c >= 1 and hinges >= 1
     assert enclosure_l >= 6 and enclosure_l % 2 == 0
     let pi_core = a * PI_33 + b * PI_34
@@ -775,6 +791,7 @@ dec eval_coord0_cluster(a: num, b: num, c: num, enclosure_l: num, hinges: num) -
     )
 
 dec eval_internal_leg(rd_lo: num, rd_hi: num) -> InternalLegAudit:
+    assert cs_is_int(rd_lo) and cs_is_int(rd_hi)
     assert rd_hi > rd_lo and rd_lo > 0
     let d_rd = rd_hi - rd_lo
     assert d_rd < TAU_ROTOR_CAP_4D
@@ -785,7 +802,7 @@ dec eval_internal_leg(rd_lo: num, rd_hi: num) -> InternalLegAudit:
     InternalLegAudit(rd_lo, rd_hi, d_rd, c_beat, co_beat, endo, exo)
 
 dec eval_tetratrion_decay_and_hdt(enclosure_l: num, qext_n: bytes, qext_p: bytes, qext_e: bytes) -> TetratrionDecayAudit:
-    assert enclosure_l >= 6 and enclosure_l % 2 == 0
+    assert cs_is_int(enclosure_l) and enclosure_l >= 6 and enclosure_l % 2 == 0
     let pd_34 = 7 * cs_min(RD_34, enclosure_l)
     let pd_33 = 6 * cs_min(RD_33, enclosure_l)
     let w_parent = barrier_add(0_D, trit_shift(0_H, 1))
@@ -849,6 +866,7 @@ dec eval_tetratrion_decay_and_hdt(enclosure_l: num, qext_n: bytes, qext_p: bytes
     )
 
 dec eval_enclosure_parity_row(l_val: num, c3: num, carrier_rd: num) -> EnclosureParityRow:
+    assert cs_is_int(l_val) and cs_is_int(c3) and cs_is_int(carrier_rd)
     assert l_val >= 6 and c3 > 0 and carrier_rd >= 1
     let rho = cs_min(carrier_rd, l_val)
     let pd = c3 * rho
@@ -864,6 +882,7 @@ dec eval_enclosure_parity_row(l_val: num, c3: num, carrier_rd: num) -> Enclosure
     EnclosureParityRow(l_val, is_ev, rho, pd, c_cl, d_cl, x_sh, reg)
 
 dec eval_cadence_shell_law(rank: num, p_num: num, q_den: num) -> CadenceShellAudit:
+    assert cs_is_int(p_num) and cs_is_int(q_den)
     assert (rank == 1 or rank == 2) and p_num > q_den and q_den >= 1
     let biz = p_num / q_den
     let r_cubed = biz * biz
@@ -872,7 +891,7 @@ dec eval_cadence_shell_law(rank: num, p_num: num, q_den: num) -> CadenceShellAud
     CadenceShellAudit(rank, p_num, q_den, biz, r_cubed, resid)
 
 dec coord0_gamma_m(m: num) -> num:
-    assert m >= 2
+    assert cs_is_int(m) and m >= 2
     select(m == 2, 0, (m * (m + 1)) - 6)
 
 dec locate_coord0_group_loop(z_num: num, m: num) -> num:
@@ -883,6 +902,7 @@ dec sum_const_edges_loop(rem: num, w: num, acc: num) -> num:
     select(rem <= 0, acc, sum_const_edges_loop(rem - 1, w, acc + w))
 
 dec eval_heavy_metal_frg_awareness(n_33: num, n_34: num, n_12: num) -> HeavyMetalFrgRecord:
+    assert cs_is_int(n_33) and cs_is_int(n_34) and cs_is_int(n_12)
     assert n_33 >= 7 and n_34 >= n_33 and n_12 == n_33
     let group_m = locate_coord0_group_loop(n_33, 3)
     let inner_filled = coord0_gamma_m(group_m - 1)
@@ -989,7 +1009,7 @@ dec eval_heavy_metal_frg_awareness(n_33: num, n_34: num, n_12: num) -> HeavyMeta
 dec eval_single_control_reos(n_33: num, n_34: num, n_12: num, l_2: num) -> SingleControlReosAudit:
     let base = eval_heavy_metal_frg_awareness(n_33, n_34, n_12)
     let l_1 = base.outer_enclosure_l
-    assert l_2 > l_1 and (l_2 % 2) == 0
+    assert cs_is_int(l_2) and l_2 > l_1 and (l_2 % 2) == 0
     let s_fix = base.outer_seats_s
     let rho_1 = s_fix / l_1
     let rho_2 = s_fix / l_2
