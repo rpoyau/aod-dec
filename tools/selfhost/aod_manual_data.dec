@@ -20,11 +20,15 @@ use stdlib::num::text:
     join_bytes, json_kv_str, json_kv_num
 use stdlib::num::cluster_sadar:
     GATE_HOLD_CORE_MASS_OCTAVE, GATE_HOLD_MATTER_I_CHAIN, GATE_HOLD_MATTER_I_CLOCK,
-    GATE_HOLD_PRIMARY_SOURCE, GATE_HOLD_SPIN_MULTIPLET, GATE_SOLAR_O0_SEPARATE, RD_32,
-    PacketSeatMode, TickInterval, eval_crossing_window, eval_all_scale_packet, eval_reflect_kick,
-    eval_up_kick, eval_down_kick, eval_chiral_flip_kick, eval_open_duon_pass, eval_witnessed_walk_kick,
+    GATE_HOLD_PRIMARY_SOURCE, GATE_HOLD_SPIN_MULTIPLET, GATE_QEXT_HEAVY_UNCOMPUTED,
+    GATE_SOLAR_O0_SEPARATE, RD_32,
+    PacketSeatMode, TickInterval, eval_crossing_window, eval_crossing_window_oriented,
+    eval_all_scale_packet, eval_reflect_kick,
+    eval_up_kick, eval_down_kick, eval_chiral_flip_kick, eval_open_duon_pass,
+    eval_witnessed_walk_kick, eval_matched_walk_operativity, eval_sensor_recurrence_ratio,
     eval_coord0_cluster, eval_tetratrion_decay_and_hdt,
-    eval_enclosure_parity_row, eval_cadence_shell_law, eval_heavy_metal_frg_awareness
+    eval_enclosure_parity_row, eval_cadence_shell_law, eval_heavy_metal_frg_awareness,
+    eval_matched_reos_response, eval_po210_boundary_decay_balance
 
 dec build_chamber_spec(walls: WallMode, b: Box3) -> ChamberState:
     let p336 = proton_336()
@@ -57,6 +61,7 @@ dec generate_cluster_sadar_json() -> bytes:
     let pk2 = eval_all_scale_packet(2, PacketSeatMode::SeatedDuad, b"+000H-", false, ivs0, 3, 24, 36, 1, -1, 144)
     let pk3 = eval_all_scale_packet(3, PacketSeatMode::OpenDuon, b"-00H0", true, ivs1, 3, 24, 54, -1, 0, 1728)
     let win_b = eval_crossing_window(1, 1, 1, 3)
+    let ow_hf = eval_crossing_window_oriented(1, 0, 1, 1, 1, 1, 3)
     let k_ref = eval_reflect_kick(2, 3, 1 / 10, true, 4, 1)
     let k_up = eval_up_kick(1, 2, 3 / 4, true, 6, 1)
     let k_dn = eval_down_kick(3, 2, 0, true, 5, 1)
@@ -64,11 +69,14 @@ dec generate_cluster_sadar_json() -> bytes:
     let k_ch = eval_chiral_flip_kick(549 / 1820, 4, 1, 61, 9)
     let k_sp0h = eval_chiral_flip_kick(0, 4, 1, 61, 9)
     let k_od = eval_open_duon_pass(1, 31 / 50, 1)
+    let w_int = eval_witnessed_walk_kick(2, true, 2, 3, 2, 5 / 36, 5, 1)
     let w_dec = eval_witnessed_walk_kick(2, false, 2, 3, 2, 5 / 36, 5, 1)
+    let w_pair_op = eval_matched_walk_operativity(w_int, w_dec)
     let iso_h = eval_coord0_cluster(1, 0, 1, 6, 1)
     let iso_d = eval_coord0_cluster(1, 1, 1, 6, 1)
     let iso_t = eval_coord0_cluster(1, 2, 1, 6, 1)
     let iso_t2 = eval_coord0_cluster(1, 2, 1, 6, 2)
+    let rec_dh = eval_sensor_recurrence_ratio(11, 36, 61, 210, 1260)
     let dec50 = eval_tetratrion_decay_and_hdt(6, b"939.56542194", b"938.27208943", b"0.51099895069")
     let c6 = eval_enclosure_parity_row(6, 3, RD_32)
     let c7 = eval_enclosure_parity_row(7, 3, RD_32)
@@ -82,11 +90,17 @@ dec generate_cluster_sadar_json() -> bytes:
     let r_js = eval_cadence_shell_law(2, 5, 2)
     let r_np = eval_cadence_shell_law(2, 3, 2)
     let r_ev = eval_cadence_shell_law(2, 13, 8)
+    let xe132 = eval_heavy_metal_frg_awareness(54, 78, 54)
     let yb174 = eval_heavy_metal_frg_awareness(70, 104, 70)
     let yb171 = eval_heavy_metal_frg_awareness(70, 101, 70)
+    let yb176 = eval_heavy_metal_frg_awareness(70, 106, 70)
     let pb208 = eval_heavy_metal_frg_awareness(82, 126, 82)
     let pb207 = eval_heavy_metal_frg_awareness(82, 125, 82)
+    let pb206 = eval_heavy_metal_frg_awareness(82, 124, 82)
     let po210 = eval_heavy_metal_frg_awareness(84, 126, 84)
+    let po_bal = eval_po210_boundary_decay_balance()
+    let reos_xe_yb = eval_matched_reos_response(xe132.rho_gate_outer, xe132.outer_enclosure_l, yb174.rho_gate_outer, yb174.outer_enclosure_l)
+    let reos_yb_pb = eval_matched_reos_response(yb174.rho_gate_outer, yb174.outer_seats_s, pb208.rho_gate_outer, pb208.outer_seats_s)
     join_bytes([
         b"  \"cluster_sadar_rc047_to_rc051\": {\n",
         b"    ", json_kv_str(b"rc047_ratio_r0", num_to_bytes(pk0.dimensionless_ratio)), b",\n",
@@ -98,6 +112,7 @@ dec generate_cluster_sadar_json() -> bytes:
         b"    ", json_kv_num(b"rc047_standing_r3", pk3.standing_pressure), b",\n",
         b"    ", json_kv_num(b"f1_boundary_crossings", win_b.total_crossings), b",\n",
         b"    ", json_kv_num(b"f1_boundary_signed_net", win_b.signed_net), b",\n",
+        b"    ", json_kv_num(b"f1_hinge_flip_chi_after", ow_hf.chi_after), b",\n",
         b"    ", json_kv_str(b"rc048_reflect_sadar_in", num_to_bytes(k_ref.sadar_in)), b",\n",
         b"    ", json_kv_str(b"rc048_reflect_sadar_out", num_to_bytes(k_ref.sadar_out)), b",\n",
         b"    ", json_kv_str(b"rc048_up_kick_ly_alpha", num_to_bytes(k_up.delta_shell)), b",\n",
@@ -107,7 +122,7 @@ dec generate_cluster_sadar_json() -> bytes:
         b"    ", json_kv_str(b"rc048_spont_0h_sadar_out", num_to_bytes(k_sp0h.sadar_out)), b",\n",
         b"    ", json_kv_str(b"rc048_spont_0h_shell_delta", num_to_bytes(k_sp0h.sadar_shell_delta)), b",\n",
         b"    ", json_kv_str(b"rc048_open_duon_pass", num_to_bytes(k_od.total_emitted)), b",\n",
-        b"    ", json_kv_num(b"f2_decoupled_walk_op_e", w_dec.op_e), b",\n",
+        b"    ", json_kv_num(b"f2_matched_two_arm_op_e", w_pair_op), b",\n",
         b"    ", json_kv_num(b"rc049_protium_rd", iso_h.rd_core), b",\n",
         b"    ", json_kv_str(b"rc049_protium_ly_alpha", num_to_bytes(iso_h.lyman_alpha_duad)), b",\n",
         b"    ", json_kv_num(b"rc049_protium_rotor_endo", iso_h.rotor_endo), b",\n",
@@ -121,6 +136,7 @@ dec generate_cluster_sadar_json() -> bytes:
         b"    ", json_kv_num(b"rc049_tritium_rotor_endo", iso_t.rotor_endo), b",\n",
         b"    ", json_kv_num(b"rc049_tritium_rotor_exo", iso_t.rotor_exo), b",\n",
         b"    ", json_kv_str(b"rc049_tritium_2h_ly_alpha", num_to_bytes(iso_t2.lyman_alpha_duad)), b",\n",
+        b"    ", json_kv_str(b"rc049_sensor_recurrence_dh", num_to_bytes(rec_dh)), b",\n",
         b"    ", json_kv_num(b"rc050_open_duon_pi", dec50.open_duon_pi_budget), b",\n",
         b"    ", json_kv_num(b"rc050_open_duon_rd", dec50.open_duon_rd_budget), b",\n",
         b"    ", json_kv_num(b"rc050_rotor_endo", dec50.rotor_endo_slots), b",\n",
@@ -145,25 +161,34 @@ dec generate_cluster_sadar_json() -> bytes:
         b"    ", json_kv_str(b"solar_o0_gate", GATE_SOLAR_O0_SEPARATE), b"\n",
         b"  },\n",
         b"  \"heavy_metals_rc052\": {\n",
+        b"    ", json_kv_str(b"xe132_t_val_recurrent", num_to_bytes(xe132.t_val_recurrent)), b",\n",
         b"    ", json_kv_num(b"yb174_outer_seats", yb174.outer_seats_s), b",\n",
         b"    ", json_kv_str(b"yb174_frg_screening", num_to_bytes(yb174.frg_screening_ratio)), b",\n",
         b"    ", json_kv_str(b"yb174_valence_duad", num_to_bytes(yb174.valence_s1_s2_duad)), b",\n",
-        b"    ", json_kv_str(b"yb174_reos_lambda", num_to_bytes(yb174.reos_shadow_lambda)), b",\n",
+        b"    ", json_kv_str(b"yb174_radial_occ_slope", num_to_bytes(yb174.radial_occ_slope)), b",\n",
+        b"    ", json_kv_num(b"yb174_single_edge_op", yb174.single_edge_op), b",\n",
+        b"    ", json_kv_num(b"yb174_rd_core_coord0", yb174.rd_core_coord0), b",\n",
+        b"    ", json_kv_num(b"yb176_rd_core_coord0", yb176.rd_core_coord0), b",\n",
         b"    ", json_kv_str(b"yb171_unpaired_34_contrast", num_to_bytes(yb171.unpaired_34_contrast)), b",\n",
         b"    ", json_kv_num(b"pb208_outer_seats", pb208.outer_seats_s), b",\n",
         b"    ", json_kv_str(b"pb208_frg_screening", num_to_bytes(pb208.frg_screening_ratio)), b",\n",
         b"    ", json_kv_str(b"pb208_valence_duad", num_to_bytes(pb208.valence_s1_s2_duad)), b",\n",
-        b"    ", json_kv_str(b"pb208_reos_lambda", num_to_bytes(pb208.reos_shadow_lambda)), b",\n",
+        b"    ", json_kv_str(b"pb208_radial_occ_slope", num_to_bytes(pb208.radial_occ_slope)), b",\n",
         b"    ", json_kv_str(b"pb207_unpaired_34_contrast", num_to_bytes(pb207.unpaired_34_contrast)), b",\n",
+        b"    ", json_kv_num(b"pb206_x_shedding", pb206.x_shedding), b",\n",
         b"    ", json_kv_num(b"po210_outer_seats", po210.outer_seats_s), b",\n",
         b"    ", json_kv_str(b"po210_frg_screening", num_to_bytes(po210.frg_screening_ratio)), b",\n",
         b"    ", json_kv_str(b"po210_valence_duad", num_to_bytes(po210.valence_s1_s2_duad)), b",\n",
-        b"    ", json_kv_str(b"po210_reos_lambda", num_to_bytes(po210.reos_shadow_lambda)), b",\n",
+        b"    ", json_kv_str(b"po210_radial_occ_slope", num_to_bytes(po210.radial_occ_slope)), b",\n",
         b"    ", json_kv_num(b"po210_x_shedding", po210.x_shedding), b",\n",
         b"    ", json_kv_num(b"po210_expose_top_rung", po210.expose_top_rung), b",\n",
+        b"    ", json_kv_num(b"po210_boundary_dimons_12", po_bal.boundary_dimons_12), b",\n",
+        b"    ", json_kv_str(b"reos_xe132_to_yb174_lambda", num_to_bytes(reos_xe_yb)), b",\n",
+        b"    ", json_kv_str(b"reos_yb174_to_pb208_lambda", num_to_bytes(reos_yb_pb)), b",\n",
         b"    ", json_kv_str(b"core_mass_octave_gate", GATE_HOLD_CORE_MASS_OCTAVE), b",\n",
         b"    ", json_kv_str(b"matter_i_chain_gate", GATE_HOLD_MATTER_I_CHAIN), b",\n",
-        b"    ", json_kv_str(b"matter_i_clock_gate", GATE_HOLD_MATTER_I_CLOCK), b"\n",
+        b"    ", json_kv_str(b"matter_i_clock_gate", GATE_HOLD_MATTER_I_CLOCK), b",\n",
+        b"    ", json_kv_str(b"qext_heavy_observations_gate", GATE_QEXT_HEAVY_UNCOMPUTED), b"\n",
         b"  }\n",
     ])
 

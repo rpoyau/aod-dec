@@ -21,6 +21,7 @@ const GATE_SOLAR_O0_SEPARATE: bytes = b"PRESERVED_SEPARATE_IN_RC040"
 const GATE_HOLD_CORE_MASS_OCTAVE: bytes = b"HOLD_UNFOLDED_CORE_SHELL_MASS_OCTAVE"
 const GATE_HOLD_MATTER_I_CHAIN: bytes = b"HOLD_MATTER_I_FULL_NUCLEAR_CHAIN_WITNESS"
 const GATE_HOLD_MATTER_I_CLOCK: bytes = b"HOLD_MATTER_I_EXTERNAL_CLOCK_TRANSCRIPTION"
+const GATE_QEXT_HEAVY_UNCOMPUTED: bytes = b"QEXT_OBS_RECORDED_RESIDUAL_UNCOMPUTED"
 
 enum PacketSeatMode:
     SeatedDuad
@@ -44,6 +45,7 @@ enum ShellRegime:
 enum HeavyMetalRegime:
     FrgStabilizedPairedClock
     FrgStabilizedUnpaired34Hyperfine
+    Core34ExcessOverloadOpenValence
     CeilingSaturatedExposeTopShedding
 
 struct TickInterval:
@@ -53,6 +55,20 @@ struct TickInterval:
 struct BoundaryCrossingWindow:
     inward_count: num
     outward_count: num
+    signed_net: num
+    total_crossings: num
+    certified_bip_count: num
+    has_certified_bip: bool
+    active_trits: num
+    trits_per_bip: num
+
+struct OrientedCrossingWindow:
+    inward_count: num
+    outward_count: num
+    normal_sign: num
+    chi_mu: num
+    hinge_flips: num
+    chi_after: num
     signed_net: num
     total_crossings: num
     certified_bip_count: num
@@ -105,8 +121,11 @@ struct WitnessedWalkKickAudit:
     has_observed_after: bool
     shell_before: num
     observed_shell_after: num
-    op_e: num
     kick: RecipientKickAudit
+
+struct MatchedWalkOperativityAudit:
+    has_both_observed_after: bool
+    op_e: num
 
 struct ClusterSadarRecord:
     a: num
@@ -204,6 +223,11 @@ struct HeavyMetalFrgRecord:
     outer_seats_s: num
     open_valence_gates: num
     outer_dwell_admissible: num
+    outer_paired_12_duads: num
+    outer_net_chiral_current: num
+    outer_standing_pressure: num
+    rd_core_coord0: num
+    cond_core_co_beat: num
     t_val_independent: num
     c_val_cross_return: num
     t_val_recurrent: num
@@ -215,13 +239,27 @@ struct HeavyMetalFrgRecord:
     delta_close_frg: num
     x_shedding: num
     expose_top_rung: num
+    single_edge_op: num
+    grouped_all_returns_active: num
     frg_op: num
     rho_gate_outer: num
-    reos_shadow_lambda: num
+    radial_occ_slope: num
     ring_inward_crossings: num
     ring_outward_crossings: num
     ring_net_stokes: num
     regime: HeavyMetalRegime
+
+struct Po210BoundaryDecayAudit:
+    parent_x_shedding: num
+    daughter_x_shedding: num
+    nuclear_resid_33: num
+    nuclear_resid_34: num
+    alpha_core_12: num
+    boundary_dimons_12: num
+    atom_resid_33: num
+    atom_resid_34: num
+    atom_resid_12: num
+    atom_balance_ok: bool
 
 dec cs_min(a: num, b: num) -> num:
     select(a <= b, a, b)
@@ -229,21 +267,40 @@ dec cs_min(a: num, b: num) -> num:
 dec cs_max(a: num, b: num) -> num:
     select(a >= b, a, b)
 
-dec eval_crossing_window(inward_count: num, outward_count: num, certified_bip_count: num, active_trits: num) -> BoundaryCrossingWindow:
+dec eval_crossing_window_oriented(inward_count: num, outward_count: num, normal_sign: num, chi_mu: num, hinge_flips: num, certified_bip_count: num, active_trits: num) -> OrientedCrossingWindow:
     assert inward_count >= 0 and outward_count >= 0 and certified_bip_count >= 0 and active_trits >= 0
-    let s_net = outward_count - inward_count
+    assert (normal_sign == 1 or normal_sign == -1) and (chi_mu == 1 or chi_mu == -1) and hinge_flips >= 0
+    let s_net = normal_sign * (outward_count - inward_count)
     let tot_c = inward_count + outward_count
+    let chi_out = select((hinge_flips % 2) == 0, chi_mu, -chi_mu)
     let has_bip = certified_bip_count > 0
     let rate = select(has_bip, active_trits / certified_bip_count, 0)
-    BoundaryCrossingWindow(
+    OrientedCrossingWindow(
         inward_count,
         outward_count,
+        normal_sign,
+        chi_mu,
+        hinge_flips,
+        chi_out,
         s_net,
         tot_c,
         certified_bip_count,
         has_bip,
         active_trits,
         rate,
+    )
+
+dec eval_crossing_window(inward_count: num, outward_count: num, certified_bip_count: num, active_trits: num) -> BoundaryCrossingWindow:
+    let ow = eval_crossing_window_oriented(inward_count, outward_count, 1, 1, 0, certified_bip_count, active_trits)
+    BoundaryCrossingWindow(
+        ow.inward_count,
+        ow.outward_count,
+        ow.signed_net,
+        ow.total_crossings,
+        ow.certified_bip_count,
+        ow.has_certified_bip,
+        ow.active_trits,
+        ow.trits_per_bip,
     )
 
 dec is_valid_packet_byte(c: num) -> bool:
@@ -571,7 +628,6 @@ dec eval_witnessed_walk_kick(pre_bips: num, seat_coupled: bool, post_bips: num, 
     )
     let obs_after = post_bips >= 2
     let sh_after = select(obs_after, k.shell_after, 0)
-    let op_val = select(obs_after and (not seat_coupled), 1, 0)
     WitnessedWalkKickAudit(
         pre_bips,
         post_bips,
@@ -580,9 +636,53 @@ dec eval_witnessed_walk_kick(pre_bips: num, seat_coupled: bool, post_bips: num, 
         obs_after,
         shell_m,
         sh_after,
-        op_val,
         k,
     )
+
+dec eval_matched_walk_pair(intact: WitnessedWalkKickAudit, removed: WitnessedWalkKickAudit) -> MatchedWalkOperativityAudit:
+    assert intact.seat_coupled and (not removed.seat_coupled)
+    assert intact.pre_bips == removed.pre_bips
+    assert intact.shell_before == removed.shell_before
+    assert intact.kick.packet_in == removed.kick.packet_in
+    assert intact.kick.chi_before == removed.kick.chi_before
+    assert intact.has_observed_before and removed.has_observed_before
+    let both_obs = intact.has_observed_after and removed.has_observed_after
+    let op_val = select(both_obs and (intact.observed_shell_after != removed.observed_shell_after), 1, 0)
+    MatchedWalkOperativityAudit(both_obs, op_val)
+
+dec eval_matched_walk_operativity(intact: WitnessedWalkKickAudit, removed: WitnessedWalkKickAudit) -> num:
+    let pair = eval_matched_walk_pair(intact, removed)
+    assert pair.has_both_observed_after
+    pair.op_e
+
+struct SensorRotorState:
+    step: num
+    modulus: num
+    tick: num
+    pos: num
+    last_bip_tick: num
+    bips: num
+
+dec sensor_rotor_step(st: SensorRotorState) -> SensorRotorState:
+    let next_t = st.tick + 1
+    let raw_next = st.pos + st.step
+    let wrapped = raw_next >= st.modulus
+    assert select(wrapped, (next_t - st.last_bip_tick) >= 3, true)
+    SensorRotorState(
+        st.step,
+        st.modulus,
+        next_t,
+        raw_next % st.modulus,
+        select(wrapped, next_t, st.last_bip_tick),
+        st.bips + select(wrapped, 1, 0),
+    )
+
+dec eval_sensor_recurrence_ratio(step_a: num, mod_a: num, step_b: num, mod_b: num, ticks: num) -> num:
+    assert step_a >= 1 and mod_a >= (3 * step_a) and step_b >= 1 and mod_b >= (3 * step_b) and ticks >= 3
+    let fin_a = walk(SensorRotorState(step_a, mod_a, 0, 0, 0, 0), ticks, sensor_rotor_step)
+    let fin_b = walk(SensorRotorState(step_b, mod_b, 0, 0, 0, 0), ticks, sensor_rotor_step)
+    assert fin_a.bips >= 2 and fin_b.bips >= 2
+    fin_a.bips / fin_b.bips
 
 dec eval_coord0_cluster(a: num, b: num, c: num, enclosure_l: num, hinges: num) -> ClusterSadarRecord:
     assert a >= 1 and b >= 0 and c >= 1 and hinges >= 1
@@ -743,6 +843,9 @@ dec locate_coord0_group_loop(z_num: num, m: num) -> num:
     assert m <= 12
     select(coord0_gamma_m(m) >= z_num, m, locate_coord0_group_loop(z_num, m + 1))
 
+dec sum_const_edges_loop(rem: num, w: num, acc: num) -> num:
+    select(rem <= 0, acc, sum_const_edges_loop(rem - 1, w, acc + w))
+
 dec eval_heavy_metal_frg_awareness(n_33: num, n_34: num, n_12: num) -> HeavyMetalFrgRecord:
     assert n_33 >= 7 and n_34 >= n_33 and n_12 == n_33
     let group_m = locate_coord0_group_loop(n_33, 3)
@@ -753,14 +856,31 @@ dec eval_heavy_metal_frg_awareness(n_33: num, n_34: num, n_12: num) -> HeavyMeta
     assert outer_s >= 1 and outer_s <= outer_l
     let p_gate_12 = 3 * cs_min(RD_12, outer_l)
     let kappa_ring = outer_l / (outer_l + RD_12)
-    let t_val_0 = n_33 * p_gate_12
-    let c_val_cross = -((inner_filled * p_gate_12) + (kappa_ring * ((outer_s - 1) * p_gate_12)))
+    let out_duads = outer_s // 2
+    let out_net_cur = (outer_s % 2) * p_gate_12
+    let out_stand = outer_s * p_gate_12
+    let rd_core_c0 = (n_33 * PI_33) + (n_34 * PI_34) + 1
+    let cond_core_co = rd_core_c0 / (rd_core_c0 + RD_12)
+    let t_val_0 = sum_const_edges_loop(n_33, p_gate_12, 0)
+    let inner_ret_sum = sum_const_edges_loop(inner_filled, -p_gate_12, 0)
+    let outer_peer_sum = sum_const_edges_loop(outer_s - 1, -(kappa_ring * p_gate_12), 0)
+    let c_val_cross = inner_ret_sum + outer_peer_sum
     let t_val_rec = t_val_0 + c_val_cross
     let rg8_resid = (t_val_rec - t_val_0) - c_val_cross
     assert t_val_rec > 0 and rg8_resid == 0
     let frg_screen = t_val_rec / t_val_0
     let frg_co = t_val_rec / (t_val_rec + p_gate_12)
     let val_s1_s2 = (3 / 4) * frg_co
+    let single_w = select(outer_s >= 2, -(kappa_ring * p_gate_12), -p_gate_12)
+    let t_val_minus_1 = t_val_rec - single_w
+    assert t_val_minus_1 > 0
+    let s12_minus_1 = (3 / 4) * (t_val_minus_1 / (t_val_minus_1 + p_gate_12))
+    let t_val_restored = t_val_minus_1 + single_w
+    let s12_restored = (3 / 4) * (t_val_restored / (t_val_restored + p_gate_12))
+    let single_op = select((val_s1_s2 != s12_minus_1) and (s12_restored == val_s1_s2), 1, 0)
+    let grouped_op = select(t_val_rec != t_val_0, 1, 0)
+    let frg_op = single_op
+    assert frg_op == 1 and grouped_op == 1
     let base_34_contrast = (RD_34 / (RD_34 - RD_12)) - (RD_34 / (RD_34 + RD_12))
     let unp_34_contrast = select((n_34 % 2) == 1, frg_screen * base_34_contrast, 0)
     let c6_drop = (7 * cs_min(RD_34, 6)) - (6 * cs_min(RD_33, 6))
@@ -772,23 +892,25 @@ dec eval_heavy_metal_frg_awareness(n_33: num, n_34: num, n_12: num) -> HeavyMeta
     let d_close_frg = (p_excess + p_outer_sat) - c_close_frg
     let x_sh = cs_max(0, d_close_frg)
     let tot_rungs = group_m - 2
-    let exp_rung = select(x_sh > 0, tot_rungs, 0)
-    let frg_op = select(t_val_rec != t_val_0, 1, 0)
-    assert frg_op == 1
+    let exp_rung = select((x_sh > 0) and (open_gates == 0), tot_rungs, 0)
     let rho_outer = outer_s / outer_l
     let inner_prev_l = 2 * (group_m - 1)
-    let shadow_lam = -(rho_outer - 1) / (outer_l - inner_prev_l)
+    let rad_slope = -(rho_outer - 1) / (outer_l - inner_prev_l)
     let r_in = inner_filled + outer_s
     let r_out = inner_filled + outer_s
     let r_stokes = r_in - r_out
     assert r_stokes == 0
     let reg = select(
-        x_sh > 0,
+        (x_sh > 0) and (open_gates == 0),
         HeavyMetalRegime::CeilingSaturatedExposeTopShedding,
         select(
-            (n_34 % 2) == 1,
-            HeavyMetalRegime::FrgStabilizedUnpaired34Hyperfine,
-            HeavyMetalRegime::FrgStabilizedPairedClock,
+            x_sh > 0,
+            HeavyMetalRegime::Core34ExcessOverloadOpenValence,
+            select(
+                (n_34 % 2) == 1,
+                HeavyMetalRegime::FrgStabilizedUnpaired34Hyperfine,
+                HeavyMetalRegime::FrgStabilizedPairedClock,
+            ),
         ),
     )
     HeavyMetalFrgRecord(
@@ -801,6 +923,11 @@ dec eval_heavy_metal_frg_awareness(n_33: num, n_34: num, n_12: num) -> HeavyMeta
         outer_s,
         open_gates,
         adm_outer,
+        out_duads,
+        out_net_cur,
+        out_stand,
+        rd_core_c0,
+        cond_core_co,
         t_val_0,
         c_val_cross,
         t_val_rec,
@@ -812,13 +939,44 @@ dec eval_heavy_metal_frg_awareness(n_33: num, n_34: num, n_12: num) -> HeavyMeta
         d_close_frg,
         x_sh,
         exp_rung,
+        single_op,
+        grouped_op,
         frg_op,
         rho_outer,
-        shadow_lam,
+        rad_slope,
         r_in,
         r_out,
         r_stokes,
         reg,
+    )
+
+dec eval_matched_reos_response(rho_1: num, ctrl_1: num, rho_2: num, ctrl_2: num) -> num:
+    assert ctrl_2 != ctrl_1
+    -(rho_2 - rho_1) / (ctrl_2 - ctrl_1)
+
+dec eval_po210_boundary_decay_balance() -> Po210BoundaryDecayAudit:
+    let po210 = eval_heavy_metal_frg_awareness(84, 126, 84)
+    let pb206 = eval_heavy_metal_frg_awareness(82, 124, 82)
+    let nuc_r33 = 84 - 82 - 2
+    let nuc_r34 = 126 - 124 - 2
+    let alpha_c12 = 0
+    let bnd_dim_12 = 2
+    let atom_r33 = 84 - 82 - 2 - 0
+    let atom_r34 = 126 - 124 - 2 - 0
+    let atom_r12 = 84 - 82 - alpha_c12 - bnd_dim_12
+    let ok = (nuc_r33 == 0) and (nuc_r34 == 0) and (atom_r33 == 0) and (atom_r34 == 0) and (atom_r12 == 0)
+    assert ok and (po210.x_shedding == 342) and (pb206.x_shedding == 0)
+    Po210BoundaryDecayAudit(
+        po210.x_shedding,
+        pb206.x_shedding,
+        nuc_r33,
+        nuc_r34,
+        alpha_c12,
+        bnd_dim_12,
+        atom_r33,
+        atom_r34,
+        atom_r12,
+        ok,
     )
 
 dec pow10_loop(rem: num, acc: num) -> num:

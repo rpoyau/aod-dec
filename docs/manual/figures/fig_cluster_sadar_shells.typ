@@ -40,7 +40,7 @@
         #text(size: 5.9pt)[
           #box(width: 5.5pt, height: 5.5pt, fill: luma(85), stroke: 0.35pt + black) endo / seated #h(0.16cm)
           #box(width: 5.5pt, height: 5.5pt, fill: luma(215), stroke: 0.35pt + black) exo / open-duon \
-          spont $0_H$: +#cs.rc048_spont_0h_sadar_out / #cs.rc048_spont_0h_shell_delta | walk Op=#cs.f2_decoupled_walk_op_e \
+          spont $0_H$: +#cs.rc048_spont_0h_sadar_out / #cs.rc048_spont_0h_shell_delta | 2-arm Op=#cs.f2_matched_two_arm_op_e | D/H=#cs.rc049_sensor_recurrence_dh \
           T gate: #cs.tritium_qext_gate
         ]
       ])
@@ -68,12 +68,12 @@
         place(top + left, dx: bx + 0.04cm, dy: sy-base + 0.06cm, text(size: 6.5pt)[#lbl])
       }
       #place(top + left, dx: 7.35cm, dy: 3.38cm, box(width: 6.95cm, height: 2.84cm, stroke: 0.5pt + luma(140), fill: luma(246), radius: 2pt, inset: 4.5pt)[
-        #text(size: 6.15pt)[
+        #text(size: 6.0pt)[
           *$(r_"out"/r_"in")^3 = ("biz"^(T F)_("in"|"out"))^2$ (RC-051):* Cassini #cs.rc051_cassini_r3; C/B #cs.rc051_saturn_cb_r3; Jup--Sat #cs.rc051_jup_sat_r3; Nep--Plu #cs.rc051_nep_plu_r3; Earth--Ven #cs.rc051_ear_ven_r3 \
-          *Multi-`1:2` $C_(18)$ FRG & Awareness (RC-052):* \
-          Yb ($s=#hm.yb174_outer_seats$): $sigma$=#hm.yb174_frg_screening, $lambda_kappa$=#hm.yb174_reos_lambda, Yb-171 #hm.yb171_unpaired_34_contrast \
-          Pb ($s=#hm.pb208_outer_seats$): $sigma$=#hm.pb208_frg_screening, $lambda_kappa$=#hm.pb208_reos_lambda, Pb-207 #hm.pb207_unpaired_34_contrast \
-          Po-210 ($s=#hm.po210_outer_seats$): $sigma$=#hm.po210_frg_screening, $X_"shed"=#hm.po210_x_shedding$, rung #hm.po210_expose_top_rung
+          *Rational FRG, Single-Edge Op & REOS (RC-052):* Xe-132 $T^times$=#hm.xe132_t_val_recurrent \
+          Yb ($s=#hm.yb174_outer_seats$): $sigma$=#hm.yb174_frg_screening, Yb-171 #hm.yb171_unpaired_34_contrast, Yb-176 RD=#hm.yb176_rd_core_coord0 \
+          Pb ($s=#hm.pb208_outer_seats$): $sigma$=#hm.pb208_frg_screening, Pb-207 #hm.pb207_unpaired_34_contrast, REOS=#hm.reos_yb174_to_pb208_lambda \
+          Po-210: $X_"shed"=#hm.po210_x_shedding$, rung #hm.po210_expose_top_rung, shed `1:2`=#hm.po210_boundary_dimons_12
         ]
       ])
     ]

@@ -367,6 +367,8 @@ struct CommittedEdgeRun:
     final_state: ChamberState
     digest: num
     committed_edges: bytes
+    crossing_events: bytes
+    bip_certificates: bytes
     tally: BoundaryCrossingTally
 
 struct EdgeStepCarrierAcc:
@@ -376,6 +378,8 @@ struct EdgeStepCarrierAcc:
     prev_cs: [Carrier]
     idx: num
     edge_chunks: [bytes]
+    xing_chunks: [bytes]
+    bip_chunks: [bytes]
     in_cnt: num
     out_cnt: num
     bip_cnt: num
@@ -398,6 +402,32 @@ dec encode_committed_edge_line(tick: num, c: Carrier) -> bytes:
         b"\n",
     ])
 
+dec encode_crossing_event_line(tick: num, cid: num, out_sign: num, chi_mu: num) -> bytes:
+    join_bytes([
+        num_to_bytes(tick),
+        b":",
+        num_to_bytes(cid),
+        b":",
+        num_to_bytes(out_sign),
+        b":",
+        num_to_bytes(chi_mu),
+        b"\n",
+    ])
+
+dec encode_bip_cert_line(tick: num, nc: Carrier) -> bytes:
+    join_bytes([
+        num_to_bytes(tick),
+        b":",
+        num_to_bytes(nc.id),
+        b":",
+        num_to_bytes(nc.returns),
+        b":",
+        num_to_bytes(nc.q4),
+        b":",
+        num_to_bytes(trit_lane(nc.chiral, 0)),
+        b"\n",
+    ])
+
 dec edge_carrier_fold(acc: EdgeStepCarrierAcc, nc: Carrier) -> EdgeStepCarrierAcc:
     let pc = acc.prev_cs[acc.idx]
     let line = encode_committed_edge_line(acc.tick, nc)
@@ -406,6 +436,18 @@ dec edge_carrier_fold(acc: EdgeStepCarrierAcc, nc: Carrier) -> EdgeStepCarrierAc
     let d_in = select(acc.trace_on and (not was_in) and now_in, 1, 0)
     let d_out = select(acc.trace_on and was_in and (not now_in), 1, 0)
     let d_bip = select(acc.trace_on and (nc.returns > pc.returns) and (was_in or now_in), nc.returns - pc.returns, 0)
+    let chi_mu = trit_lane(nc.chiral, 0)
+    let x1 = select(
+        d_in > 0,
+        push(acc.xing_chunks, encode_crossing_event_line(acc.tick, nc.id, -1, chi_mu)),
+        acc.xing_chunks,
+    )
+    let x2 = select(
+        d_out > 0,
+        push(x1, encode_crossing_event_line(acc.tick, nc.id, 1, chi_mu)),
+        x1,
+    )
+    let b1 = select(d_bip > 0, push(acc.bip_chunks, encode_bip_cert_line(acc.tick, nc)), acc.bip_chunks)
     EdgeStepCarrierAcc(
         acc.tick,
         acc.box3,
@@ -413,6 +455,8 @@ dec edge_carrier_fold(acc: EdgeStepCarrierAcc, nc: Carrier) -> EdgeStepCarrierAc
         acc.prev_cs,
         acc.idx + 1,
         push(acc.edge_chunks, line),
+        x2,
+        b1,
         acc.in_cnt + d_in,
         acc.out_cnt + d_out,
         acc.bip_cnt + d_bip,
@@ -423,6 +467,8 @@ struct EdgeWalkState:
     sensor: SensorRegion
     trace_on: bool
     edge_chunks: [bytes]
+    xing_chunks: [bytes]
+    bip_chunks: [bytes]
     in_cnt: num
     out_cnt: num
     bip_cnt: num
@@ -438,6 +484,8 @@ dec chamber_edge_walk_step(ws: EdgeWalkState) -> EdgeWalkState:
             ws.st.carriers,
             0,
             ws.edge_chunks,
+            ws.xing_chunks,
+            ws.bip_chunks,
             ws.in_cnt,
             ws.out_cnt,
             ws.bip_cnt,
@@ -449,6 +497,8 @@ dec chamber_edge_walk_step(ws: EdgeWalkState) -> EdgeWalkState:
         ws.sensor,
         ws.trace_on,
         folded.edge_chunks,
+        folded.xing_chunks,
+        folded.bip_chunks,
         folded.in_cnt,
         folded.out_cnt,
         folded.bip_cnt,
@@ -458,7 +508,7 @@ dec run_chamber_committed_edges(init: ChamberState, ticks: num, sensor: SensorRe
     assert ticks >= 0
     let empty_chunks: [bytes] = []
     let fin_ws = walk(
-        EdgeWalkState(init, sensor, trace_enabled, empty_chunks, 0, 0, 0),
+        EdgeWalkState(init, sensor, trace_enabled, empty_chunks, empty_chunks, empty_chunks, 0, 0, 0),
         ticks,
         chamber_edge_walk_step,
     )
@@ -468,6 +518,8 @@ dec run_chamber_committed_edges(init: ChamberState, ticks: num, sensor: SensorRe
         fin_ws.st,
         chamber_state_digest(fin_ws.st),
         join_bytes(fin_ws.edge_chunks),
+        join_bytes(fin_ws.xing_chunks),
+        join_bytes(fin_ws.bip_chunks),
         BoundaryCrossingTally(
             sensor.id,
             fin_ws.in_cnt,

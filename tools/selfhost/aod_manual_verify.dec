@@ -160,8 +160,20 @@ dec main() -> num:
         b"cs_reflect_res_down",
         b"use stdlib::num::cluster_sadar:\n    eval_reflect_kick\ndec main() -> num:\n    let _k = eval_reflect_kick(3, 2, 5 / 36, true, 5, 1)\n    0\n",
     )
-    let cs_neg_total = cs_n1 + cs_n2
-    assert cs_neg_total == 2
+    let cs_n3 = verify_neg_one(
+        stage2,
+        work_dir,
+        b"cs_mismatched_walk_prehistory",
+        b"use stdlib::num::cluster_sadar:\n    eval_witnessed_walk_kick, eval_matched_walk_operativity\ndec main() -> num:\n    let w1 = eval_witnessed_walk_kick(2, true, 2, 3, 2, 5 / 36, 5, 1)\n    let w2 = eval_witnessed_walk_kick(3, false, 2, 3, 2, 5 / 36, 5, 1)\n    let _op = eval_matched_walk_operativity(w1, w2)\n    0\n",
+    )
+    let cs_n4 = verify_neg_one(
+        stage2,
+        work_dir,
+        b"cs_under3tick_sensor_bip",
+        b"use stdlib::num::cluster_sadar:\n    eval_sensor_recurrence_ratio\ndec main() -> num:\n    let _r = eval_sensor_recurrence_ratio(2, 5, 5, 72, 20)\n    0\n",
+    )
+    let cs_neg_total = cs_n1 + cs_n2 + cs_n3 + cs_n4
+    assert cs_neg_total == 4
 
     # 4. Verify zero rasters across Manual Typst chapters
     let typ_files = [
