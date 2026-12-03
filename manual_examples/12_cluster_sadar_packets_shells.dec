@@ -6,7 +6,7 @@ use stdlib::num::cluster_sadar:
     GATE_HOLD_CORE_MASS_OCTAVE, GATE_HOLD_MATTER_I_CHAIN, GATE_HOLD_MATTER_I_CLOCK,
     GATE_HOLD_PRIMARY_SOURCE, GATE_HOLD_SPIN_MULTIPLET, GATE_QEXT_HEAVY_UNCOMPUTED,
     GATE_SOLAR_O0_SEPARATE, RD_32,
-    PacketSeatMode, PacketOutcome, ShellRegime, HeavyMetalRegime, TickInterval,
+    PacketSeatMode, PacketOutcome, ShellRegime, HeavyMetalRegime, TickInterval, cs_is_int,
     eval_crossing_window, eval_crossing_window_oriented, eval_all_scale_packet,
     eval_reflect_kick, eval_up_kick, eval_down_kick,
     eval_chiral_flip_kick, eval_open_duon_pass, eval_witnessed_walk_kick,
@@ -16,6 +16,8 @@ use stdlib::num::cluster_sadar:
     eval_single_control_reos, eval_matched_reos_response, eval_po210_boundary_decay_balance
 
 dec main() -> num:
+    assert cs_is_int(0) and cs_is_int(-4) and cs_is_int(6 / 2)
+    assert (not cs_is_int(5 / 2)) and (not cs_is_int(-3 / 2))
     # 1. RC-047 + F1: Two-Channel Shed Duad/Duon Wavelet Packets & Oriented / Chirality-Tagged Crossing Windows
     let ivs0 = [TickInterval(2, 5), TickInterval(4, 7), TickInterval(8, 10)]
     let ivs1 = [TickInterval(1, 4), TickInterval(3, 6), TickInterval(7, 9)]
