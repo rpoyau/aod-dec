@@ -11,9 +11,9 @@ use stdlib::num::cluster_sadar:
     eval_reflect_kick, eval_up_kick, eval_down_kick,
     eval_chiral_flip_kick, eval_open_duon_pass, eval_witnessed_walk_kick,
     eval_matched_walk_pair, eval_matched_walk_operativity, eval_sensor_recurrence_ratio,
-    eval_coord0_cluster, eval_internal_leg, eval_tetratrion_decay_and_hdt,
+    eval_coupled_rotor_demo, eval_coord0_cluster, eval_internal_leg, eval_tetratrion_decay_and_hdt,
     eval_enclosure_parity_row, eval_cadence_shell_law, eval_heavy_metal_frg_awareness,
-    eval_matched_reos_response, eval_po210_boundary_decay_balance
+    eval_single_control_reos, eval_matched_reos_response, eval_po210_boundary_decay_balance
 
 dec main() -> num:
     # 1. RC-047 + F1: Two-Channel Shed Duad/Duon Wavelet Packets & Oriented / Chirality-Tagged Crossing Windows
@@ -78,7 +78,7 @@ dec main() -> num:
     assert w_decoupled.has_observed_after and w_decoupled.observed_shell_after == 3 and walk_op_e == 1
     assert (not w_incomplete.has_observed_after) and (not walk_g2.has_both_observed_after)
 
-    # 3. RC-049: Coord-0 Protium / Deuterium / Tritium Shell Ladders, Live Sensor Recurrence, & Maser Gates
+    # 3. RC-049: Coord-0 Protium / Deuterium / Tritium Shell Ladders, Coupled-Rotor Demo, & Maser Gates
     let h1 = eval_coord0_cluster(1, 0, 1, 6, 1)
     let d2 = eval_coord0_cluster(1, 1, 1, 6, 1)
     let t3 = eval_coord0_cluster(1, 2, 1, 6, 1)
@@ -89,9 +89,10 @@ dec main() -> num:
     assert t3_h2.rd_core == 168 and t3_h2.co_chiral_beat == 56 / 59 and t3_h2.lyman_alpha_duad == 42 / 59
     assert (d2.co_chiral_beat / h1.co_chiral_beat) == 385 / 366
     assert (t3.co_chiral_beat / h1.co_chiral_beat) == 5845 / 5368
-    let sensor_rec_intra = eval_sensor_recurrence_ratio(3, 32, 5, 72, 288)
-    let sensor_rec_dh = eval_sensor_recurrence_ratio(11, 36, 61, 210, 1260)
+    let sensor_rec_intra = eval_coupled_rotor_demo(3, 16, 5, 36)
+    let sensor_rec_dh = eval_coupled_rotor_demo(11, 12, 61, 70)
     assert sensor_rec_intra == 27 / 20 and sensor_rec_dh == 385 / 366
+    assert eval_sensor_recurrence_ratio(3, 32, 5, 72, 288) == 27 / 20
     let leg_pn = eval_internal_leg(61, 137)
     let leg_hd = eval_internal_leg(61, 99)
     let leg_dt = eval_internal_leg(99, 167)
@@ -125,7 +126,7 @@ dec main() -> num:
     assert cassini.radius_ratio_cubed == 4 and sat_cb.radius_ratio_cubed == 9
     assert jup_sat.radius_ratio_cubed == 25 / 4 and nep_plu.radius_ratio_cubed == 9 / 4 and ear_ven.radius_ratio_cubed == 169 / 64
 
-    # 6. RC-052: Generalized Rational Multi-1:2 FRG, Single-Edge Op_e, Two-Execution REOS, & Po-210 Stoichiometry
+    # 6. RC-052: Generalized Rational Multi-1:2 FRG, Occupancy Single-Edge Sensitivity, Fixed-Species REOS, & Po-210 Stoichiometry
     let xe132 = eval_heavy_metal_frg_awareness(54, 78, 54)
     let yb174 = eval_heavy_metal_frg_awareness(70, 104, 70)
     let yb171 = eval_heavy_metal_frg_awareness(70, 101, 70)
@@ -136,13 +137,17 @@ dec main() -> num:
     let po210 = eval_heavy_metal_frg_awareness(84, 126, 84)
     let pb_overload = eval_heavy_metal_frg_awareness(82, 149, 82)
     let po_bal = eval_po210_boundary_decay_balance()
+    let sc_xe = eval_single_control_reos(54, 78, 54, 18)
+    let sc_yb = eval_single_control_reos(70, 104, 70, 20)
+    let sc_pb = eval_single_control_reos(82, 126, 82, 20)
+    let sc_po = eval_single_control_reos(84, 126, 84, 20)
     let reos_xe_yb = eval_matched_reos_response(xe132.rho_gate_outer, xe132.outer_enclosure_l, yb174.rho_gate_outer, yb174.outer_enclosure_l)
     let reos_yb_pb = eval_matched_reos_response(yb174.rho_gate_outer, yb174.outer_seats_s, pb208.rho_gate_outer, pb208.outer_seats_s)
     assert xe132.t_val_recurrent == 1404 / 25 and xe132.single_edge_op == 1
     assert yb174.frg_screening_ratio == 1 / 35 and yb174.valence_s1_s2_duad == 1 / 2 and yb174.radial_occ_slope == 7 / 18
     assert yb174.unpaired_34_contrast == 0 and yb171.unpaired_34_contrast == 1233 / 327040
     assert yb176.unpaired_34_contrast == 0 and yb174.rd_core_coord0 == 9173 and yb176.rd_core_coord0 == 9309
-    assert yb176.cond_core_co_beat != yb174.cond_core_co_beat
+    assert (yb176.cond_core_co_beat - yb174.cond_core_co_beat) == 102 / 7129823
     assert pb208.frg_screening_ratio == 3 / 41 and pb208.valence_s1_s2_duad == 9 / 14 and pb208.radial_occ_slope == 1 / 18
     assert pb208.unpaired_34_contrast == 0 and pb207.unpaired_34_contrast == 3699 / 383104
     assert yb174.x_shedding == 0 and pb208.x_shedding == 0 and pb206.x_shedding == 0
@@ -150,6 +155,8 @@ dec main() -> num:
     assert pb_overload.open_valence_gates == 2 and pb_overload.x_shedding > 0 and pb_overload.expose_top_rung == 0
     assert pb_overload.regime == HeavyMetalRegime::Core34ExcessOverloadOpenValence
     assert po_bal.atom_balance_ok and po_bal.boundary_dimons_12 == 2 and po_bal.alpha_core_12 == 0
+    assert sc_xe.reos_lambda_rho == 1 / 72 and sc_yb.reos_lambda_rho == 1 / 90 and sc_pb.reos_lambda_rho == 2 / 45
+    assert sc_po.reos_lambda_rho == 1 / 20 and sc_po.reos_lambda_shedding == 171
     assert reos_xe_yb == 1 / 72 and reos_yb_pb == -1 / 18
 
     emit p3.dimensionless_ratio

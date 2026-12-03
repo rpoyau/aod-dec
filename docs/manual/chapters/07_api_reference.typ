@@ -11,13 +11,13 @@ fixtures under `manual_examples/01..12`. The seven core Phase S1--S4 modules (`q
 
 == Module `stdlib/num/cluster_sadar.dec` <sec:num-api-cluster-sadar>
 
-Source SHA-256: `623df3ed7d2b1155943666ffc8d2d93d45aa04de375e3eab552a7598af8c1d1a` (17 consts, 4 enums, 15 structs, 44 decs).
+Source SHA-256: `89fbbd0e1fd892df22d74909bd1ecbe99844470027a523dfbf3ad48e8a417666` (17 consts, 4 enums, 16 structs, 48 decs).
 
 #block(width: 100%)[
   #set text(size: 8.0pt)
   #set par(justify: false)
   #table(
-    columns: (8%, 34%, 58%),
+    columns: (8%, 36%, 56%),
     align: (left, left, left),
     toprule,
     [*Kind*], [*Symbol*], [*Declaration*],
@@ -56,6 +56,7 @@ Source SHA-256: `623df3ed7d2b1155943666ffc8d2d93d45aa04de375e3eab552a7598af8c1d1
     [`struct`], [`EnclosureParityRow`], [`struct EnclosureParityRow`],
     [`struct`], [`CadenceShellAudit`], [`struct CadenceShellAudit`],
     [`struct`], [`HeavyMetalFrgRecord`], [`struct HeavyMetalFrgRecord`],
+    [`struct`], [`SingleControlReosAudit`], [`struct SingleControlReosAudit`],
     [`struct`], [`Po210BoundaryDecayAudit`], [`struct Po210BoundaryDecayAudit`],
     [`dec`], [`cs_min`], [`dec cs_min(a: num, b: num) -> num`],
     [`dec`], [`cs_max`], [`dec cs_max(a: num, b: num) -> num`],
@@ -84,6 +85,9 @@ Source SHA-256: `623df3ed7d2b1155943666ffc8d2d93d45aa04de375e3eab552a7598af8c1d1
     [`struct`], [`SensorRotorState`], [`struct SensorRotorState`],
     [`dec`], [`sensor_rotor_step`], [`dec sensor_rotor_step(st: SensorRotorState) -> SensorRotorState`],
     [`dec`], [`eval_sensor_recurrence_ratio`], [`dec eval_sensor_recurrence_ratio(step_a: num, mod_a: num, step_b: num, mod_b: num, ticks: num) -> num`],
+    [`dec`], [`cs_gcd`], [`dec cs_gcd(a: num, b: num) -> num`],
+    [`dec`], [`cs_lcm`], [`dec cs_lcm(a: num, b: num) -> num`],
+    [`dec`], [`eval_coupled_rotor_demo`], [`dec eval_coupled_rotor_demo(num_a: num, den_a: num, num_b: num, den_b: num) -> num`],
     [`dec`], [`eval_coord0_cluster`], [`dec eval_coord0_cluster(a: num, b: num, c: num, enclosure_l: num, hinges: num) -> ClusterSadarRecord`],
     [`dec`], [`eval_internal_leg`], [`dec eval_internal_leg(rd_lo: num, rd_hi: num) -> InternalLegAudit`],
     [`dec`], [`eval_tetratrion_decay_and_hdt`], [`dec eval_tetratrion_decay_and_hdt(enclosure_l: num, qext_n: bytes, qext_p: bytes, qext_e: bytes) -> TetratrionDecayAudit`],
@@ -93,6 +97,7 @@ Source SHA-256: `623df3ed7d2b1155943666ffc8d2d93d45aa04de375e3eab552a7598af8c1d1
     [`dec`], [`locate_coord0_group_loop`], [`dec locate_coord0_group_loop(z_num: num, m: num) -> num`],
     [`dec`], [`sum_const_edges_loop`], [`dec sum_const_edges_loop(rem: num, w: num, acc: num) -> num`],
     [`dec`], [`eval_heavy_metal_frg_awareness`], [`dec eval_heavy_metal_frg_awareness(n_33: num, n_34: num, n_12: num) -> HeavyMetalFrgRecord`],
+    [`dec`], [`eval_single_control_reos`], [`dec eval_single_control_reos(n_33: num, n_34: num, n_12: num, l_2: num) -> SingleControlReosAudit`],
     [`dec`], [`eval_matched_reos_response`], [`dec eval_matched_reos_response(rho_1: num, ctrl_1: num, rho_2: num, ctrl_2: num) -> num`],
     [`dec`], [`eval_po210_boundary_decay_balance`], [`dec eval_po210_boundary_decay_balance() -> Po210BoundaryDecayAudit`],
     [`dec`], [`pow10_loop`], [`dec pow10_loop(rem: num, acc: num) -> num`],
@@ -124,7 +129,7 @@ Source SHA-256: `623df3ed7d2b1155943666ffc8d2d93d45aa04de375e3eab552a7598af8c1d1
       [`tools/selfhost/aod_audit.dec`], [6-hook D.E.C. + `strict_num` static auditor and FIPS 180-4 SHA-256 attestor.],
       [`tools/selfhost/aod_docgen.dec`], [Deterministic Typst API table generator (`check` / `write`) over `stdlib/num/*.dec`.],
       [`tools/selfhost/aod_manual_data.dec`], [Live pure-`num` witness generator emitting `/docs/manual/data/selfhost_num_witnesses.json` (chamber + $Q_4$ Markov + `RC-047..RC-052`).],
-      [`tools/selfhost/aod_manual_verify.dec`], [End-to-end `stage2` verifier (`6` S1--S4 witnesses + `12` Manual fixtures + `14 + 7 + 4` negative controls + `10` zero-raster Typst files).],
+      [`tools/selfhost/aod_manual_verify.dec`], [End-to-end `stage2` verifier (`6` S1--S4 witnesses + `12` Manual fixtures + `14 + 7 + 5` negative controls + `10` zero-raster Typst files).],
       [`tools/selfhost/aod_audit_pdf.dec`], [Deterministic double-build PDF SHA-256 matcher and zero-raster `/Subtype /Image` auditor.],
       [`tools/selfhost/aod_net_daemon.dec`], [Pure-`num` `aod-net` stream daemon over `/net/bus` stdio and live `AF_UNIX` sockets.],
       [`tools/selfhost/test_sys_primitives.dec`], [Live `aod::sys` syscall, SHA-256 NIST vector, and framed socket verification suite.],

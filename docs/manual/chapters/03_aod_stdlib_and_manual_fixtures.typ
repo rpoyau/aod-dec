@@ -92,11 +92,15 @@ equations (#aod-cite("aod-manual-v41")) and execute without Rust or floats on `s
    $r = 1..2$ Shells, and Generalized Heavy-Metal FRG + Awareness (`12_cluster_sadar_packets_shells.dec`):* Mirrors
    upstream `RC-047..RC-052` directly in `stdlib/num/cluster_sadar.dec` and populates #tabref("tab:live-cluster-sadar")
    and #figref("fig:cluster-sadar-shells") live from `/docs/manual/data/selfhost_num_witnesses.json`, separating
-   observer boundary convention (`normal_sign`) from intrinsic `0_H` hinge chirality (`chi_mu`), enforcing two-arm
-   matched-intervention walk operativity (`eval_matched_walk_operativity`), executing live integer-tick sensor
-   recurrence (`385/366` and `27/20`), generalizing rational `T_val^x` to `Xe-132` (`1404/25`), verifying `Po-210`
-   three-channel atom stoichiometry `(84,126,84) -> (82,124,82) + (2,2,0) + (0,0,2)`, and quarantining external
-   `Yb`/`Pb`/`Po` measurements with uncomputed residuals (#aod-cite("hellwig-hydrogen-1970, wineland-deuterium-1972, banerjee-yb-2003, moscatelli-pb-1982, ensdf-po210")).
+   observer boundary convention (`normal_sign`) from intrinsic `0_H` hinge chirality (`chi_mu`), enforcing matched-arm
+   `target_n` and `q_sadar` equality in two-arm walk operativity (`eval_matched_walk_pair`), deriving LCM coupled-rotor
+   demos (`eval_coupled_rotor_demo`, `385/366` and `27/20`), binding the rational FRG value map
+   (#mainequation("main:eq:frg-value-map")) for `Xe-132` (`1404/25`) and conditional even--even
+   $""^(176)"Yb" - ""^(174)"Yb"$ shift `102/7129823`, distinguishing fixed-species single-control REOS
+   (`eval_single_control_reos`) from cross-species finite differences (`eval_matched_reos_response`),
+   verifying declared `Po-210` stoichiometric atom balance `(84,126,84) -> (82,124,82) + (2,2,0) + (0,0,2)`, and
+   quarantining external `Yb` ($F' = 3/2$ at `+833.24(75) MHz`, $F' = 1/2$ at `+1152.86(60) MHz`), `Pb`, and `Po`
+   measurements with uncomputed residuals (#aod-cite("hellwig-hydrogen-1970, wineland-deuterium-1972, banerjee-yb-2003, moscatelli-pb-1982, kondev-nds-2025, basunia-nds-2014")).
 
 #figure(
   kind: table,
@@ -111,11 +115,11 @@ equations (#aod-cite("aod-manual-v41")) and execute without Rust or floats on `s
       [*Upstream Vector*], [*Exact `stage2` Output*], [*Scope & Provenance Gate*],
       midrule,
       [`RC-047` Two-channel packets ($r=0..3$)], [ratio #raw(_cs.rc047_ratio_r0), $P_"scaled" = #_cs.rc047_p_scaled_r0 .. #_cs.rc047_p_scaled_r3$, duad stand #_cs.rc047_standing_r2, duon stand #_cs.rc047_standing_r3, xings #_cs.f1_boundary_crossings (net #_cs.f1_boundary_signed_net, flip $chi'$=#_cs.f1_hinge_flip_chi_after)], [Seated duads ($E_2^(plus.minus)$) burn optional dwell; open duons ($E_2^0$) retain `0_D`; `F1` separates observer normal convention from `0_H` hinge chirality.],
-      [`RC-048` 11-event outward-normal kicks], [reflect (#raw(_cs.rc048_reflect_sadar_in), +#raw(_cs.rc048_reflect_sadar_out)), Ly$alpha$ #raw(_cs.rc048_up_kick_ly_alpha), stim #raw(_cs.rc048_down_kick_stim_total), spont `0_H` (+#raw(_cs.rc048_spont_0h_sadar_out), #raw(_cs.rc048_spont_0h_shell_delta)), 2-arm `Op`=#_cs.f2_matched_two_arm_op_e], [Fixed outward normal $hat(n)_"out"$ unifies Python/Rust/Dec push--pull signs; two-arm `eval_matched_walk_operativity` rejects single-arm `Op`.],
-      [`RC-049` H / D / T shell ladders], [H: RD=#_cs.rc049_protium_rd (Ly$alpha$ #raw(_cs.rc049_protium_ly_alpha), #_cs.rc049_protium_rotor_endo/#_cs.rc049_protium_rotor_exo); D: RD=#_cs.rc049_deuterium_rd (Ly$alpha$ #raw(_cs.rc049_deuterium_ly_alpha), rec #raw(_cs.rc049_sensor_recurrence_dh)); T: RD=#_cs.rc049_tritium_rd (Ly$alpha$ #raw(_cs.rc049_tritium_ly_alpha))], [Live 1,260-tick sensor rotor walk reduces `385/366`; #text(size: 6.2pt)[#_wrap-gate(_cs.tritium_qext_gate)]; #text(size: 6.2pt)[#_wrap-gate(_cs.spin_multiplet_gate)].],
+      [`RC-048` 11-event outward-normal kicks], [reflect (#raw(_cs.rc048_reflect_sadar_in), +#raw(_cs.rc048_reflect_sadar_out)), Ly$alpha$ #raw(_cs.rc048_up_kick_ly_alpha), stim #raw(_cs.rc048_down_kick_stim_total), spont `0_H` (+#raw(_cs.rc048_spont_0h_sadar_out), #raw(_cs.rc048_spont_0h_shell_delta)), 2-arm `Op`=#_cs.f2_matched_two_arm_op_e], [Fixed outward normal $hat(n)_"out"$ unifies Python/Rust/Dec push--pull signs; `eval_matched_walk_pair` enforces matched `target_n` and `q_sadar`.],
+      [`RC-049` H / D / T shell ladders], [H: RD=#_cs.rc049_protium_rd (Ly$alpha$ #raw(_cs.rc049_protium_ly_alpha), #_cs.rc049_protium_rotor_endo/#_cs.rc049_protium_rotor_exo), D: RD=#_cs.rc049_deuterium_rd (Ly$alpha$ #raw(_cs.rc049_deuterium_ly_alpha), rotor #raw(_cs.rc049_sensor_recurrence_dh)), T: RD=#_cs.rc049_tritium_rd (Ly$alpha$ #raw(_cs.rc049_tritium_ly_alpha))], [Dynamic LCM coupled-rotor demo reduces `385/366`, #text(size: 6.2pt)[#_wrap-gate(_cs.tritium_qext_gate)], #text(size: 6.2pt)[#_wrap-gate(_cs.spin_multiplet_gate)].],
       [`RC-050` `3:4 -> 3:3` decay & stability], [$Delta Pi_"duon" = #_cs.rc050_open_duon_pi$, $Delta R D_"duon" = #_cs.rc050_open_duon_rd$, rotor #raw(_cs.rc050_visible_frac) seated vs #raw(_cs.rc050_open_duon_frac) $E_2^0$, $Q_beta = $ #raw(_cs.rc050_qext_qbeta_mev)], [Matches Tau Stage 2 (`RC-027`); D (`RD=99<137`) fusion-stabilized; T (`RD=167>137`) both channels active.],
       [`RC-051` Conditional rings & orbits], [$C_6..C_(12)$ shed (#_cs.rc051_shed_c6,#_cs.rc051_shed_c7,#_cs.rc051_shed_c8,#_cs.rc051_shed_c9,#_cs.rc051_shed_c10,#_cs.rc051_shed_c11,#_cs.rc051_shed_c12); $(r_"out"/r_"in")^3$: Cassini #raw(_cs.rc051_cassini_r3), C/B #raw(_cs.rc051_saturn_cb_r3), Jup--Sat #raw(_cs.rc051_jup_sat_r3), Nep--Plu #raw(_cs.rc051_nep_plu_r3), Earth--Ven #raw(_cs.rc051_ear_ven_r3)], [Conditional Ditrion (`RD=21`) cadence-shell fixture; Solar O0 gate #text(size: 6.2pt)[#_wrap-gate(_cs.solar_o0_gate)].],
-      [`RC-052` Heavy-metal FRG & Awareness], [Xe-132 $T^times$=#raw(_hm.xe132_t_val_recurrent); Yb ($s=#_hm.yb174_outer_seats$): $sigma$=#raw(_hm.yb174_frg_screening), Yb-171 #raw(_hm.yb171_unpaired_34_contrast), Yb-176 RD=#_hm.yb176_rd_core_coord0; Pb-207 #raw(_hm.pb207_unpaired_34_contrast); Po-210: $X_"shed"=#_hm.po210_x_shedding$, shed `1:2`=#_hm.po210_boundary_dimons_12], [Single-edge `Op`=#_hm.yb174_single_edge_op; 2-run REOS (#raw(_hm.reos_xe132_to_yb174_lambda), #raw(_hm.reos_yb174_to_pb208_lambda)); #text(size: 6.0pt)[#_wrap-gate(_hm.qext_heavy_observations_gate)].],
+      [`RC-052` Heavy-metal FRG & Awareness], [Xe-132 $T^times$=#raw(_hm.xe132_t_val_recurrent), Yb ($s=#_hm.yb174_outer_seats$): $sigma$=#raw(_hm.yb174_frg_screening), Yb-171 #raw(_hm.yb171_unpaired_34_contrast), Yb(176--174) #raw(_hm.yb_even_176_174_shift), Pb-207 #raw(_hm.pb207_unpaired_34_contrast), Po-210: $X_"shed"=#_hm.po210_x_shedding$, `1:2`=#_hm.po210_boundary_dimons_12], [Occupancy sensitivity `Op`=#_hm.yb174_single_edge_op, fixed-species REOS (#raw(_hm.single_reos_xe132_l18), #raw(_hm.single_reos_yb174_l20), #raw(_hm.single_reos_pb208_l20), #raw(_hm.single_reos_po210_l20)), #text(size: 6.0pt)[#_wrap-gate(_hm.qext_heavy_observations_gate)].],
       bottomrule,
     )
   ],

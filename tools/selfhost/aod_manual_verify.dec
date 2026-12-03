@@ -172,8 +172,14 @@ dec main() -> num:
         b"cs_under3tick_sensor_bip",
         b"use stdlib::num::cluster_sadar:\n    eval_sensor_recurrence_ratio\ndec main() -> num:\n    let _r = eval_sensor_recurrence_ratio(2, 5, 5, 72, 20)\n    0\n",
     )
-    let cs_neg_total = cs_n1 + cs_n2 + cs_n3 + cs_n4
-    assert cs_neg_total == 4
+    let cs_n5 = verify_neg_one(
+        stage2,
+        work_dir,
+        b"cs_mismatched_walk_sadar_step",
+        b"use stdlib::num::cluster_sadar:\n    eval_witnessed_walk_kick, eval_matched_walk_pair\ndec main() -> num:\n    let w1 = eval_witnessed_walk_kick(2, true, 2, 3, 2, 5 / 36, 5, 1)\n    let w2 = eval_witnessed_walk_kick(2, false, 2, 3, 2, 5 / 36, 7, 1)\n    let _p = eval_matched_walk_pair(w1, w2)\n    0\n",
+    )
+    let cs_neg_total = cs_n1 + cs_n2 + cs_n3 + cs_n4 + cs_n5
+    assert cs_neg_total == 5
 
     # 4. Verify zero rasters across Manual Typst chapters
     let typ_files = [

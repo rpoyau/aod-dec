@@ -68,12 +68,12 @@
         place(top + left, dx: bx + 0.04cm, dy: sy-base + 0.06cm, text(size: 6.5pt)[#lbl])
       }
       #place(top + left, dx: 7.35cm, dy: 3.38cm, box(width: 6.95cm, height: 2.84cm, stroke: 0.5pt + luma(140), fill: luma(246), radius: 2pt, inset: 4.5pt)[
-        #text(size: 6.0pt)[
-          *$(r_"out"/r_"in")^3 = ("biz"^(T F)_("in"|"out"))^2$ (RC-051):* Cassini #cs.rc051_cassini_r3; C/B #cs.rc051_saturn_cb_r3; Jup--Sat #cs.rc051_jup_sat_r3; Nep--Plu #cs.rc051_nep_plu_r3; Earth--Ven #cs.rc051_ear_ven_r3 \
-          *Rational FRG, Single-Edge Op & REOS (RC-052):* Xe-132 $T^times$=#hm.xe132_t_val_recurrent \
-          Yb ($s=#hm.yb174_outer_seats$): $sigma$=#hm.yb174_frg_screening, Yb-171 #hm.yb171_unpaired_34_contrast, Yb-176 RD=#hm.yb176_rd_core_coord0 \
-          Pb ($s=#hm.pb208_outer_seats$): $sigma$=#hm.pb208_frg_screening, Pb-207 #hm.pb207_unpaired_34_contrast, REOS=#hm.reos_yb174_to_pb208_lambda \
-          Po-210: $X_"shed"=#hm.po210_x_shedding$, rung #hm.po210_expose_top_rung, shed `1:2`=#hm.po210_boundary_dimons_12
+        #text(size: 5.9pt)[
+          *$(r_"out"/r_"in")^3 = ("biz"^(T F)_("in"|"out"))^2$ (RC-051):* Cassini #cs.rc051_cassini_r3, C/B #cs.rc051_saturn_cb_r3, Jup--Sat #cs.rc051_jup_sat_r3, Nep--Plu #cs.rc051_nep_plu_r3, Earth--Ven #cs.rc051_ear_ven_r3 \
+          *Rational FRG & Fixed-Species REOS (RC-052):* Xe-132 $T^times$=#hm.xe132_t_val_recurrent, $lambda_a$=#hm.single_reos_xe132_l18 \
+          Yb ($s=#hm.yb174_outer_seats$): $sigma$=#hm.yb174_frg_screening, Yb-171 #hm.yb171_unpaired_34_contrast, Yb(176--174)=#hm.yb_even_176_174_shift \
+          Pb ($s=#hm.pb208_outer_seats$): $sigma$=#hm.pb208_frg_screening, Pb-207 #hm.pb207_unpaired_34_contrast, $lambda_a$=#hm.single_reos_pb208_l20 \
+          Po-210: $X_"shed"=#hm.po210_x_shedding$, rung #hm.po210_expose_top_rung, $lambda_a^((X))$=#hm.single_reos_po210_shed, `1:2`=#hm.po210_boundary_dimons_12
         ]
       ])
     ]
