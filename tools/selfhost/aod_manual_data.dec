@@ -25,10 +25,10 @@ use stdlib::num::cluster_sadar:
     PacketSeatMode, TickInterval, eval_crossing_window, eval_crossing_window_oriented,
     eval_all_scale_packet, eval_reflect_kick,
     eval_up_kick, eval_down_kick, eval_chiral_flip_kick, eval_open_duon_pass,
-    eval_witnessed_walk_kick, eval_matched_walk_operativity, eval_sensor_recurrence_ratio,
+    eval_witnessed_walk_kick, eval_matched_walk_operativity, eval_coupled_rotor_demo,
     eval_coord0_cluster, eval_tetratrion_decay_and_hdt,
     eval_enclosure_parity_row, eval_cadence_shell_law, eval_heavy_metal_frg_awareness,
-    eval_matched_reos_response, eval_po210_boundary_decay_balance
+    eval_single_control_reos, eval_matched_reos_response, eval_po210_boundary_decay_balance
 
 dec build_chamber_spec(walls: WallMode, b: Box3) -> ChamberState:
     let p336 = proton_336()
@@ -76,7 +76,7 @@ dec generate_cluster_sadar_json() -> bytes:
     let iso_d = eval_coord0_cluster(1, 1, 1, 6, 1)
     let iso_t = eval_coord0_cluster(1, 2, 1, 6, 1)
     let iso_t2 = eval_coord0_cluster(1, 2, 1, 6, 2)
-    let rec_dh = eval_sensor_recurrence_ratio(11, 36, 61, 210, 1260)
+    let rec_dh = eval_coupled_rotor_demo(11, 12, 61, 70)
     let dec50 = eval_tetratrion_decay_and_hdt(6, b"939.56542194", b"938.27208943", b"0.51099895069")
     let c6 = eval_enclosure_parity_row(6, 3, RD_32)
     let c7 = eval_enclosure_parity_row(7, 3, RD_32)
@@ -99,8 +99,13 @@ dec generate_cluster_sadar_json() -> bytes:
     let pb206 = eval_heavy_metal_frg_awareness(82, 124, 82)
     let po210 = eval_heavy_metal_frg_awareness(84, 126, 84)
     let po_bal = eval_po210_boundary_decay_balance()
-    let reos_xe_yb = eval_matched_reos_response(xe132.rho_gate_outer, xe132.outer_enclosure_l, yb174.rho_gate_outer, yb174.outer_enclosure_l)
-    let reos_yb_pb = eval_matched_reos_response(yb174.rho_gate_outer, yb174.outer_seats_s, pb208.rho_gate_outer, pb208.outer_seats_s)
+    let yb_even_shift = yb176.cond_core_co_beat - yb174.cond_core_co_beat
+    let sc_xe = eval_single_control_reos(54, 78, 54, 18)
+    let sc_yb = eval_single_control_reos(70, 104, 70, 20)
+    let sc_pb = eval_single_control_reos(82, 126, 82, 20)
+    let sc_po = eval_single_control_reos(84, 126, 84, 20)
+    let diff_xe_yb = eval_matched_reos_response(xe132.rho_gate_outer, xe132.outer_enclosure_l, yb174.rho_gate_outer, yb174.outer_enclosure_l)
+    let diff_yb_pb = eval_matched_reos_response(yb174.rho_gate_outer, yb174.outer_seats_s, pb208.rho_gate_outer, pb208.outer_seats_s)
     join_bytes([
         b"  \"cluster_sadar_rc047_to_rc051\": {\n",
         b"    ", json_kv_str(b"rc047_ratio_r0", num_to_bytes(pk0.dimensionless_ratio)), b",\n",
@@ -169,6 +174,7 @@ dec generate_cluster_sadar_json() -> bytes:
         b"    ", json_kv_num(b"yb174_single_edge_op", yb174.single_edge_op), b",\n",
         b"    ", json_kv_num(b"yb174_rd_core_coord0", yb174.rd_core_coord0), b",\n",
         b"    ", json_kv_num(b"yb176_rd_core_coord0", yb176.rd_core_coord0), b",\n",
+        b"    ", json_kv_str(b"yb_even_176_174_shift", num_to_bytes(yb_even_shift)), b",\n",
         b"    ", json_kv_str(b"yb171_unpaired_34_contrast", num_to_bytes(yb171.unpaired_34_contrast)), b",\n",
         b"    ", json_kv_num(b"pb208_outer_seats", pb208.outer_seats_s), b",\n",
         b"    ", json_kv_str(b"pb208_frg_screening", num_to_bytes(pb208.frg_screening_ratio)), b",\n",
@@ -183,8 +189,13 @@ dec generate_cluster_sadar_json() -> bytes:
         b"    ", json_kv_num(b"po210_x_shedding", po210.x_shedding), b",\n",
         b"    ", json_kv_num(b"po210_expose_top_rung", po210.expose_top_rung), b",\n",
         b"    ", json_kv_num(b"po210_boundary_dimons_12", po_bal.boundary_dimons_12), b",\n",
-        b"    ", json_kv_str(b"reos_xe132_to_yb174_lambda", num_to_bytes(reos_xe_yb)), b",\n",
-        b"    ", json_kv_str(b"reos_yb174_to_pb208_lambda", num_to_bytes(reos_yb_pb)), b",\n",
+        b"    ", json_kv_str(b"single_reos_xe132_l18", num_to_bytes(sc_xe.reos_lambda_rho)), b",\n",
+        b"    ", json_kv_str(b"single_reos_yb174_l20", num_to_bytes(sc_yb.reos_lambda_rho)), b",\n",
+        b"    ", json_kv_str(b"single_reos_pb208_l20", num_to_bytes(sc_pb.reos_lambda_rho)), b",\n",
+        b"    ", json_kv_str(b"single_reos_po210_l20", num_to_bytes(sc_po.reos_lambda_rho)), b",\n",
+        b"    ", json_kv_str(b"single_reos_po210_shed", num_to_bytes(sc_po.reos_lambda_shedding)), b",\n",
+        b"    ", json_kv_str(b"reos_xe132_to_yb174_lambda", num_to_bytes(diff_xe_yb)), b",\n",
+        b"    ", json_kv_str(b"reos_yb174_to_pb208_lambda", num_to_bytes(diff_yb_pb)), b",\n",
         b"    ", json_kv_str(b"core_mass_octave_gate", GATE_HOLD_CORE_MASS_OCTAVE), b",\n",
         b"    ", json_kv_str(b"matter_i_chain_gate", GATE_HOLD_MATTER_I_CHAIN), b",\n",
         b"    ", json_kv_str(b"matter_i_clock_gate", GATE_HOLD_MATTER_I_CLOCK), b",\n",

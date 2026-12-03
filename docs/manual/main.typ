@@ -20,14 +20,14 @@
   #v(0.35em)
   #text(size: 11.5pt)[2-to-1 Balanced-Ternary `num` Core, 3-Stage Self-Hosting Fixed Point (`stage2 == stage3`), Scale-Invariant Cluster SADAR, and Live Verification Suite] \
   #v(0.4em)
-  #text(size: 10.5pt)[#AODDocumentAuthor --- Self-Hosted Pure-`num` Line (Bound to AOD `v41.02` & `dev` `P12@c76eb5d`)]
+  #text(size: 10.5pt)[#AODDocumentAuthor --- Self-Hosted Pure-`num` Line (Bound to AOD `v41.02` & `dev` `P13@ea4cca4`)]
 ]
 
 #v(0.5em)
 
 #aod-noteblock("Scope")[
   This manual documents the downstream executable reference compiler `rpoyau/aod-dec`
-  (#aod-cite("aod-main-v41, aod-manual-v41, aod-dev-p9, aod-dev-p10, aod-dev-p11, aod-dev-p12, afc-foundation, general-mechanics-style")).
+  (#aod-cite("aod-main-v41, aod-manual-v41, aod-dev-p9, aod-dev-p10, aod-dev-p11, aod-dev-p12, aod-dev-p13, afc-foundation, general-mechanics-style")).
   Under the Phase S1--S4 self-hosting purification contract, the unified `num`-only Dec core exposes *zero*
   binary hardware primitives (`int`, `ratio`, `b8`, `b64`, fixed-width integers, or IEEE-754 floats) and
   collapses lower numeric primitives into a single exact 2-to-1 balanced-ternary rational `num`
@@ -52,10 +52,11 @@
   convergence `S4@e013401` (`90`-tick `wavelet_shedding_simulation.csv`, status
   `DRAFT_CANDIDATE_UNDER_S4_REVIEW`, PR `#53`), consolidated `dev` integration head `P8@ec9568b`
   (PRs `#56`--`#57`, `RC-046`), Phase 1--4 `dev` head `P9@dad6b8b` (PRs `#60`--`#63`), Phase 6 remediated
-  `dev` head `P10@812d012` (PR `#64`), Phase 7 `dev` head `P11@793df4a` (PR `#65`), and Phase 8 `dev` head
-  `P12@c76eb5d` (PR `#66`, intrinsic `0_H` chirality vs. observer normal convention, two-arm walk operativity,
-  live sensor recurrence, generalized rational FRG/REOS, `Po-210` three-channel stoichiometry, and quarantined
-  `Q_ext` heavy-isotope observations, `60` golden vectors, `18` sectors, `161` covered `manual/data/` files).
+  `dev` head `P10@812d012` (PR `#64`), Phase 7 `dev` head `P11@793df4a` (PR `#65`), Phase 8 `dev` head
+  `P12@c76eb5d` (PR `#66`), and Phase 9 promotion-remediated `dev` head `P13@ea4cca4` (PR `#67`, inverted
+  `Yb-171` hyperfine labels + Kondev 2025 / Basunia 2014 citations, `102/7129823` even--even `Yb` shift + `RG12`,
+  walk-certified crossings/bips + matched `q_sadar`, fixed-species single-control REOS, dynamic LCM coupled-rotor
+  demos, and run-scoped `Q_ext` provenance across `60` golden vectors, `18` sectors, `161` `manual/data/` files).
   Zero upstream mutations are permitted in `rpoyau/aod`.
 ]
 

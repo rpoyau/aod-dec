@@ -120,6 +120,8 @@ struct WitnessedWalkKickAudit:
     has_observed_before: bool
     has_observed_after: bool
     shell_before: num
+    target_n: num
+    q_sadar: num
     observed_shell_after: num
     kick: RecipientKickAudit
 
@@ -248,6 +250,17 @@ struct HeavyMetalFrgRecord:
     ring_outward_crossings: num
     ring_net_stokes: num
     regime: HeavyMetalRegime
+
+struct SingleControlReosAudit:
+    outer_seats_s: num
+    l_1: num
+    l_2: num
+    rho_1: num
+    rho_2: num
+    reos_lambda_rho: num
+    x_shedding_1: num
+    x_shedding_2: num
+    reos_lambda_shedding: num
 
 struct Po210BoundaryDecayAudit:
     parent_x_shedding: num
@@ -620,7 +633,7 @@ dec eval_open_duon_pass(shell_m: num, packet_in: num, chi_before: num) -> Recipi
     )
 
 dec eval_witnessed_walk_kick(pre_bips: num, seat_coupled: bool, post_bips: num, shell_m: num, target_n: num, packet_in: num, q_sadar: num, chi_before: num) -> WitnessedWalkKickAudit:
-    assert pre_bips >= 2 and post_bips >= 0
+    assert pre_bips >= 2 and post_bips >= 0 and q_sadar > 0
     let k = select(
         seat_coupled,
         eval_down_kick(shell_m, target_n, packet_in, true, q_sadar, chi_before),
@@ -635,6 +648,8 @@ dec eval_witnessed_walk_kick(pre_bips: num, seat_coupled: bool, post_bips: num, 
         true,
         obs_after,
         shell_m,
+        target_n,
+        q_sadar,
         sh_after,
         k,
     )
@@ -643,6 +658,8 @@ dec eval_matched_walk_pair(intact: WitnessedWalkKickAudit, removed: WitnessedWal
     assert intact.seat_coupled and (not removed.seat_coupled)
     assert intact.pre_bips == removed.pre_bips
     assert intact.shell_before == removed.shell_before
+    assert intact.target_n == removed.target_n
+    assert intact.q_sadar == removed.q_sadar
     assert intact.kick.packet_in == removed.kick.packet_in
     assert intact.kick.chi_before == removed.kick.chi_before
     assert intact.has_observed_before and removed.has_observed_before
@@ -683,6 +700,25 @@ dec eval_sensor_recurrence_ratio(step_a: num, mod_a: num, step_b: num, mod_b: nu
     let fin_b = walk(SensorRotorState(step_b, mod_b, 0, 0, 0, 0), ticks, sensor_rotor_step)
     assert fin_a.bips >= 2 and fin_b.bips >= 2
     fin_a.bips / fin_b.bips
+
+dec cs_gcd(a: num, b: num) -> num:
+    select(b == 0, a, cs_gcd(b, a % b))
+
+dec cs_lcm(a: num, b: num) -> num:
+    assert a > 0 and b > 0
+    (a // cs_gcd(a, b)) * b
+
+dec eval_coupled_rotor_demo(num_a: num, den_a: num, num_b: num, den_b: num) -> num:
+    assert num_a >= 1 and den_a > num_a and num_b >= 1 and den_b > num_b
+    let mod_a = 3 * den_a
+    let mod_b = 3 * den_b
+    let base_lcm = cs_lcm(mod_a, mod_b)
+    let ticks = select(
+        ((base_lcm * num_a) // mod_a) >= 2 and ((base_lcm * num_b) // mod_b) >= 2,
+        base_lcm,
+        2 * base_lcm,
+    )
+    eval_sensor_recurrence_ratio(num_a, mod_a, num_b, mod_b, ticks)
 
 dec eval_coord0_cluster(a: num, b: num, c: num, enclosure_l: num, hinges: num) -> ClusterSadarRecord:
     assert a >= 1 and b >= 0 and c >= 1 and hinges >= 1
@@ -950,6 +986,36 @@ dec eval_heavy_metal_frg_awareness(n_33: num, n_34: num, n_12: num) -> HeavyMeta
         reg,
     )
 
+dec eval_single_control_reos(n_33: num, n_34: num, n_12: num, l_2: num) -> SingleControlReosAudit:
+    let base = eval_heavy_metal_frg_awareness(n_33, n_34, n_12)
+    let l_1 = base.outer_enclosure_l
+    assert l_2 > l_1 and (l_2 % 2) == 0
+    let s_fix = base.outer_seats_s
+    let rho_1 = s_fix / l_1
+    let rho_2 = s_fix / l_2
+    let dk = l_2 - l_1
+    let lam_rho = -(rho_2 - rho_1) / dk
+    let c6_drop = (7 * cs_min(RD_34, 6)) - (6 * cs_min(RD_33, 6))
+    let p_gate_2 = 3 * cs_min(RD_12, l_2)
+    let adm_2 = select((l_2 - s_fix) >= 1, 1, 0)
+    let p_2 = (c6_drop * base.excess_34) + ((1 - adm_2) * (p_gate_2 * l_2))
+    let c_cl = c6_drop * base.inner_filled_12_gates
+    let x_1 = base.x_shedding
+    let x_2 = cs_max(0, p_2 - c_cl)
+    let lam_x = -(x_2 - x_1) / dk
+    SingleControlReosAudit(
+        s_fix,
+        l_1,
+        l_2,
+        rho_1,
+        rho_2,
+        lam_rho,
+        x_1,
+        x_2,
+        lam_x,
+    )
+
+# General two-point finite difference; across distinct species this is a descriptive cross-species difference.
 dec eval_matched_reos_response(rho_1: num, ctrl_1: num, rho_2: num, ctrl_2: num) -> num:
     assert ctrl_2 != ctrl_1
     -(rho_2 - rho_1) / (ctrl_2 - ctrl_1)
