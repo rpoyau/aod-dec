@@ -33,7 +33,7 @@ Source SHA-256: `1cb4fff0d78131d120ed4b734f8dda728ca423285a46932a5ea475b3178c1bf
 
 == Module `stdlib/num/wavelet.dec` <sec:num-api-2>
 
-Source SHA-256: `4a2266ab07b9d851de2a233d6e86f0a6a3b887f5673b124c96b34d0ee35adc00` (3 consts, 1 enums, 2 structs, 6 decs).
+Source SHA-256: `361190d8c3bbcc4e92554caadc9e10b4aef90757071578f0889ecb0b778c3c08` (3 consts, 1 enums, 2 structs, 6 decs).
 
 #table(
   columns: (auto, auto, 1fr),
@@ -82,7 +82,7 @@ Source SHA-256: `74bcaefb33f606c70e8916649a11908f7c49d863c35bdca86e2e66ecd3a27ad
 
 == Module `stdlib/num/chamber.dec` <sec:num-api-4>
 
-Source SHA-256: `f0fa1265e4008bf44f64a83c3754f3931106b46abfcef04340c4c994d9c6c309` (2 consts, 2 enums, 12 structs, 21 decs).
+Source SHA-256: `0a9e068d6003115044c295be0d0db70e1aca944c25935f9e602bafd2e603638c` (2 consts, 2 enums, 16 structs, 25 decs).
 
 #table(
   columns: (auto, auto, 1fr),
@@ -127,6 +127,14 @@ Source SHA-256: `f0fa1265e4008bf44f64a83c3754f3931106b46abfcef04340c4c994d9c6c30
     [`struct`], [`ObserveFoldAcc`], [`struct ObserveFoldAcc`],
     [`dec`], [`observe_sensor_step`], [`dec observe_sensor_step(acc: ObserveFoldAcc, s: SensorRegion) -> ObserveFoldAcc`],
     [`dec`], [`run_observed_chamber`], [`dec run_observed_chamber(init: ChamberState, ticks: num, sensors: [SensorRegion]) -> ObservedRun`],
+    [`struct`], [`BoundaryCrossingTally`], [`struct BoundaryCrossingTally`],
+    [`struct`], [`CommittedEdgeRun`], [`struct CommittedEdgeRun`],
+    [`struct`], [`EdgeStepCarrierAcc`], [`struct EdgeStepCarrierAcc`],
+    [`dec`], [`encode_committed_edge_line`], [`dec encode_committed_edge_line(tick: num, c: Carrier) -> bytes`],
+    [`dec`], [`edge_carrier_fold`], [`dec edge_carrier_fold(acc: EdgeStepCarrierAcc, nc: Carrier) -> EdgeStepCarrierAcc`],
+    [`struct`], [`EdgeWalkState`], [`struct EdgeWalkState`],
+    [`dec`], [`chamber_edge_walk_step`], [`dec chamber_edge_walk_step(ws: EdgeWalkState) -> EdgeWalkState`],
+    [`dec`], [`run_chamber_committed_edges`], [`dec run_chamber_committed_edges(init: ChamberState, ticks: num, sensor: SensorRegion, trace_enabled: bool) -> CommittedEdgeRun`],
   bottomrule,
 )
 

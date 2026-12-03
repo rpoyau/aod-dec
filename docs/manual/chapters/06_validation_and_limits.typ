@@ -9,7 +9,7 @@ and #secref("sec:selfhost-num-api") is verified by an automated, zero-dependency
 Rust exists exclusively inside the frozen, `#![forbid(unsafe_code)]`, `std`-only `stage0_bootstrap/`
 crate whose sole purpose is compiling `self_host/aodc_self.dec` to `stage1`. From `stage2 == stage3`
 onward, the compiler, all eight pure-`num` standard library modules (`stdlib/num/`), transparent chamber and
-Markovian stochastic engines, scale-invariant cluster SADAR (`RC-047..RC-051`), `aod-net` stream daemon,
+Markovian stochastic engines, scale-invariant cluster SADAR + heavy-metal FRG (`RC-047..RC-052`), `aod-net` stream daemon,
 all twelve Manual fixtures (`manual_examples/01..12`), and every verification/audit binary under
 `tools/selfhost/` compile directly to standalone static libc-free Linux x86-64 ELF64 executables and execute
 without Rust under `.github/workflows/ci.yml`.
@@ -30,8 +30,8 @@ without Rust under `.github/workflows/ci.yml`.
       [`aod_fmt check` (`tools/selfhost/aod_fmt.dec`)], [Offline + CI], [Self-hosted `stage2` canonical formatter checks idempotent formatting across all pure-`num` modules under `stdlib/num/` (8 modules including `cluster_sadar.dec`), `examples/selfhost_num/`, and `tools/selfhost/`.],
       [`aod_audit ... strict_num` (`aod_audit.dec`)], [Offline + CI], [Self-hosted 6-hook D.E.C. + FIPS 180-4 SHA-256 auditor enforces zero lower numeric primitives (`trit`/`t1`/`trit_ratio`/`int`/`ratio`/`b8`/`b64`/`float`) across all pure-`num` files and audits `self_host/aodc_self.dec`.],
       [`aod_docgen check` (`aod_docgen.dec`)], [Offline + CI], [Self-hosted pure-`num` API extractor verifies zero drift for `08_selfhost_num_api.typ` and generates the symbol table of `stdlib/num/cluster_sadar.dec` in #secref("sec:api-reference").],
-      [`aod_manual_data check` (`aod_manual_data.dec`)], [Offline + CI], [Self-hosted pure-`num` engine executes live opposing `3:3:6` chambers (`Open` 24t + `Reflective` 48t), live $Q_4$ Markov convergence, and live `RC-047..RC-051` cluster SADAR / packet / shell calculations, verifying byte-for-byte parity with `selfhost_num_witnesses.json`.],
-      [`aod_manual_verify` (`aod_manual_verify.dec`)], [Offline + CI], [Self-hosted verifier compiles and runs all `6` `examples/selfhost_num/01..06` witnesses AND all `12` migrated pure-`num` `manual_examples/01..12` fixtures via `stage2`, confirms all `14` inline + `7` repository `nc01..nc07` negative controls fail closed, checks zero rasters across all `10` Manual `.typ` files, and hashes `selfhost_num_witnesses.json`.],
+      [`aod_manual_data check` (`aod_manual_data.dec`)], [Offline + CI], [Self-hosted pure-`num` engine executes live opposing `3:3:6` chambers with committed-edge byte passivity (`trace_on == trace_off`), live $Q_4$ Markov convergence, and live `RC-047..RC-052` cluster SADAR / heavy-metal FRG calculations against `selfhost_num_witnesses.json`.],
+      [`aod_manual_verify` (`aod_manual_verify.dec`)], [Offline + CI], [Self-hosted verifier compiles and runs all `6` `examples/selfhost_num/01..06` witnesses AND all `12` migrated pure-`num` `manual_examples/01..12` fixtures via `stage2`, confirms all `14` inline + `7` repository `nc01..nc07` + `2` `cluster_sadar` negative controls fail closed, checks zero rasters across all `10` Manual `.typ` files, and hashes `selfhost_num_witnesses.json`.],
       [`aod_net_daemon` + `test_sys_primitives`], [Offline + CI], [Self-hosted `aod::sys` stream and syscall verification: FIPS 180-4 NIST SHA-256 vectors, all 4 tagged `num` formats, `exec_capture`/`exec_status`, `/net/bus` stdio protocol, and live `AF_UNIX` client-server line and framed streaming.],
       [`aod_audit_pdf` (`aod_audit_pdf.dec`)], [Offline + CI], [Self-hosted deterministic double-build SHA-256 matcher and zero-raster PDF auditor rejecting `/Subtype /Image`, truncated PDFs, and digest drift; paired in CI with `pdfimages -list` == `0`.],
       [`cargo test --workspace --offline`], [Offline + CI], [Debug and release builds (`-D warnings`) enforcing the permanent Phase S3 Rust-in-`stage0_bootstrap`-only guard (`crates/` retired, zero `.rs` outside `stage0_bootstrap/`, zero `unsafe`, zero external deps, zero floats, zero Python files).],
@@ -56,15 +56,17 @@ self-hosted `aod_audit_pdf` static ELF64 alongside `pdfimages -list` against the
 #aod-paragraph("Falsification and Declared Limits.")
 Five explicit limits remain permanently enforced and auditable (#tabref("tab:verification-matrix")):
 1. *No Universal Seconds-Per-Bip Constant:* native AOD cadence ratios stay dimensionless exact rationals;
-   all SI frequencies, post-freeze Higgs energy maps, and external maser comparators remain strictly separated
-   behind `Q_ext` (`R01`/`R02`), with Tritium held behind `HOLD_PRIMARY_SOURCE_TRANSCRIPTION` and spin-multiplet
-   maps behind `HOLD_UNCALIBRATED_Q4_SPIN_MULTIPLET_MAP`.
+   all SI frequencies, post-freeze Higgs energy maps, and external maser/clock comparators remain strictly separated
+   behind `Q_ext` (`R01`/`R02`), with Tritium held behind `HOLD_PRIMARY_SOURCE_TRANSCRIPTION`, spin-multiplet
+   maps behind `HOLD_UNCALIBRATED_Q4_SPIN_MULTIPLET_MAP`, and heavy-metal nuclear chains/clocks behind
+   `HOLD_MATTER_I_FULL_NUCLEAR_CHAIN_WITNESS`, `HOLD_MATTER_I_EXTERNAL_CLOCK_TRANSCRIPTION`, and
+   `HOLD_UNFOLDED_CORE_SHELL_MASS_OCTAVE`.
 2. *No Unauthenticated Physical Inference:* sandbox chamber models carry `DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED`,
    and compiler execution policies carry `COMPILER_EXECUTION_POLICY_NOT_PHYSICAL_AOD_LAW`.
 3. *Explicit Upstream Provenance Preservation:* `S0@98ddfa0`, `S1b@cea71a7`, `S2@3122c94`, `S4@e013401`,
-   `P8@ec9568b`, and the Phase 4 `dev` integration head (`RC-047..RC-051`) are recorded append-only in
-   `SOURCE_BINDING.json`, preserving `UNRESOLVED_PROVENANCE_QUARANTINED` on `RC-020` and `PRESERVED_SEPARATE_IN_RC040`
-   on Solar O0 benchmarks.
+   `P8@ec9568b`, `P9@dad6b8b`, `P10@812d012`, and `P11@793df4a` (`RC-047..RC-052`) are recorded
+   append-only in `SOURCE_BINDING.json`, preserving `UNRESOLVED_PROVENANCE_QUARANTINED` on `RC-020` and
+   `PRESERVED_SEPARATE_IN_RC040` on Solar O0 benchmarks.
 4. *No Fabricated Local PDF Claims:* offline Rust integration tests validate `aod_audit_pdf` against synthetic
    valid and hostile PDF byte streams; full Typst Manual PDF determinism and `pdfimages` zero-raster checks are
    gated directly in CI whenever `typst` executes.

@@ -148,6 +148,21 @@ dec main() -> num:
     let mnc_checked = verify_neg_file_loop(stage2, work_dir, mnc_stems, 0, len(mnc_stems))
     assert mnc_checked == 7
 
+    let cs_n1 = verify_neg_one(
+        stage2,
+        work_dir,
+        b"cs_open_duon_no_dwell",
+        b"use stdlib::num::cluster_sadar:\n    PacketSeatMode, TickInterval, eval_all_scale_packet\ndec main() -> num:\n    let _p = eval_all_scale_packet(1, PacketSeatMode::OpenDuon, b\"+H\", true, [TickInterval(1, 2)], 3, 24, 27, 1, 0, 12)\n    0\n",
+    )
+    let cs_n2 = verify_neg_one(
+        stage2,
+        work_dir,
+        b"cs_reflect_res_down",
+        b"use stdlib::num::cluster_sadar:\n    eval_reflect_kick\ndec main() -> num:\n    let _k = eval_reflect_kick(3, 2, 5 / 36, true, 5, 1)\n    0\n",
+    )
+    let cs_neg_total = cs_n1 + cs_n2
+    assert cs_neg_total == 2
+
     # 4. Verify zero rasters across Manual Typst chapters
     let typ_files = [
         b"docs/manual/main.typ",
@@ -167,6 +182,7 @@ dec main() -> num:
     let data_json = read_file_bytes(b"docs/manual/data/selfhost_num_witnesses.json")
     assert contains_bytes(data_json, b"DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED")
     assert contains_bytes(data_json, b"cluster_sadar_rc047_to_rc051")
+    assert contains_bytes(data_json, b"heavy_metals_rc052")
     let data_sha = sha256_hex(data_json)
 
     let report = join_bytes([
@@ -176,6 +192,7 @@ dec main() -> num:
         json_kv_num(b"manual_examples_verified", m_checked), b", ",
         json_kv_num(b"negative_controls_verified", neg_total), b", ",
         json_kv_num(b"manual_neg_controls_verified", mnc_checked), b", ",
+        json_kv_num(b"cluster_sadar_neg_controls_verified", cs_neg_total), b", ",
         json_kv_num(b"typst_chapters_zero_raster_checked", typ_checked), b", ",
         json_kv_str(b"witness_data_sha256", data_sha), b", ",
         json_kv_str(b"status", b"PASS"),

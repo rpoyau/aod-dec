@@ -1,12 +1,14 @@
-# AOD Manual Fixture 11 — Pure-`num` Opposing 3:3:6 Chamber with 4 Concentric Passive Shell Sensors
+# AOD Manual Fixture 11 — Pure-`num` Opposing 3:3:6 Chamber, Passive Shell Sensors, & Committed-Edge Byte Passivity
 # Exercises `stdlib::num::chamber` across Open (24t) and Reflective (48t) cavities,
-# proving 0/1/2/4-observer exact BigTrit state digest invariance and 0 backtrack violations.
+# proving 0/1/2/4-observer digest invariance, committed-edge byte-for-byte passivity, and F1 crossing counts.
 
+use aod::sys:
+    sha256_hex
 use stdlib::num::support:
     proton_336
 use stdlib::num::chamber:
     MODEL_STATUS_TAG, WallMode, ModelProvenance, Vec3, Box3, CarrierSpec, ChamberState, SensorRegion,
-    make_carrier, concentric_box, run_observed_chamber
+    BoundaryCrossingTally, make_carrier, concentric_box, run_observed_chamber, run_chamber_committed_edges
 
 dec build_cavity(walls: WallMode, b: Box3) -> ChamberState:
     let p336 = proton_336()
@@ -31,6 +33,15 @@ dec build_cavity(walls: WallMode, b: Box3) -> ChamberState:
         0,
     )
 
+dec verify_committed_edge_passivity(prep: ChamberState, ticks: num, sensor: SensorRegion, exp_digest: num) -> BoundaryCrossingTally:
+    let e_on = run_chamber_committed_edges(prep, ticks, sensor, true)
+    let e_off = run_chamber_committed_edges(prep, ticks, sensor, false)
+    assert e_on.digest == exp_digest and e_off.digest == exp_digest
+    assert e_on.committed_edges == e_off.committed_edges
+    assert sha256_hex(e_on.committed_edges) == sha256_hex(e_off.committed_edges)
+    assert len(e_on.committed_edges) > 0
+    e_on.tally
+
 dec main() -> num:
     let s_core = SensorRegion(0, concentric_box(32, 32, 32, 4))
     let s_inner = SensorRegion(1, concentric_box(32, 32, 32, 8))
@@ -43,23 +54,32 @@ dec main() -> num:
     let r1 = run_observed_chamber(prep, 24, [s_core])
     let r2 = run_observed_chamber(prep, 24, [s_core, s_inner])
     let r4 = run_observed_chamber(prep, 24, [s_core, s_inner, s_mid, s_outer])
-
     assert r0.digest == r1.digest and r0.digest == r2.digest and r0.digest == r4.digest
-    assert r4.final_state.backtrack_violations == 0
-    assert len(r4.readings) == 4
-    assert r4.readings[0].all_hinges_intact and r4.readings[3].all_hinges_intact
-    assert r4.readings[3].carriers_in_region == 2
+    assert r4.final_state.backtrack_violations == 0 and len(r4.readings) == 4
+    assert r4.readings[0].all_hinges_intact and r4.readings[3].all_hinges_intact and r4.readings[3].carriers_in_region == 2
+
+    let t_open_core = verify_committed_edge_passivity(prep, 24, s_core, r4.digest)
+    let t_open_outer = verify_committed_edge_passivity(prep, 24, s_outer, r4.digest)
+    assert t_open_core.inward_count == 2 and t_open_core.outward_count == 2 and t_open_core.signed_net_crossings == 0
+    assert (not t_open_core.has_certified_bip) and t_open_outer.has_certified_bip and t_open_outer.certified_bip_count == 1
 
     let refl_prep = build_cavity(WallMode::Reflective, Box3(20, 44, 20, 44, 20, 44))
     let refl0 = run_observed_chamber(refl_prep, 48, empty_s)
     let refl4 = run_observed_chamber(refl_prep, 48, [s_core, s_inner, s_mid, s_outer])
     assert refl0.digest == refl4.digest and refl4.final_state.backtrack_violations == 0
     assert refl4.final_state.total_returns >= 3 and refl4.final_state.total_hinges >= 9
+    let t_refl_core = verify_committed_edge_passivity(refl_prep, 48, s_core, refl4.digest)
+    let t_refl_outer = verify_committed_edge_passivity(refl_prep, 48, s_outer, refl4.digest)
+    assert t_refl_core.inward_count == 4 and t_refl_core.outward_count == 4 and t_refl_outer.certified_bip_count == 3
 
     emit MODEL_STATUS_TAG
     emit r4.final_state.tick
     emit len(r4.readings)
     emit r4.digest
+    emit t_open_core.inward_count
+    emit t_open_core.outward_count
+    emit t_open_core.signed_net_crossings
+    emit t_open_outer.certified_bip_count
     emit refl4.final_state.total_returns
     emit refl4.final_state.total_hinges
     emit refl4.digest

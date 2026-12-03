@@ -1,17 +1,18 @@
 # AOD Manual Fixture 12 — Pure-`num` Two-Channel Shed Duad/Duon Wavelet Packets,
-# 10-Event 1:2 Shell Kicks & Unseated Pass, H/D/T Shell Ladders, 3:4 -> 3:3 Decay, & Rank r=1..2 Orbits
-# Mirrors upstream `rpoyau/aod` golden vectors RC-047..RC-051 on self-hosted `stage2` ELF64.
+# Outward-Normal 11-Event 1:2 Shell Kicks & Witnessed Walks, H/D/T Ladders, 3:4 -> 3:3 Decay,
+# r=1..2 Shells, & Multi-1:2 Heavy-Metal FRG + Awareness Shells (`RC-047..RC-052`).
 
 use stdlib::num::cluster_sadar:
+    GATE_HOLD_CORE_MASS_OCTAVE, GATE_HOLD_MATTER_I_CHAIN, GATE_HOLD_MATTER_I_CLOCK,
     GATE_HOLD_PRIMARY_SOURCE, GATE_HOLD_SPIN_MULTIPLET, GATE_SOLAR_O0_SEPARATE, RD_32,
-    PacketSeatMode, PacketOutcome, ShellRegime, TickInterval,
-    eval_all_scale_packet, eval_reflect_kick, eval_up_kick, eval_down_kick,
-    eval_chiral_flip_kick, eval_open_duon_pass,
+    PacketSeatMode, PacketOutcome, ShellRegime, HeavyMetalRegime, TickInterval,
+    eval_crossing_window, eval_all_scale_packet, eval_reflect_kick, eval_up_kick, eval_down_kick,
+    eval_chiral_flip_kick, eval_open_duon_pass, eval_witnessed_walk_kick,
     eval_coord0_cluster, eval_internal_leg, eval_tetratrion_decay_and_hdt,
-    eval_enclosure_parity_row, eval_cadence_shell_law
+    eval_enclosure_parity_row, eval_cadence_shell_law, eval_heavy_metal_frg_awareness
 
 dec main() -> num:
-    # 1. RC-047: Two-Channel Shed Duad (E_2^+-) & Open-Duon (E_2^0) Wavelet Packets across r = 0..3
+    # 1. RC-047 + F1: Two-Channel Shed Duad/Duon Wavelet Packets & Boundary-Crossing / Certified-Bip Windows
     let ivs0 = [TickInterval(2, 5), TickInterval(4, 7), TickInterval(8, 10)]
     let ivs1 = [TickInterval(1, 4), TickInterval(3, 6), TickInterval(7, 9)]
     let p0 = eval_all_scale_packet(0, PacketSeatMode::SeatedDuad, b"+00H-", false, ivs0, 3, 24, 18, 1, -1, 1)
@@ -26,7 +27,14 @@ dec main() -> num:
     assert p0.net_propagating_current == 0 and p1.net_propagating_current == 27 and p3.net_propagating_current == -54
     assert p0.standing_pressure == 36 and p2.standing_pressure == 72 and p3.standing_pressure == 54
 
-    # 2. RC-048: 10-Event 1:2 Seated-Duad Shell Kicks, 0_H Chiral Flip, & Open-Duon Unseated Pass
+    let win_interior = eval_crossing_window(0, 0, 1, 3)
+    let win_boundary = eval_crossing_window(1, 1, 1, 3)
+    let win_open = eval_crossing_window(1, 0, 0, 3)
+    assert win_interior.total_crossings == 0 and win_boundary.total_crossings == 2
+    assert win_interior.signed_net == 0 and win_boundary.signed_net == 0 and win_boundary.trits_per_bip == 3
+    assert (not win_open.has_certified_bip) and win_open.signed_net == -1 and win_open.total_crossings == 1
+
+    # 2. RC-048 + F2 + F3: 11-Event Outward-Normal 1:2 Kicks, Spontaneous 0_H (+4/-4), & Witnessed Walks
     let e1 = eval_reflect_kick(2, 3, 1 / 10, true, 4, 1)
     let e2 = eval_reflect_kick(1, 2, 3 / 4, false, 6, 1)
     let e3 = eval_up_kick(1, 2, 3 / 4, true, 6, 1)
@@ -36,17 +44,26 @@ dec main() -> num:
     let e7 = eval_down_kick(4, 3, 0, true, 7, 1)
     let e8 = eval_chiral_flip_kick(549 / 1820, 4, -1, 61, 9)
     let e9 = eval_chiral_flip_kick(549 / 1820, 4, 1, 61, 9)
-    let e10 = eval_open_duon_pass(1, 31 / 50, 1)
-    assert e1.outcome == PacketOutcome::Reflect and e1.sadar_out == -4
-    assert e2.outcome == PacketOutcome::Reflect and e2.sadar_out == -6
-    assert e3.outcome == PacketOutcome::UpKickAbsorb and e3.shell_after == 2 and e3.delta_shell == 3 / 4
+    let e10 = eval_chiral_flip_kick(0, 4, 1, 61, 9)
+    let e11 = eval_open_duon_pass(1, 31 / 50, 1)
+    assert e1.outcome == PacketOutcome::Reflect and e1.sadar_in == -4 and e1.sadar_out == 4 and e1.sadar_shell_delta == 0
+    assert e2.outcome == PacketOutcome::Reflect and e2.sadar_in == -6 and e2.sadar_out == 6
+    assert e3.outcome == PacketOutcome::UpKickAbsorb and e3.shell_after == 2 and e3.sadar_in == -6 and e3.sadar_shell_delta == 6
     assert e4.outcome == PacketOutcome::UpKickAbsorb and e4.shell_after == 3 and e4.delta_shell == 5 / 36
-    assert e5.outcome == PacketOutcome::DownKickSpont and e5.emitted_count == 1 and e5.total_emitted == 5 / 36
-    assert e6.outcome == PacketOutcome::DownKickStim and e6.emitted_count == 2 and e6.total_emitted == 5 / 18
+    assert e5.outcome == PacketOutcome::DownKickSpont and e5.sadar_out == 5 and e5.sadar_shell_delta == -5
+    assert e6.outcome == PacketOutcome::DownKickStim and e6.sadar_in == -5 and e6.sadar_out == 10 and e6.sadar_shell_delta == -5
     assert e7.outcome == PacketOutcome::DownKickSpont and e7.emitted_packet == 7 / 144
-    assert e8.outcome == PacketOutcome::ChiralFlipAbsorb0H and e8.emitted_count == 0 and e8.total_emitted == 0
-    assert e9.outcome == PacketOutcome::ChiralFlipStim0H and e9.emitted_count == 2 and e9.total_emitted == 549 / 910
-    assert e10.outcome == PacketOutcome::OpenDuonPass and e10.total_emitted == 31 / 50 and e10.sadar_out == 0
+    assert e8.outcome == PacketOutcome::ChiralFlipAbsorb0H and e8.sadar_in == -4 and e8.sadar_out == 0 and e8.sadar_shell_delta == 4
+    assert e9.outcome == PacketOutcome::ChiralFlipStim0H and e9.sadar_in == -4 and e9.sadar_out == 8 and e9.sadar_shell_delta == -4
+    assert e10.outcome == PacketOutcome::ChiralFlipSpont0H and e10.sadar_in == 0 and e10.sadar_out == 4 and e10.sadar_shell_delta == -4
+    assert e11.outcome == PacketOutcome::OpenDuonPass and e11.total_emitted == 31 / 50 and e11.sadar_out == 0
+
+    let w_coupled = eval_witnessed_walk_kick(2, true, 2, 3, 2, 5 / 36, 5, 1)
+    let w_decoupled = eval_witnessed_walk_kick(2, false, 2, 3, 2, 5 / 36, 5, 1)
+    let w_incomplete = eval_witnessed_walk_kick(2, true, 1, 3, 2, 5 / 36, 5, 1)
+    assert w_coupled.has_observed_after and w_coupled.observed_shell_after == 2 and w_coupled.op_e == 0
+    assert w_decoupled.has_observed_after and w_decoupled.observed_shell_after == 3 and w_decoupled.op_e == 1
+    assert not w_incomplete.has_observed_after
 
     # 3. RC-049: Coord-0 Protium / Deuterium / Tritium Shell Ladders, Chiral Beats, & Maser Gates
     let h1 = eval_coord0_cluster(1, 0, 1, 6, 1)
@@ -92,11 +109,28 @@ dec main() -> num:
     assert cassini.radius_ratio_cubed == 4 and sat_cb.radius_ratio_cubed == 9
     assert jup_sat.radius_ratio_cubed == 25 / 4 and nep_plu.radius_ratio_cubed == 9 / 4 and ear_ven.radius_ratio_cubed == 169 / 64
 
+    # 6. RC-052: Multi-1:2 Heavy-Metal FRG (RG2/RG4/RG6/RG8) & Awareness Shells (Yb-174/171, Pb-208/207, Po-210)
+    let yb174 = eval_heavy_metal_frg_awareness(70, 104, 70)
+    let yb171 = eval_heavy_metal_frg_awareness(70, 101, 70)
+    let pb208 = eval_heavy_metal_frg_awareness(82, 126, 82)
+    let pb207 = eval_heavy_metal_frg_awareness(82, 125, 82)
+    let po210 = eval_heavy_metal_frg_awareness(84, 126, 84)
+    assert yb174.frg_screening_ratio == 1 / 35 and yb174.valence_s1_s2_duad == 1 / 2 and yb174.reos_shadow_lambda == 7 / 18
+    assert yb174.unpaired_34_contrast == 0 and yb171.unpaired_34_contrast == 1233 / 327040
+    assert pb208.frg_screening_ratio == 3 / 41 and pb208.valence_s1_s2_duad == 9 / 14 and pb208.reos_shadow_lambda == 1 / 18
+    assert pb208.unpaired_34_contrast == 0 and pb207.unpaired_34_contrast == 3699 / 383104
+    assert yb174.x_shedding == 0 and pb208.x_shedding == 0 and po210.x_shedding == 342 and po210.expose_top_rung == 7
+    assert po210.regime == HeavyMetalRegime::CeilingSaturatedExposeTopShedding
+
     emit p3.dimensionless_ratio
+    emit win_boundary.total_crossings
     emit e3.delta_shell
     emit e6.total_emitted
     emit e9.total_emitted
-    emit e10.total_emitted
+    emit e10.sadar_out
+    emit e10.sadar_shell_delta
+    emit e11.total_emitted
+    emit w_decoupled.op_e
     emit h1.lyman_alpha_duad
     emit d2.lyman_alpha_duad
     emit t3.lyman_alpha_duad
@@ -107,7 +141,15 @@ dec main() -> num:
     emit c7.x_shedding
     emit jup_sat.radius_ratio_cubed
     emit ear_ven.radius_ratio_cubed
+    emit yb174.frg_screening_ratio
+    emit yb171.unpaired_34_contrast
+    emit pb208.frg_screening_ratio
+    emit pb207.unpaired_34_contrast
+    emit po210.x_shedding
     emit GATE_HOLD_PRIMARY_SOURCE
     emit GATE_HOLD_SPIN_MULTIPLET
     emit GATE_SOLAR_O0_SEPARATE
+    emit GATE_HOLD_CORE_MASS_OCTAVE
+    emit GATE_HOLD_MATTER_I_CHAIN
+    emit GATE_HOLD_MATTER_I_CLOCK
     0

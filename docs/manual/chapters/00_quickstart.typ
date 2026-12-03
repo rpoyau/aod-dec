@@ -35,7 +35,7 @@ the Phase S1--S4 purification contract, the architecture enforces four permanent
       midrule,
       [`stage0_bootstrap/`], [Frozen `#![forbid(unsafe_code)]`, zero deps], [Minimal `std`-only Rust Stage-0 bootstrap compiler compiling `self_host/aodc_self.dec` to `stage1` and verifying the 3-stage SHA-256 fixed point.],
       [`self_host/aodc_self.dec`], [Static libc-free ELF64 (`stage2 == stage3`)], [Self-hosted pure-`num` Dec compiler with native Linux x86-64 ELF64 codegen, Phase S4 self-tail-call `jmp` TCO, arbitrary $>6$-arg ABI, constant folding, and deterministic bump-arena reclamation.],
-      [`stdlib/num/*.dec` (8 modules)], [Pure `num` (`aod_audit strict_num` 6/6)], [Exact $Q_4$ Markovian geometry (`q4`), shell wavelets (`wavelet`), support forms (`support`), transparent chamber (`chamber`), stochastic convergence (`markov`), float-free text/JSON (`text`), `aod-net` wire/sharded tables (`net`), and scale-invariant cluster SADAR (`cluster_sadar`, `RC-047..RC-051`).],
+      [`stdlib/num/*.dec` (8 modules)], [Pure `num` (`aod_audit strict_num` 6/6)], [Exact $Q_4$ Markovian geometry (`q4`), shell wavelets (`wavelet`), support forms (`support`), transparent chamber (`chamber`), stochastic convergence (`markov`), float-free text/JSON (`text`), `aod-net` wire/sharded tables (`net`), and scale-invariant cluster SADAR + heavy-metal FRG (`cluster_sadar`, `RC-047..RC-052`).],
       [`tools/selfhost/*.dec` (8 tools)], [Static libc-free ELF64 (`stage2` compiled)], [Zero-Rust self-hosted formatter (`aod_fmt`), 6-hook auditor (`aod_audit`), Typst API docgen (`aod_docgen`), live witness data generator (`aod_manual_data`), end-to-end verifier (`aod_manual_verify`), stream daemon (`aod_net_daemon`), syscall tester (`test_sys_primitives`), and PDF zero-raster auditor (`aod_audit_pdf`).],
       bottomrule,
     )
@@ -48,7 +48,7 @@ Running `cargo test --release --workspace --offline` proves `stage0_bootstrap`-o
 the 3-stage fixed point `stage1 -> stage2 == stage3`, compiles all eight self-hosted tools directly via `stage2`,
 checks canonical formatting and 6-hook `strict_num` compliance across every pure-`num` source file, verifies
 live JSON witness parity (`aod_manual_data check`), and executes all six Phase S1--S4 witnesses, all twelve
-Manual fixtures (`manual_examples/01..12`), and all twenty-one fail-closed negative controls natively on `stage2`.
+Manual fixtures (`manual_examples/01..12`), and all twenty-three fail-closed negative controls natively on `stage2`.
 
 #figure(
   kind: image,
