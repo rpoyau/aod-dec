@@ -1,163 +1,58 @@
-name: AOD-DEC Self-Host Bootstrap & Pure-Dec CI
+name: Stage-0 Self-Hosting Bootstrap Seed CI
 
 on:
   push:
-    branches:
-      - "main"
-      - "dev"
-      - "v3/phase-s3-selfhost-toolchain"
-      - "v3/selfhost-num-2to1"
-      - "v3/markov-q4-and-fractal-shell-wavelets"
-      - "v3/clear-integration-blockers"
-      - "v3/ternary-rank-selfhost"
-      - "v3/pure-trit-layer-and-typst-docs"
-      - "v2/native-reference-engine"
-      - "v2/zero-python-evolution"
+    branches: ["main", "dev"]
   pull_request:
-    branches:
-      - "main"
-      - "dev"
-      - "v3/phase-s3-selfhost-toolchain"
-      - "v3/selfhost-num-2to1"
-      - "v3/markov-q4-and-fractal-shell-wavelets"
-      - "v3/clear-integration-blockers"
-      - "v3/ternary-rank-selfhost"
-      - "v3/pure-trit-layer-and-typst-docs"
-      - "v2/native-reference-engine"
-      - "v2/zero-python-evolution"
+    branches: ["main", "dev"]
 
 permissions:
   contents: read
 
 jobs:
-  selfhost-bootstrap-and-pure-dec-toolchain:
-    name: Stage-0 Bootstrap Fixed Point & Pure-Dec Self-Hosted Toolchain
+  stage0-seed-fixed-point:
+    name: Stage-0 Bootstrap Fixed Point & Static ELF64 Seed (`dec-seed-linux-x86_64`)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build and test frozen stage0_bootstrap + full self-hosted toolchain (debug, offline, -D warnings)
+      - name: Build and test frozen stage0_bootstrap (debug, offline, -D warnings)
         env:
           RUSTFLAGS: "-D warnings"
         run: |
           cargo build --workspace --offline
           cargo test --workspace --offline
 
-      - name: Build and test frozen stage0_bootstrap + full self-hosted toolchain (release, offline, -D warnings)
+      - name: Build and test frozen stage0_bootstrap (release, offline, -D warnings)
         env:
           RUSTFLAGS: "-D warnings"
         run: |
           cargo build --workspace --release --offline
           cargo test --workspace --release --offline
 
-      - name: Emit static libc-free stage2 compiler and self-hosted aod_audit_pdf ELF64 artifacts
+      - name: Emit static libc-free dec-seed-linux-x86_64 and SHA-256 receipt
         run: |
           set -euo pipefail
-          mkdir -p /tmp/s3-artifacts
+          mkdir -p /tmp/dec-seed-artifacts
           ./target/release/stage0_bootstrap bootstrap-verify \
-            --emit-stage2 /tmp/s3-artifacts/aodc_stage2 \
-            --json
-          /tmp/s3-artifacts/aodc_stage2 \
-            tools/selfhost/aod_audit_pdf.dec \
-            /tmp/s3-artifacts/aod_audit_pdf
-          for bin in /tmp/s3-artifacts/aodc_stage2 /tmp/s3-artifacts/aod_audit_pdf; do
-            LDD_OUT="$(ldd "$bin" 2>&1 || true)"
-            echo "ldd $bin -> $LDD_OUT"
-            if ! echo "$LDD_OUT" | grep -qiE 'not a dynamic executable|statically linked'; then
-              echo "ERROR: expected static libc-free ELF64 for $bin" >&2
-              exit 1
-            fi
-          done
+            --emit-stage2 /tmp/dec-seed-artifacts/dec-seed-linux-x86_64 \
+            --json | tee /tmp/dec-seed-artifacts/bootstrap_report.json
+          LDD_OUT="$(ldd /tmp/dec-seed-artifacts/dec-seed-linux-x86_64 2>&1 || true)"
+          echo "ldd dec-seed-linux-x86_64 -> $LDD_OUT"
+          if ! echo "$LDD_OUT" | grep -qiE 'not a dynamic executable|statically linked'; then
+            echo "ERROR: expected static libc-free ELF64 for dec-seed-linux-x86_64" >&2
+            exit 1
+          fi
+          (cd /tmp/dec-seed-artifacts && sha256sum dec-seed-linux-x86_64 > dec-seed-linux-x86_64.sha256)
+          cat /tmp/dec-seed-artifacts/dec-seed-linux-x86_64.sha256
 
-      - name: Upload self-hosted static ELF64 artifacts
+      - name: Upload verified static ELF64 seed artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: selfhost-stage2-elf64
+          name: dec-seed-linux-x86_64
           path: |
-            /tmp/s3-artifacts/aodc_stage2
-            /tmp/s3-artifacts/aod_audit_pdf
+            /tmp/dec-seed-artifacts/dec-seed-linux-x86_64
+            /tmp/dec-seed-artifacts/dec-seed-linux-x86_64.sha256
+            /tmp/dec-seed-artifacts/bootstrap_report.json
           if-no-files-found: error
-
-  typst-pdf-and-zero-raster-audit:
-    name: Typst 0.15.1 Deterministic PDF Build and Self-Hosted Zero-Raster Audit
-    needs: [selfhost-bootstrap-and-pure-dec-toolchain]
-    runs-on: ubuntu-24.04
-    env:
-      TYPST_VERSION: "0.15.1"
-      TYPST_TARBALL: "typst-x86_64-unknown-linux-musl.tar.xz"
-      TYPST_TARBALL_SHA256: "a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c"
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Download self-hosted static ELF64 artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: selfhost-stage2-elf64
-          path: /tmp/s3-artifacts
-
-      - name: Install Latin Modern, DejaVu fonts, and poppler-utils
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y fonts-lmodern fonts-dejavu-core poppler-utils curl xz-utils
-
-      - name: Install pinned SHA-256-verified Typst v0.15.1
-        run: |
-          curl -fsSL "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/${TYPST_TARBALL}" -o "/tmp/${TYPST_TARBALL}"
-          echo "${TYPST_TARBALL_SHA256}  /tmp/${TYPST_TARBALL}" | sha256sum -c -
-          tar -xf "/tmp/${TYPST_TARBALL}" -C /tmp
-          sudo install -m 755 "/tmp/typst-x86_64-unknown-linux-musl/typst" /usr/local/bin/typst
-          typst --version
-
-      - name: Double-build deterministic Typst PDF
-        env:
-          SOURCE_DATE_EPOCH: "0"
-        run: |
-          typst compile --root . --creation-timestamp 0 docs/manual/main.typ /tmp/aod-dec-manual-1.pdf
-          typst compile --root . --creation-timestamp 0 docs/manual/main.typ /tmp/aod-dec-manual-2.pdf
-
-      - name: Audit compiled PDFs with self-hosted aod_audit_pdf ELF64 and pdfimages
-        run: |
-          chmod +x /tmp/s3-artifacts/aod_audit_pdf
-          /tmp/s3-artifacts/aod_audit_pdf \
-            /tmp/aod-dec-manual-1.pdf \
-            /tmp/aod-dec-manual-2.pdf
-          IMAGE_COUNT="$(pdfimages -list /tmp/aod-dec-manual-1.pdf | tail -n +3 | wc -l)"
-          echo "pdfimages embedded raster count: ${IMAGE_COUNT}"
-          test "${IMAGE_COUNT}" -eq 0
-
-      - name: Upload verified PDF artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: aod-dec-manual-pdf
-          path: /tmp/aod-dec-manual-1.pdf
-          if-no-files-found: error
-
-  aod-lint-strict:
-    name: Strict rpoyau/aod-lint Check over docs/manual
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout aod-dec
-        uses: actions/checkout@v4
-
-      - name: Checkout rpoyau/aod-lint
-        uses: actions/checkout@v4
-        with:
-          repository: rpoyau/aod-lint
-          path: .ci-aod-lint
-          token: ${{ secrets.AOD_LINT_TOKEN || github.token }}
-
-      - name: Build aod-lint outside aod-dec workspace
-        run: |
-          rm -rf /tmp/aod-lint
-          mv .ci-aod-lint /tmp/aod-lint
-          cargo build --release --manifest-path /tmp/aod-lint/Cargo.toml
-
-      - name: Run aod-lint check --strict over every Typst file in docs/manual
-        run: |
-          set -euo pipefail
-          for f in $(find docs/manual -type f -name '*.typ' | sort); do
-            echo "Linting $f"
-            /tmp/aod-lint/target/release/aod-lint check --strict "$f"
-          done

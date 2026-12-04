@@ -1,3 +1,0 @@
-# Negative Control nc02 — Division by 0_D duon zero MUST fail closed on stage2!
-dec main() -> num:
-    1 / 0_D

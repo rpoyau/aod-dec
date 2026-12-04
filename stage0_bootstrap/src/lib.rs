@@ -1,10 +1,10 @@
 //! Minimal frozen Stage-0 self-hosting bootstrap crate (`stage0_bootstrap`).
 //!
 //! Architectural Law:
-//! Rust in `rpoyau/aod-dec` exists strictly to compile `self_host/aodc_self.dec` into `stage1`,
-//! after which `stage1 -> stage2 -> stage3` with `SHA256(stage2) == SHA256(stage3)` owns all
-//! compilation, pure-`num` libraries, chamber/Markovian simulations, `aod-net` stream I/O, and
-//! verification tooling with zero Rust execution.
+//! `rpoyau/aod-dec` is the frozen cold-start Stage-0 bootstrap seed origin. Rust here exists
+//! strictly to evaluate `self_host/dec_seed.dec` into `dec_stage1`, verify the 3-stage fixed point
+//! `dec_stage1 -> dec_stage2 == dec_stage3`, and emit the static libc-free Linux x86-64 `dec-seed`
+//! ELF64 binary consumed by the pure self-hosted compiler and reference engine in `rpoyau/aod/dec/`.
 
 #![forbid(unsafe_code)]
 
@@ -48,14 +48,14 @@ impl BootstrapReport {
     }
 }
 
-/// Evaluate `compiler_src` (`self_host/aodc_self.dec`) in Stage-0 to compile `input_dec` -> `output_elf`.
+/// Evaluate `compiler_src` (`self_host/dec_seed.dec`) in Stage-0 to compile `input_dec` -> `output_elf`.
 pub fn run_stage0(compiler_src: &Path, input_dec: &Path, output_elf: &Path) -> Result<(), String> {
     let raw = fs::read(compiler_src)
         .map_err(|e| format!("failed to read {}: {e}", compiler_src.display()))?;
     let toks = lexer::lex(&raw)?;
     let prog = parser::parse(&toks)?;
     let cli_args = vec![
-        b"aodc_self".to_vec(),
+        b"dec_seed".to_vec(),
         input_dec.to_string_lossy().as_bytes().to_vec(),
         output_elf.to_string_lossy().as_bytes().to_vec(),
     ];
@@ -73,7 +73,7 @@ pub fn run_stage0(compiler_src: &Path, input_dec: &Path, output_elf: &Path) -> R
 }
 
 /// Run full 3-stage self-hosting fixed-point verification:
-/// `stage0_bootstrap -> stage1 -> stage2 -> stage3`, asserting `SHA256(stage2) == SHA256(stage3)`.
+/// `stage0_bootstrap -> dec_stage1 -> dec_stage2 -> dec_stage3`, asserting `SHA256(stage2) == SHA256(stage3)`.
 pub fn bootstrap_verify(
     compiler_src: &Path,
     work_dir: &Path,
@@ -86,9 +86,9 @@ pub fn bootstrap_verify(
         .map_err(|e| format!("failed to read {}: {e}", compiler_src.display()))?;
     let compiler_source_sha256 = sha256::sha256_hex(&src_bytes);
 
-    let stage1 = work_dir.join("aodc_stage1");
-    let stage2 = work_dir.join("aodc_stage2");
-    let stage3 = work_dir.join("aodc_stage3");
+    let stage1 = work_dir.join("dec_stage1");
+    let stage2 = work_dir.join("dec_stage2");
+    let stage3 = work_dir.join("dec_stage3");
 
     // Stage 0 (frozen Rust) -> stage1 static ELF64
     run_stage0(compiler_src, compiler_src, &stage1)?;

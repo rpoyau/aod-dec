@@ -36,7 +36,12 @@ fn run() -> Result<(), String> {
             )
         }
         "bootstrap-verify" => {
-            let mut compiler = PathBuf::from("self_host/aodc_self.dec");
+            let default_seed = PathBuf::from("self_host/dec_seed.dec");
+            let mut compiler = if default_seed.exists() {
+                default_seed
+            } else {
+                PathBuf::from("self_host/aodc_self.dec")
+            };
             let mut emit_stage2: Option<PathBuf> = None;
             let mut json_mode = false;
             let mut i = 2;

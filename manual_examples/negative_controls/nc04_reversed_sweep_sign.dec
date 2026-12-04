@@ -1,9 +1,0 @@
-# Negative Control nc04 — Reversing sweep sign in moving-boundary flux MUST fail audit assertion!
-dec moving_boundary_flux(inflow: num, sweep: num, source: num) -> num:
-    inflow - sweep + source
-
-dec main() -> num:
-    let exact_mov = moving_boundary_flux(8, 3, 2)
-    let reversed_sweep = 8 + 3 + 2
-    assert reversed_sweep == exact_mov
-    0
