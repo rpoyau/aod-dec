@@ -4,56 +4,56 @@
 #        aod_docgen check <out.typ> <mod1.dec> [mod2.dec ...]
 
 use aod::sys:
-    cli_args, read_file_bytes, write_file_bytes, write_stdout_bytes, sha256_hex, num_to_bytes
+    cli_args, read_file, write_file, write_stdout, sha256_hex, num_to_text
 use stdlib::num::text:
-    join_bytes, split_lines, starts_with, trim_right, find_byte
+    join_text, split_lines, starts_with, trim_right, find_char
 
 struct ModDocAcc:
     consts: num
     enums: num
     structs: num
     decs: num
-    rows: [bytes]
+    rows: [[num]]
 
-dec extract_sig_head(line: bytes) -> bytes:
+dec extract_sig_head(line: [num]) -> [num]:
     let clean = trim_right(line)
     let n = len(clean)
-    select(n > 0 and clean[n - 1] == 58, slice_bytes(clean, 0, n - 1), clean)
+    select(n > 0 and clean[n - 1] == 58, slice(clean, 0, n - 1), clean)
 
-dec extract_name_after(line: bytes, prefix_len: num) -> bytes:
-    let rest = slice_bytes(line, prefix_len, len(line))
-    let p_lp = find_byte(rest, 40, 0)
-    let p_co = find_byte(rest, 58, 0)
-    let p_sp = find_byte(rest, 32, 0)
+dec extract_name_after(line: [num], prefix_len: num) -> [num]:
+    let rest = slice(line, prefix_len, len(line))
+    let p_lp = find_char(rest, 40, 0)
+    let p_co = find_char(rest, 58, 0)
+    let p_sp = find_char(rest, 32, 0)
     let e1 = select(p_lp >= 0, p_lp, len(rest))
     let e2 = select(p_co >= 0 and p_co < e1, p_co, e1)
     let e3 = select(p_sp >= 0 and p_sp < e2, p_sp, e2)
-    slice_bytes(rest, 0, e3)
+    slice(rest, 0, e3)
 
-dec doc_line_fold(acc: ModDocAcc, line: bytes) -> ModDocAcc:
+dec doc_line_fold(acc: ModDocAcc, line: [num]) -> ModDocAcc:
     select(
-        starts_with(line, b"const "),
+        starts_with(line, "const "),
         ModDocAcc(
             acc.consts + 1, acc.enums, acc.structs, acc.decs,
-            push(acc.rows, join_bytes([b"    [`const`], [`", extract_name_after(line, 6), b"`], [`", extract_sig_head(line), b"`],\n"])),
+            push(acc.rows, join_text(["    [`const`], [`", extract_name_after(line, 6), "`], [`", extract_sig_head(line), "`],\n"])),
         ),
         select(
-            starts_with(line, b"enum "),
+            starts_with(line, "enum "),
             ModDocAcc(
                 acc.consts, acc.enums + 1, acc.structs, acc.decs,
-                push(acc.rows, join_bytes([b"    [`enum`], [`", extract_name_after(line, 5), b"`], [`", extract_sig_head(line), b"`],\n"])),
+                push(acc.rows, join_text(["    [`enum`], [`", extract_name_after(line, 5), "`], [`", extract_sig_head(line), "`],\n"])),
             ),
             select(
-                starts_with(line, b"struct "),
+                starts_with(line, "struct "),
                 ModDocAcc(
                     acc.consts, acc.enums, acc.structs + 1, acc.decs,
-                    push(acc.rows, join_bytes([b"    [`struct`], [`", extract_name_after(line, 7), b"`], [`", extract_sig_head(line), b"`],\n"])),
+                    push(acc.rows, join_text(["    [`struct`], [`", extract_name_after(line, 7), "`], [`", extract_sig_head(line), "`],\n"])),
                 ),
                 select(
-                    starts_with(line, b"dec "),
+                    starts_with(line, "dec "),
                     ModDocAcc(
                         acc.consts, acc.enums, acc.structs, acc.decs + 1,
-                        push(acc.rows, join_bytes([b"    [`dec`], [`", extract_name_after(line, 4), b"`], [`", extract_sig_head(line), b"`],\n"])),
+                        push(acc.rows, join_text(["    [`dec`], [`", extract_name_after(line, 4), "`], [`", extract_sig_head(line), "`],\n"])),
                     ),
                     acc,
                 ),
@@ -61,31 +61,31 @@ dec doc_line_fold(acc: ModDocAcc, line: bytes) -> ModDocAcc:
         ),
     )
 
-dec render_module_doc(path: bytes, idx: num) -> bytes:
-    let src = read_file_bytes(path)
+dec render_module_doc(path: [num], idx: num) -> [num]:
+    let src = read_file(path)
     let lines = split_lines(src)
-    let empty: [bytes] = []
+    let empty: [[num]] = []
     let acc = fold(lines, ModDocAcc(0, 0, 0, 0, empty), doc_line_fold)
     let digest = sha256_hex(src)
-    join_bytes([
-        b"== Module `", path, b"` <sec:num-api-", num_to_bytes(idx), b">\n\n",
-        b"Source SHA-256: `", digest, b"` (",
-        num_to_bytes(acc.consts), b" consts, ",
-        num_to_bytes(acc.enums), b" enums, ",
-        num_to_bytes(acc.structs), b" structs, ",
-        num_to_bytes(acc.decs), b" decs).\n\n",
-        b"#table(\n",
-        b"  columns: (auto, auto, 1fr),\n",
-        b"  align: (left, left, left),\n",
-        b"  toprule,\n",
-        b"  [*Kind*], [*Symbol*], [*Declaration*],\n",
-        b"  midrule,\n",
-        join_bytes(acc.rows),
-        b"  bottomrule,\n",
-        b")\n\n",
+    join_text([
+        "== Module `", path, "` <sec:num-api-", num_to_text(idx), ">\n\n",
+        "Source SHA-256: `", digest, "` (",
+        num_to_text(acc.consts), " consts, ",
+        num_to_text(acc.enums), " enums, ",
+        num_to_text(acc.structs), " structs, ",
+        num_to_text(acc.decs), " decs).\n\n",
+        "#table(\n",
+        "  columns: (auto, auto, 1fr),\n",
+        "  align: (left, left, left),\n",
+        "  toprule,\n",
+        "  [*Kind*], [*Symbol*], [*Declaration*],\n",
+        "  midrule,\n",
+        join_text(acc.rows),
+        "  bottomrule,\n",
+        ")\n\n",
     ])
 
-dec render_all_loop(args: [bytes], idx: num, n: num, acc: [bytes]) -> [bytes]:
+dec render_all_loop(args: [[num]], idx: num, n: num, acc: [[num]]) -> [[num]]:
     select(
         idx >= n,
         acc,
@@ -97,27 +97,27 @@ dec main() -> num:
     assert len(args) >= 4
     let mode = args[1]
     let out_path = args[2]
-    assert mode == b"check" or mode == b"write"
-    let hdr = join_bytes([
-        b"// AUTO-GENERATED BY SELF-HOSTED `tools/selfhost/aod_docgen.dec` (STAGE2 ELF64, ZERO RUST)\n",
-        b"#import \"/bindings/aod/aod_schema.typ\": *\n\n",
-        b"= Pure-`num` Self-Hosted Standard Library Reference <sec:selfhost-num-api>\n\n",
-        b"#aod-paragraph(\"Setup.\")\n",
-        b"Every symbol below is extracted directly from pure `num`-only `.dec` source under `stdlib/num/`\n",
-        b"by the self-hosted `aod_docgen` static libc-free ELF64 binary.\n\n",
+    assert mode == "check" or mode == "write"
+    let hdr = join_text([
+        "// AUTO-GENERATED BY SELF-HOSTED `tools/selfhost/aod_docgen.dec` (STAGE2 ELF64, ZERO RUST)\n",
+        "#import \"/bindings/aod/aod_schema.typ\": *\n\n",
+        "= Pure-`num` Self-Hosted Standard Library Reference <sec:selfhost-num-api>\n\n",
+        "#aod-paragraph(\"Setup.\")\n",
+        "Every symbol below is extracted directly from pure `num`-only `.dec` source under `stdlib/num/`\n",
+        "by the self-hosted `aod_docgen` static libc-free ELF64 binary.\n\n",
     ])
-    let empty: [bytes] = []
-    let body = join_bytes(render_all_loop(args, 3, len(args), empty))
-    let doc = concat_bytes(hdr, body)
+    let empty: [[num]] = []
+    let body = join_text(render_all_loop(args, 3, len(args), empty))
+    let doc = concat(hdr, body)
     let _res = select(
-        mode == b"write",
-        write_file_bytes(out_path, doc),
+        mode == "write",
+        write_file(out_path, doc),
         verify_doc_match(out_path, doc),
     )
-    let _w = write_stdout_bytes(join_bytes([b"aod_docgen: ", mode, b" OK (", sha256_hex(doc), b")\n"]))
+    let _w = write_stdout(join_text(["aod_docgen: ", mode, " OK (", sha256_hex(doc), ")\n"]))
     0
 
-dec verify_doc_match(out_path: bytes, expected: bytes) -> num:
-    let existing = read_file_bytes(out_path)
+dec verify_doc_match(out_path: [num], expected: [num]) -> num:
+    let existing = read_file(out_path)
     assert existing == expected
     len(existing)

@@ -1,15 +1,16 @@
-# Self-Hosted Pure-`num` 6-Hook D.E.C. Auditor (`tools/selfhost/aod_audit.dec`)
+# Self-Hosted Pure-`num` 6-Hook D.E.C. & Surface Firewall Auditor (`tools/selfhost/aod_audit.dec`)
 # Compiled directly to static libc-free ELF64 by `stage2` (ZERO Rust execution).
-# Usage: aod_audit <file.dec> [strict_num]
+# Usage: aod_audit <file.dec> [strict_num | pure_math]
 
 use aod::sys:
-    cli_args, read_file_bytes, write_stdout_bytes, sha256_hex, num_to_bytes
+    cli_args, read_file, write_stdout, sha256_hex
 use stdlib::num::text:
-    join_bytes, split_lines, starts_with, contains_bytes, strip_comment, trim_left,
+    join_text, split_lines, starts_with, contains_text, strip_comment, trim_left,
     json_kv_str, json_kv_num, json_kv_raw
 
 struct AuditAcc:
-    strict_num: bool
+    strict_num: num
+    pure_math: num
     dec_count: num
     decl_count: num
     dwell_lines: num
@@ -22,36 +23,43 @@ struct AuditAcc:
 
 struct LineScanState:
     pos: num
-    in_str: bool
+    in_str: num
     pd: num
     bd: num
     flt: num
+    bstr: num
     cbad: num
 
-dec is_digit_b(c: num) -> bool:
+dec is_digit_c(c: num) -> num:
     c >= 48 and c <= 57
 
-dec scan_line_chars_loop(code: bytes, n: num, st: LineScanState) -> LineScanState:
+dec is_ident_c(c: num) -> num:
+    (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 95
+
+dec scan_line_chars_loop(code: [num], n: num, st: LineScanState) -> LineScanState:
     select(
         st.pos >= n,
         st,
         scan_line_chars_step(code, n, st),
     )
 
-dec scan_line_chars_step(code: bytes, n: num, st: LineScanState) -> LineScanState:
+dec scan_line_chars_step(code: [num], n: num, st: LineScanState) -> LineScanState:
     let c = code[st.pos]
     select(
         st.in_str,
         select(
             c == 92 and st.pos + 1 < n,
-            scan_line_chars_loop(code, n, LineScanState(st.pos + 2, true, st.pd, st.bd, st.flt, st.cbad)),
-            scan_line_chars_loop(code, n, LineScanState(st.pos + 1, c != 34, st.pd, st.bd, st.flt, st.cbad)),
+            scan_line_chars_loop(code, n, LineScanState(st.pos + 2, 1, st.pd, st.bd, st.flt, st.bstr, st.cbad)),
+            scan_line_chars_loop(code, n, LineScanState(st.pos + 1, c != 34, st.pd, st.bd, st.flt, st.bstr, st.cbad)),
         ),
         scan_code_char(code, n, st, c),
     )
 
-dec scan_code_char(code: bytes, n: num, st: LineScanState, c: num) -> LineScanState:
-    let is_flt = c == 46 and st.pos > 0 and st.pos + 1 < n and is_digit_b(code[st.pos - 1]) and is_digit_b(code[st.pos + 1])
+dec scan_code_char(code: [num], n: num, st: LineScanState, c: num) -> LineScanState:
+    let is_flt = c == 46 and st.pos > 0 and st.pos + 1 < n and is_digit_c(code[st.pos - 1]) and is_digit_c(code[st.pos + 1])
+    let prev_ident = select(st.pos > 0, is_ident_c(code[st.pos - 1]), 0)
+    let is_bstr = c == 98 and (not prev_ident) and st.pos + 1 < n and (code[st.pos + 1] == 34 or code[st.pos + 1] == 39)
+    let is_trit_lit = c == 116 and st.pos > 0 and is_digit_c(code[st.pos - 1]) and select(st.pos + 1 < n, not is_ident_c(code[st.pos + 1]), 1)
     let npd = st.pd + select(c == 40, 1, select(c == 41, -1, 0))
     let nbd = st.bd + select(c == 91, 1, select(c == 93, -1, 0))
     let neg_bad = select(npd < 0 or nbd < 0, 1, 0)
@@ -64,61 +72,87 @@ dec scan_code_char(code: bytes, n: num, st: LineScanState, c: num) -> LineScanSt
             npd,
             nbd,
             st.flt + select(is_flt, 1, 0),
+            st.bstr + select(is_bstr or is_trit_lit, 1, 0),
             st.cbad + neg_bad,
         ),
     )
 
-dec mask_strings_loop(code: bytes, pos: num, n: num, in_str: bool, acc: [bytes]) -> bytes:
+dec mask_strings_loop(code: [num], pos: num, n: num, in_str: num, acc: [[num]]) -> [num]:
     select(
         pos >= n,
-        join_bytes(acc),
+        join_text(acc),
         mask_strings_step(code, pos, n, in_str, acc),
     )
 
-dec mask_strings_step(code: bytes, pos: num, n: num, in_str: bool, acc: [bytes]) -> bytes:
+dec mask_strings_step(code: [num], pos: num, n: num, in_str: num, acc: [[num]]) -> [num]:
     let c = code[pos]
     select(
         in_str,
         select(
             c == 92 and pos + 1 < n,
-            mask_strings_loop(code, pos + 2, n, true, acc),
+            mask_strings_loop(code, pos + 2, n, 1, acc),
             mask_strings_loop(code, pos + 1, n, c != 34, acc),
         ),
         select(
             c == 34,
-            mask_strings_loop(code, pos + 1, n, true, push(acc, b"\"\"")),
-            mask_strings_loop(code, pos + 1, n, false, push(acc, slice_bytes(code, pos, pos + 1))),
+            mask_strings_loop(code, pos + 1, n, 1, push(acc, "\"\"")),
+            mask_strings_loop(code, pos + 1, n, 0, push(acc, slice(code, pos, pos + 1))),
         ),
     )
 
-dec has_forbidden_hw(code: bytes) -> bool:
-    contains_bytes(code, b": int") or contains_bytes(code, b"-> int") or contains_bytes(code, b": b8") or contains_bytes(code, b": b64") or contains_bytes(code, b": float") or contains_bytes(code, b"-> float")
+dec scan_ident_end(s: [num], pos: num, n: num) -> num:
+    select(
+        pos >= n,
+        pos,
+        select(is_ident_c(s[pos]), scan_ident_end(s, pos + 1, n), pos),
+    )
 
-dec has_forbidden_lower_num(code: bytes) -> bool:
-    contains_bytes(code, b": trit") or contains_bytes(code, b"-> trit") or contains_bytes(code, b": t1") or contains_bytes(code, b"-> t1") or contains_bytes(code, b": trit_ratio") or contains_bytes(code, b"-> trit_ratio")
+dec is_forbidden_primitive_word(w: [num]) -> num:
+    w == "bool" or w == "true" or w == "false" or w == "bytes" or w == "str" or w == "trit" or w == "t1" or w == "trit_ratio" or w == "int" or w == "ratio" or w == "b8" or w == "b64" or w == "addr8" or w == "float" or w == "00_8"
 
-dec audit_line_fold(acc: AuditAcc, raw_line: bytes) -> AuditAcc:
+dec count_forbidden_words_loop(masked: [num], pos: num, n: num, acc: num) -> num:
+    select(
+        pos >= n,
+        acc,
+        select(
+            is_ident_c(masked[pos]),
+            count_forbidden_words_step(masked, pos, n, acc),
+            count_forbidden_words_loop(masked, pos + 1, n, acc),
+        ),
+    )
+
+dec count_forbidden_words_step(masked: [num], pos: num, n: num, acc: num) -> num:
+    let ep = scan_ident_end(masked, pos + 1, n)
+    let w = slice(masked, pos, ep)
+    let hit = select(is_forbidden_primitive_word(w), 1, 0)
+    count_forbidden_words_loop(masked, ep, n, acc + hit)
+
+dec has_forbidden_math_import(masked: [num]) -> num:
+    contains_text(masked, "aod::sys") or contains_text(masked, "stdlib::num::text")
+
+dec audit_line_fold(acc: AuditAcc, raw_line: [num]) -> AuditAcc:
     let code = strip_comment(raw_line)
-    let empty_m: [bytes] = []
-    let masked = mask_strings_loop(code, 0, len(code), false, empty_m)
+    let empty_m: [[num]] = []
+    let masked = mask_strings_loop(code, 0, len(code), 0, empty_m)
     let trimmed = trim_left(masked)
-    let is_dec = starts_with(masked, b"dec ")
-    let is_decl = is_dec or starts_with(masked, b"struct ") or starts_with(masked, b"enum ") or starts_with(masked, b"const ")
+    let is_dec = starts_with(masked, "dec ")
+    let is_decl = is_dec or starts_with(masked, "struct ") or starts_with(masked, "enum ") or starts_with(masked, "const ")
     let is_indented = len(code) > 0 and code[0] == 32
     let tab_bad = select(len(code) > 0 and code[0] == 9, 1, 0)
-    let scanned = scan_line_chars_loop(code, len(code), LineScanState(0, false, acc.paren_depth, acc.bracket_depth, 0, 0))
-    let hw_bad = select(has_forbidden_hw(masked), 1, 0)
-    let imp_bad = select(starts_with(trimmed, b"while ") or starts_with(trimmed, b"fn ") or starts_with(trimmed, b"mut "), 1, 0)
-    let lower_bad = select(acc.strict_num and has_forbidden_lower_num(masked), 1, 0)
+    let scanned = scan_line_chars_loop(code, len(code), LineScanState(0, 0, acc.paren_depth, acc.bracket_depth, 0, 0, 0))
+    let imp_bad = select(starts_with(trimmed, "while ") or starts_with(trimmed, "fn ") or starts_with(trimmed, "mut "), 1, 0)
+    let word_bad = select(acc.strict_num, count_forbidden_words_loop(masked, 0, len(masked), 0) + scanned.bstr, 0)
+    let math_bad = select(acc.pure_math and has_forbidden_math_import(masked), 1, 0)
     AuditAcc(
         acc.strict_num,
+        acc.pure_math,
         acc.dec_count + select(is_dec, 1, 0),
         acc.decl_count + select(is_decl, 1, 0),
         acc.dwell_lines + select(is_indented, 1, 0),
         scanned.pd,
         scanned.bd,
-        acc.boundary_bad + scanned.flt + hw_bad + imp_bad,
-        acc.sadar_bad + lower_bad,
+        acc.boundary_bad + scanned.flt + imp_bad + math_bad,
+        acc.sadar_bad + word_bad,
         acc.frg_bad + tab_bad,
         acc.cycle_bad + scanned.cbad,
     )
@@ -127,11 +161,13 @@ dec main() -> num:
     let args = cli_args()
     assert len(args) >= 2
     let path = args[1]
-    let strict_num = len(args) >= 3 and args[2] == b"strict_num"
-    let src = read_file_bytes(path)
+    let mode = select(len(args) >= 3, args[2], "")
+    let pure_math = mode == "pure_math"
+    let strict_num = pure_math or (mode == "strict_num")
+    let src = read_file(path)
     let digest = sha256_hex(src)
     let lines = split_lines(src)
-    let fin = fold(lines, AuditAcc(strict_num, 0, 0, 0, 0, 0, 0, 0, 0, 0), audit_line_fold)
+    let fin = fold(lines, AuditAcc(strict_num, pure_math, 0, 0, 0, 0, 0, 0, 0, 0, 0), audit_line_fold)
     let spine_ok = fin.dec_count >= 1
     let boundary_ok = fin.boundary_bad == 0
     let cycle_ok = fin.cycle_bad == 0 and fin.paren_depth == 0 and fin.bracket_depth == 0
@@ -140,22 +176,23 @@ dec main() -> num:
     let shed_ok = fin.decl_count >= 1
     let passed = select(spine_ok, 1, 0) + select(boundary_ok, 1, 0) + select(cycle_ok, 1, 0) + select(sadar_ok, 1, 0) + select(frg_ok, 1, 0) + select(shed_ok, 1, 0)
     let all_ok = passed == 6
-    let status_s = select(all_ok, b"PASS", b"FAIL")
-    let out_json = join_bytes([
-        b"{",
-        json_kv_str(b"schema", b"aod.dec.audit.selfhost.v1"), b", ",
-        json_kv_str(b"source_path", path), b", ",
-        json_kv_num(b"bytes", len(src)), b", ",
-        json_kv_str(b"source_sha256", digest), b", ",
-        json_kv_num(b"hooks_passed", passed), b", ",
-        json_kv_num(b"hooks_total", 6), b", ",
-        json_kv_num(b"dec_blocks", fin.dec_count), b", ",
-        json_kv_num(b"committed_crossings", fin.decl_count), b", ",
-        json_kv_num(b"dwell_burned", fin.dwell_lines), b", ",
-        json_kv_raw(b"strict_num_only", select(strict_num, b"true", b"false")), b", ",
-        json_kv_str(b"status", status_s),
-        b"}\n",
+    let status_s = select(all_ok, "PASS", "FAIL")
+    let out_json = join_text([
+        "{",
+        json_kv_str("schema", "aod.dec.audit.selfhost.v1"), ", ",
+        json_kv_str("source_path", path), ", ",
+        json_kv_num("bytes", len(src)), ", ",
+        json_kv_str("source_sha256", digest), ", ",
+        json_kv_num("hooks_passed", passed), ", ",
+        json_kv_num("hooks_total", 6), ", ",
+        json_kv_num("dec_blocks", fin.dec_count), ", ",
+        json_kv_num("committed_crossings", fin.decl_count), ", ",
+        json_kv_num("dwell_burned", fin.dwell_lines), ", ",
+        json_kv_raw("strict_num_only", select(strict_num, "true", "false")), ", ",
+        json_kv_raw("pure_math_only", select(pure_math, "true", "false")), ", ",
+        json_kv_str("status", status_s),
+        "}\n",
     ])
-    let _w = write_stdout_bytes(out_json)
+    let _w = write_stdout(out_json)
     assert all_ok
     0

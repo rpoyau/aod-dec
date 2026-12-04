@@ -491,6 +491,56 @@
         "manual_examples/12_cluster_sadar_packets_shells.dec",
         "tools/selfhost/aod_manual_verify.dec"
       ]
+    },
+    {
+      "id": "P16@3a00ddf",
+      "stage": "P16",
+      "status": "DEV_UNSTABLE_INTEGRATION_HEAD",
+      "pr_numbers": [70],
+      "repository": "rpoyau/aod",
+      "ref_name": "dev",
+      "canonical_version": "v41.02",
+      "commit": "3a00ddf8cd12a165c706081573b708c69f66f63e",
+      "tree": "c5f9d00761118f882b9163b9aaf670fe5b9df05b",
+      "base_commit_binding": "942104c47b1644ab397d2565b1c5c51880319fdc",
+      "upstream_artifacts": [
+        {
+          "upstream_path": "typst/lib/main_registry.json",
+          "sha256": "d9fcf86bf2a0f27a09f214346927647f368ebf05b9b5068e0891b973d203c818"
+        },
+        {
+          "upstream_path": "typst/lib/aod_schema.typ",
+          "sha256": "8c104f8b0b031a1a032c7db2b117e3181caf2e2dffd11176671c4c9dc1812e1b"
+        },
+        {
+          "upstream_path": "manual/engine/vectors/rational_core.jsonl",
+          "sha256": "2ae6f33a90602e24e192b3fb740a949ace633fc62d6da4494001154de1e644db"
+        },
+        {
+          "upstream_path": "manual/engine/vectors/symbolic_and_display.jsonl",
+          "sha256": "47a26be8abd0e64102a58e22e273e219ded36867a29dac5dd004a7f913a143bb"
+        },
+        {
+          "upstream_path": "manual/engine/sectors/cluster_sadar.py",
+          "sha256": "3c2d4267c09d49d2ce618d27054fc9aafbb90cbfcb965e8754a95ac0a9e22911"
+        },
+        {
+          "upstream_path": "manual/data/boundary_sadar/heavy_metals_frg_awareness_shells.csv",
+          "sha256": "52609215c3ec9dd6bc21932f4dcffba0c17409ad7e471be92e03c9cf33658579"
+        },
+        {
+          "upstream_path": "manual/data/boundary_sadar/heavy_metals_qext_observations.csv",
+          "sha256": "8737bc7f90c00364a61c3670b3f299068635d61aec9970bc0efa80817e22749b"
+        }
+      ],
+      "paired_selfhost_modules": [
+        "self_host/aodc_self.dec",
+        "stdlib/num/cluster_sadar.dec",
+        "manual_examples/12_cluster_sadar_packets_shells.dec",
+        "tools/selfhost/aod_audit.dec",
+        "tools/selfhost/aod_manual_data.dec",
+        "tools/selfhost/aod_manual_verify.dec"
+      ]
     }
   ],
   "historical_bindings": [

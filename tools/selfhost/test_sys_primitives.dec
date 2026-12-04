@@ -1,74 +1,74 @@
 # Self-Hosted `aod::sys` Primitive Certification Suite (`tools/selfhost/test_sys_primitives.dec`)
-# Verifies FIPS 180-4 SHA-256, canonical `num_to_bytes` across all 4 tags (`00`/`01`/`10`/`11`),
-# `write_file_bytes`/`read_file_bytes`, `write_stdout_bytes`, `exec_capture`, `exec_status`,
-# and `aod-net` stream I/O (`accept_stream`, `connect_stream`, `read_stream_line`, `write_stream_bytes`,
+# Verifies FIPS 180-4 SHA-256, canonical `num_to_text` across all 4 tags (`00`/`01`/`10`/`11`),
+# `write_file`/`read_file`, `write_stdout`, `exec_capture`, `exec_status`,
+# and `aod-net` stream I/O (`accept_stream`, `connect_stream`, `read_stream_line`, `write_stream_all`,
 # `read_stream_frame`, `write_stream_frame`).
 
 use aod::sys:
-    cli_args, read_file_bytes, write_file_bytes, write_stdout_bytes, num_to_bytes,
+    cli_args, read_file, write_file, write_stdout, num_to_text,
     sha256_hex, exec_capture, exec_status,
-    accept_stream, connect_stream, read_stream_line, write_stream_bytes, read_stream_frame, write_stream_frame
+    accept_stream, connect_stream, read_stream_line, write_stream_all, read_stream_frame, write_stream_frame
 
 dec pow3_step(acc: num) -> num:
     acc * 3
 
-dec run_server(sock_path: bytes) -> num:
+dec run_server(sock_path: [num]) -> num:
     assert accept_stream(sock_path)
     let line = read_stream_line(sock_path, 4096)
-    assert line == b"PING 61/52\n"
-    let _w1 = write_stream_bytes(sock_path, b"PONG 137/76\n")
+    assert line == "PING 61/52\n"
+    let _w1 = write_stream_all(sock_path, "PONG 137/76\n")
     let frm = read_stream_frame(sock_path, 4096)
-    assert frm == b"DUON_FRAME_0H"
+    assert frm == "DUON_FRAME_0H"
     let _w2 = write_stream_frame(sock_path, sha256_hex(frm))
     0
 
-dec run_client(sock_path: bytes) -> num:
+dec run_client(sock_path: [num]) -> num:
     assert connect_stream(sock_path)
-    let _w1 = write_stream_bytes(sock_path, b"PING 61/52\n")
+    let _w1 = write_stream_all(sock_path, "PING 61/52\n")
     let reply = read_stream_line(sock_path, 4096)
-    assert reply == b"PONG 137/76\n"
-    let _w2 = write_stream_frame(sock_path, b"DUON_FRAME_0H")
+    assert reply == "PONG 137/76\n"
+    let _w2 = write_stream_frame(sock_path, "DUON_FRAME_0H")
     let h = read_stream_frame(sock_path, 4096)
-    assert h == sha256_hex(b"DUON_FRAME_0H")
+    assert h == sha256_hex("DUON_FRAME_0H")
     emit h
     0
 
-dec run_unit_suite(tmp_file: bytes) -> num:
+dec run_unit_suite(tmp_file: [num]) -> num:
     # 1. Official NIST FIPS 180-4 SHA-256 test vectors
-    assert sha256_hex(b"") == b"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    assert sha256_hex(b"abc") == b"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    assert sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == b"248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+    assert sha256_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    assert sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    assert sha256_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
 
-    # 2. Canonical `num_to_bytes` across all 4 tags (`00`, `01`, `10`, `11`)
-    assert num_to_bytes(0_D) == b"0"
-    assert num_to_bytes(42) == b"42"
-    assert num_to_bytes(-42) == b"-42"
-    assert num_to_bytes(0_H) == b"0_H"
-    assert num_to_bytes(61 / 52) == b"61/52"
-    assert num_to_bytes(-13 / 27) == b"-13/27"
+    # 2. Canonical `num_to_text` across all 4 tags (`00`, `01`, `10`, `11`)
+    assert num_to_text(0_D) == "0"
+    assert num_to_text(42) == "42"
+    assert num_to_text(-42) == "-42"
+    assert num_to_text(0_H) == "0_H"
+    assert num_to_text(61 / 52) == "61/52"
+    assert num_to_text(-13 / 27) == "-13/27"
     let p50 = walk(1, 50, pow3_step)
-    assert num_to_bytes(p50) == b"717897987691852588770249"
-    assert num_to_bytes(-p50) == b"-717897987691852588770249"
-    assert num_to_bytes(168856465056775105 / 1350851717672992089) == b"168856465056775105/1350851717672992089"
+    assert num_to_text(p50) == "717897987691852588770249"
+    assert num_to_text(-p50) == "-717897987691852588770249"
+    assert num_to_text(168856465056775105 / 1350851717672992089) == "168856465056775105/1350851717672992089"
 
-    # 3. `write_file_bytes` + `read_file_bytes` + `sha256_hex` round-trip
-    let payload = b"AOD_S3_PURE_DEC_ROUNDTRIP\n"
-    let nw = write_file_bytes(tmp_file, payload)
+    # 3. `write_file` + `read_file` + `sha256_hex` round-trip
+    let payload = "AOD_S3_PURE_DEC_ROUNDTRIP\n"
+    let nw = write_file(tmp_file, payload)
     assert nw == len(payload)
-    let got = read_file_bytes(tmp_file)
+    let got = read_file(tmp_file)
     assert got == payload
     assert sha256_hex(got) == sha256_hex(payload)
 
     # 4. `exec_capture` & `exec_status` via raw Linux pipe/fork/dup2/execve/wait4
-    let echo_out = exec_capture(b"/bin/echo", [b"aod", b"stage2", b"pure"])
-    assert echo_out == b"aod stage2 pure\n"
-    let empty_args: [bytes] = []
-    assert exec_status(b"/bin/true", empty_args) == 0
-    assert exec_status(b"/bin/false", empty_args) == 1
+    let echo_out = exec_capture("/bin/echo", ["aod", "stage2", "pure"])
+    assert echo_out == "aod stage2 pure\n"
+    let empty_args: [[num]] = []
+    assert exec_status("/bin/true", empty_args) == 0
+    assert exec_status("/bin/false", empty_args) == 1
 
-    # 5. `/net/bus` stdio stream acceptance & raw `write_stdout_bytes`
-    assert accept_stream(b"/net/bus")
-    let _ws = write_stdout_bytes(b"SYS_S3_PASS\n")
+    # 5. `/net/bus` stdio stream acceptance & raw `write_stdout`
+    assert accept_stream("/net/bus")
+    let _ws = write_stdout("SYS_S3_PASS\n")
     0
 
 dec main() -> num:
@@ -76,7 +76,7 @@ dec main() -> num:
     assert len(args) >= 3
     let mode = args[1]
     select(
-        mode == b"server",
+        mode == "server",
         run_server(args[2]),
-        select(mode == b"client", run_client(args[2]), run_unit_suite(args[2])),
+        select(mode == "client", run_client(args[2]), run_unit_suite(args[2])),
     )

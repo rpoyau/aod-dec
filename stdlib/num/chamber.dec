@@ -1,16 +1,11 @@
 # Pure `num`-only Transparent Spatial Chamber, Non-Backtracking Q_4 Carrier Stepper, & Passive Observer Engine (`stdlib::num::chamber`)
-# ZERO hidden Rust `sim.rs` black box; ZERO lower numeric primitives; ZERO observer back-reaction.
+# ZERO `aod::sys` imports; ZERO `stdlib::num::text` imports; ZERO non-`num` scalar primitives; ZERO observer back-reaction.
 
-use aod::sys:
-    num_to_bytes
 use stdlib::num::q4:
     q4_flip_axis, q4_hamming, q4_pick_nonback_axis
 use stdlib::num::support:
     SupportForm, moving_boundary_step
-use stdlib::num::text:
-    join_bytes
 
-const MODEL_STATUS_TAG: bytes = b"DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED"
 const DIGEST_MOD: num = 1000000000000000003
 
 enum WallMode:
@@ -41,7 +36,7 @@ struct Carrier:
     shells: num
     q4: num
     incoming_axis: num
-    has_hinged: bool
+    has_hinged: num
     outbound_steps: num
     hinge_after: num
     chiral: num
@@ -84,7 +79,7 @@ struct ObserverReading:
     hinges_seen: num
     shed_seen: num
     wavelets_seen: num
-    all_hinges_intact: bool
+    all_hinges_intact: num
 
 struct ObservedRun:
     final_state: ChamberState
@@ -100,6 +95,36 @@ struct CarrierSpec:
     polarity: num
     hinge_after: num
     seed: num
+
+struct CrossingEvent:
+    tick: num
+    carrier_id: num
+    out_sign: num
+    chi_mu: num
+
+struct BipCertificate:
+    tick: num
+    carrier_id: num
+    returns: num
+    q4: num
+    chi_mu: num
+
+struct BoundaryCrossingTally:
+    sensor_id: num
+    inward_count: num
+    outward_count: num
+    signed_net_crossings: num
+    total_crossings: num
+    certified_bip_count: num
+    has_certified_bip: num
+
+struct CommittedEdgeRun:
+    final_state: ChamberState
+    digest: num
+    committed_edges: [num]
+    crossing_events: [CrossingEvent]
+    bip_certificates: [BipCertificate]
+    tally: BoundaryCrossingTally
 
 dec make_chiral_word(polarity: num) -> num:
     assert polarity == 1 or polarity == -1
@@ -118,7 +143,7 @@ dec make_carrier(spec: CarrierSpec) -> Carrier:
         spec.shells,
         0,
         -1,
-        false,
+        0,
         0,
         spec.hinge_after,
         make_chiral_word(spec.polarity),
@@ -136,7 +161,7 @@ dec concentric_box(cx: num, cy: num, cz: num, half_w: num) -> Box3:
     assert half_w >= 1
     Box3(cx - half_w, cx + half_w, cy - half_w, cy + half_w, cz - half_w, cz + half_w)
 
-dec point_in_box(p: Vec3, b: Box3) -> bool:
+dec point_in_box(p: Vec3, b: Box3) -> num:
     p.x >= b.x0 and p.x <= b.x1 and p.y >= b.y0 and p.y <= b.y1 and p.z >= b.z0 and p.z <= b.z1
 
 dec manhattan_dist(a: Vec3, b: Vec3) -> num:
@@ -217,7 +242,7 @@ dec step_one_carrier(c: Carrier, st: ChamberState) -> Carrier:
         c.shells,
         nxt_q4,
         select(do_hinge or closes, -1, nxt_axis),
-        select(do_hinge, true, select(closes, false, c.has_hinged)),
+        select(do_hinge, 1, select(closes, 0, c.has_hinged)),
         select(closes, 0, select(do_hinge or c.has_hinged, c.outbound_steps, c.outbound_steps + 1)),
         c.hinge_after,
         next_chiral,
@@ -312,7 +337,7 @@ struct SensorFoldAcc:
     hgs: num
     shd: num
     wav: num
-    ok_hinges: bool
+    ok_hinges: num
 
 dec sensor_carrier_fold(acc: SensorFoldAcc, c: Carrier) -> SensorFoldAcc:
     let inside = point_in_box(c.pos, acc.box3)
@@ -327,7 +352,7 @@ dec sensor_carrier_fold(acc: SensorFoldAcc, c: Carrier) -> SensorFoldAcc:
     )
 
 dec read_passive_sensor(st: ChamberState, sensor: SensorRegion) -> ObserverReading:
-    let fin = fold(st.carriers, SensorFoldAcc(sensor.box3, 0, 0, 0, 0, 0, true), sensor_carrier_fold)
+    let fin = fold(st.carriers, SensorFoldAcc(sensor.box3, 0, 0, 0, 0, 0, 1), sensor_carrier_fold)
     ObserverReading(
         sensor.id,
         st.tick,
@@ -354,83 +379,60 @@ dec run_observed_chamber(init: ChamberState, ticks: num, sensors: [SensorRegion]
     let obs = fold(sensors, ObserveFoldAcc(fin, empty_r), observe_sensor_step)
     ObservedRun(fin, dig, obs.readings)
 
-struct BoundaryCrossingTally:
-    sensor_id: num
-    inward_count: num
-    outward_count: num
-    signed_net_crossings: num
-    total_crossings: num
-    certified_bip_count: num
-    has_certified_bip: bool
+dec uint_digits_acc(u: num, tail: [num]) -> [num]:
+    let d = [48 + (u % 10)]
+    let next_t = concat(d, tail)
+    select(u < 10, next_t, uint_digits_acc(u // 10, next_t))
 
-struct CommittedEdgeRun:
-    final_state: ChamberState
-    digest: num
-    committed_edges: bytes
-    crossing_events: bytes
-    bip_certificates: bytes
-    tally: BoundaryCrossingTally
+dec int_to_digits(x: num) -> [num]:
+    let empty_d: [num] = []
+    select(
+        x < 0,
+        concat([45], uint_digits_acc(0 - x, empty_d)),
+        uint_digits_acc(x, empty_d),
+    )
+
+dec join_num_chunks_range(xs: [[num]], lo: num, hi: num) -> [num]:
+    let n = hi - lo
+    let empty_n: [num] = []
+    select(
+        n <= 0,
+        empty_n,
+        select(
+            n == 1,
+            xs[lo],
+            concat(
+                join_num_chunks_range(xs, lo, lo + (n // 2)),
+                join_num_chunks_range(xs, lo + (n // 2), hi),
+            ),
+        ),
+    )
+
+dec encode_committed_edge_record(tick: num, c: Carrier) -> [num]:
+    let sep = [58]
+    let nl = [10]
+    let p1 = concat(int_to_digits(tick), concat(sep, int_to_digits(c.id)))
+    let p2 = concat(sep, concat(int_to_digits(c.q4), concat(sep, int_to_digits(c.incoming_axis))))
+    let p3 = concat(sep, concat(int_to_digits(trit_lane(c.chiral, 0)), concat(sep, int_to_digits(c.returns))))
+    let p4 = concat(sep, concat(int_to_digits(c.shed_events), nl))
+    concat(concat(p1, p2), concat(p3, p4))
 
 struct EdgeStepCarrierAcc:
     tick: num
     box3: Box3
-    trace_on: bool
+    trace_on: num
     prev_cs: [Carrier]
     idx: num
-    edge_chunks: [bytes]
-    xing_chunks: [bytes]
-    bip_chunks: [bytes]
+    edge_chunks: [[num]]
+    xings: [CrossingEvent]
+    bips: [BipCertificate]
     in_cnt: num
     out_cnt: num
     bip_cnt: num
 
-dec encode_committed_edge_line(tick: num, c: Carrier) -> bytes:
-    join_bytes([
-        num_to_bytes(tick),
-        b":",
-        num_to_bytes(c.id),
-        b":",
-        num_to_bytes(c.q4),
-        b":",
-        num_to_bytes(c.incoming_axis),
-        b":",
-        num_to_bytes(trit_lane(c.chiral, 0)),
-        b":",
-        num_to_bytes(c.returns),
-        b":",
-        num_to_bytes(c.shed_events),
-        b"\n",
-    ])
-
-dec encode_crossing_event_line(tick: num, cid: num, out_sign: num, chi_mu: num) -> bytes:
-    join_bytes([
-        num_to_bytes(tick),
-        b":",
-        num_to_bytes(cid),
-        b":",
-        num_to_bytes(out_sign),
-        b":",
-        num_to_bytes(chi_mu),
-        b"\n",
-    ])
-
-dec encode_bip_cert_line(tick: num, nc: Carrier) -> bytes:
-    join_bytes([
-        num_to_bytes(tick),
-        b":",
-        num_to_bytes(nc.id),
-        b":",
-        num_to_bytes(nc.returns),
-        b":",
-        num_to_bytes(nc.q4),
-        b":",
-        num_to_bytes(trit_lane(nc.chiral, 0)),
-        b"\n",
-    ])
-
 dec edge_carrier_fold(acc: EdgeStepCarrierAcc, nc: Carrier) -> EdgeStepCarrierAcc:
     let pc = acc.prev_cs[acc.idx]
-    let line = encode_committed_edge_line(acc.tick, nc)
+    let line = encode_committed_edge_record(acc.tick, nc)
     let was_in = point_in_box(pc.pos, acc.box3)
     let now_in = point_in_box(nc.pos, acc.box3)
     let d_in = select(acc.trace_on and (not was_in) and now_in, 1, 0)
@@ -439,15 +441,19 @@ dec edge_carrier_fold(acc: EdgeStepCarrierAcc, nc: Carrier) -> EdgeStepCarrierAc
     let chi_mu = trit_lane(nc.chiral, 0)
     let x1 = select(
         d_in > 0,
-        push(acc.xing_chunks, encode_crossing_event_line(acc.tick, nc.id, -1, chi_mu)),
-        acc.xing_chunks,
+        push(acc.xings, CrossingEvent(acc.tick, nc.id, -1, chi_mu)),
+        acc.xings,
     )
     let x2 = select(
         d_out > 0,
-        push(x1, encode_crossing_event_line(acc.tick, nc.id, 1, chi_mu)),
+        push(x1, CrossingEvent(acc.tick, nc.id, 1, chi_mu)),
         x1,
     )
-    let b1 = select(d_bip > 0, push(acc.bip_chunks, encode_bip_cert_line(acc.tick, nc)), acc.bip_chunks)
+    let b1 = select(
+        d_bip > 0,
+        push(acc.bips, BipCertificate(acc.tick, nc.id, nc.returns, nc.q4, chi_mu)),
+        acc.bips,
+    )
     EdgeStepCarrierAcc(
         acc.tick,
         acc.box3,
@@ -465,10 +471,10 @@ dec edge_carrier_fold(acc: EdgeStepCarrierAcc, nc: Carrier) -> EdgeStepCarrierAc
 struct EdgeWalkState:
     st: ChamberState
     sensor: SensorRegion
-    trace_on: bool
-    edge_chunks: [bytes]
-    xing_chunks: [bytes]
-    bip_chunks: [bytes]
+    trace_on: num
+    edge_chunks: [[num]]
+    xings: [CrossingEvent]
+    bips: [BipCertificate]
     in_cnt: num
     out_cnt: num
     bip_cnt: num
@@ -484,8 +490,8 @@ dec chamber_edge_walk_step(ws: EdgeWalkState) -> EdgeWalkState:
             ws.st.carriers,
             0,
             ws.edge_chunks,
-            ws.xing_chunks,
-            ws.bip_chunks,
+            ws.xings,
+            ws.bips,
             ws.in_cnt,
             ws.out_cnt,
             ws.bip_cnt,
@@ -497,18 +503,20 @@ dec chamber_edge_walk_step(ws: EdgeWalkState) -> EdgeWalkState:
         ws.sensor,
         ws.trace_on,
         folded.edge_chunks,
-        folded.xing_chunks,
-        folded.bip_chunks,
+        folded.xings,
+        folded.bips,
         folded.in_cnt,
         folded.out_cnt,
         folded.bip_cnt,
     )
 
-dec run_chamber_committed_edges(init: ChamberState, ticks: num, sensor: SensorRegion, trace_enabled: bool) -> CommittedEdgeRun:
+dec run_chamber_committed_edges(init: ChamberState, ticks: num, sensor: SensorRegion, trace_enabled: num) -> CommittedEdgeRun:
     assert ticks >= 0
-    let empty_chunks: [bytes] = []
+    let empty_chunks: [[num]] = []
+    let empty_x: [CrossingEvent] = []
+    let empty_b: [BipCertificate] = []
     let fin_ws = walk(
-        EdgeWalkState(init, sensor, trace_enabled, empty_chunks, empty_chunks, empty_chunks, 0, 0, 0),
+        EdgeWalkState(init, sensor, trace_enabled, empty_chunks, empty_x, empty_b, 0, 0, 0),
         ticks,
         chamber_edge_walk_step,
     )
@@ -517,9 +525,9 @@ dec run_chamber_committed_edges(init: ChamberState, ticks: num, sensor: SensorRe
     CommittedEdgeRun(
         fin_ws.st,
         chamber_state_digest(fin_ws.st),
-        join_bytes(fin_ws.edge_chunks),
-        join_bytes(fin_ws.xing_chunks),
-        join_bytes(fin_ws.bip_chunks),
+        join_num_chunks_range(fin_ws.edge_chunks, 0, len(fin_ws.edge_chunks)),
+        fin_ws.xings,
+        fin_ws.bips,
         BoundaryCrossingTally(
             sensor.id,
             fin_ws.in_cnt,

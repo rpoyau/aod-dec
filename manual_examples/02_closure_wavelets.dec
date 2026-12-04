@@ -173,7 +173,7 @@ dec main() -> num:
     # 6. Repeated-contact cadence ratios vs single-contact guard
     let cad_35 = 3 / 5
     let cad_0 = 0 / 10
-    let single_contact_is_cadence = false
+    let single_contact_is_cadence = 0
     assert cad_35 == 3 / 5 and cad_0 == 0 and not single_contact_is_cadence
 
     # 7. Exact cyclotomic Z_12 DFT on pulse {0, 4, 8} over Q[x]/(x^4 - x^2 + 1)
@@ -195,8 +195,8 @@ dec main() -> num:
     emit naive_sum
     emit opp.net_current
     emit opp.standing_pressure
-    emit b"reclosed"
-    emit b"reclosed_out_of_window"
+    emit "reclosed"
+    emit "reclosed_out_of_window"
     emit cad_35
     emit cad_0
     emit single_contact_is_cadence

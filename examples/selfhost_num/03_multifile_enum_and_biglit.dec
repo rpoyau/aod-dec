@@ -36,8 +36,8 @@ dec main() -> num:
     # 4. Ring shedding, Balmer ratios, and opposing-chiral standing pressure
     assert COORD0_ALPHA_BEAT == 61 / 52 and COORD0_MU_BEAT == 137 / 76
     assert balmer_norm(4) == 27 / 20 and balmer_norm(5) == 189 / 125
-    assert ring_shedding_surplus(27, 24, false) == 3
-    assert ring_shedding_surplus(18, 18, true) == 0
+    assert ring_shedding_surplus(27, 24, 0) == 3
+    assert ring_shedding_surplus(18, 18, 1) == 0
     let sup = superpose_duons(1, 18, 0_H, -1, 18, 0_H)
     assert sup.net_current == 0 and sup.standing_pressure == 36 and sup.hinge_preserved
 

@@ -3,11 +3,9 @@
 # (ZERO hardcoded lead/lag/compat arrays, ZERO floats, 100% exact rational `num` arithmetic).
 
 use aod::sys:
-    read_file_bytes
+    read_file
 use stdlib::num::text:
-    split_lines, trim_ws
-use stdlib::num::cluster_sadar:
-    parse_decimal_num, split_csv_fields
+    parse_decimal_num, split_csv_fields, split_lines, trim_ws
 
 struct TraceAcc:
     ticks: num
@@ -15,7 +13,7 @@ struct TraceAcc:
     shed_ticks: num
     first_shed: num
     last_shed: num
-    zero_resid_all: bool
+    zero_resid_all: num
     max_span: num
     max_burden: num
     max_excess: num
@@ -25,14 +23,14 @@ struct TraceAcc:
 dec trace_max(a: num, b: num) -> num:
     select(a >= b, a, b)
 
-dec trace_csv_loop(lines: [bytes], idx: num, n: num, acc: TraceAcc) -> TraceAcc:
+dec trace_csv_loop(lines: [[num]], idx: num, n: num, acc: TraceAcc) -> TraceAcc:
     select(
         idx >= n,
         acc,
         trace_csv_step(lines, idx, n, acc),
     )
 
-dec trace_csv_step(lines: [bytes], idx: num, n: num, acc: TraceAcc) -> TraceAcc:
+dec trace_csv_step(lines: [[num]], idx: num, n: num, acc: TraceAcc) -> TraceAcc:
     let clean = trim_ws(lines[idx])
     select(
         len(clean) == 0,
@@ -40,7 +38,7 @@ dec trace_csv_step(lines: [bytes], idx: num, n: num, acc: TraceAcc) -> TraceAcc:
         trace_csv_eval_row(lines, idx, n, clean, acc),
     )
 
-dec trace_csv_eval_row(lines: [bytes], idx: num, n: num, clean: bytes, acc: TraceAcc) -> TraceAcc:
+dec trace_csv_eval_row(lines: [[num]], idx: num, n: num, clean: [num], acc: TraceAcc) -> TraceAcc:
     let cols = split_csv_fields(clean)
     assert len(cols) == 10
     let tick = parse_decimal_num(cols[0])
@@ -74,10 +72,10 @@ dec trace_csv_eval_row(lines: [bytes], idx: num, n: num, clean: bytes, acc: Trac
     trace_csv_loop(lines, idx + 1, n, next_acc)
 
 dec main() -> num:
-    let raw = read_file_bytes(b"bindings/aod/s4_fixtures/wavelet_shedding_simulation.csv")
+    let raw = read_file("bindings/aod/s4_fixtures/wavelet_shedding_simulation.csv")
     let lines = split_lines(raw)
     assert len(lines) >= 91
-    let init = TraceAcc(0, 0, 0, -1, -1, true, 0, 0, 0, 0, 0)
+    let init = TraceAcc(0, 0, 0, -1, -1, 1, 0, 0, 0, 0, 0)
     let summary = trace_csv_loop(lines, 1, len(lines), init)
     assert summary.ticks == 90
     assert summary.shed_ticks == 11

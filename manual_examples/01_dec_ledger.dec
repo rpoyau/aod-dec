@@ -88,7 +88,7 @@ dec main() -> num:
     assert d12.pi == 4 and d12.rd1 == 9
     let pd = 3 * d12.rd1
     assert pd == 27
-    let aud = odd_window_shedding_audit(pd, 24, false)
+    let aud = odd_window_shedding_audit(pd, 24, 0)
     assert aud.p_d - aud.c_close == 3 and aud.x_shedding == 3 and has_hinge(aud.hinge)
 
     # 7. Tau missing-burden exact ratio 31/50 and explicit R02 rounding gap 23/50 - 9/20 = 1/100 != 0

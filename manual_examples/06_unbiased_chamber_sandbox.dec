@@ -5,8 +5,10 @@
 use stdlib::num::support:
     proton_336, odd_window_shedding_audit
 use stdlib::num::chamber:
-    MODEL_STATUS_TAG, WallMode, ModelProvenance, Vec3, Box3, CarrierSpec, ChamberState, SensorRegion,
+    WallMode, ModelProvenance, Vec3, Box3, CarrierSpec, ChamberState, SensorRegion,
     make_carrier, concentric_box, run_observed_chamber
+use stdlib::num::text:
+    MODEL_STATUS_TAG
 
 dec build_sandbox_chamber() -> ChamberState:
     let p336 = proton_336()
@@ -34,7 +36,7 @@ dec build_sandbox_chamber() -> ChamberState:
 dec main() -> num:
     let p = proton_336()
     assert p.pi == 30 and p.rd1 == 61
-    let pre_aud = odd_window_shedding_audit(27, 24, false)
+    let pre_aud = odd_window_shedding_audit(27, 24, 0)
     assert pre_aud.x_shedding == 3 and has_hinge(pre_aud.hinge)
 
     let prep = build_sandbox_chamber()

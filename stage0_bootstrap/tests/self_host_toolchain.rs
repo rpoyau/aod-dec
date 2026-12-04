@@ -1,7 +1,9 @@
-//! Phase S3 end-to-end verification suite:
+//! Phase S3--S4 & Phase 12 end-to-end verification suite:
 //! 1. Permanent architectural guard: Rust exists EXCLUSIVELY in `stage0_bootstrap/`.
 //! 2. 3-stage self-hosting fixed point (`stage0_bootstrap -> stage1 -> stage2 == stage3`).
-//! 3. Live execution of all 8 pure-`num` self-hosted tools compiled to static libc-free ELF64 by `stage2`.
+//! 3. Lexical `strict_num` firewall across 100% of active `.dec` files (including `aodc_self.dec`)
+//!    and `pure_math` firewall across all 6 mathematical stdlib modules.
+//! 4. Live execution of all 8 pure-`num` self-hosted tools compiled to static libc-free ELF64 by `stage2`.
 
 #![forbid(unsafe_code)]
 
@@ -143,6 +145,99 @@ fn phase_s3_rust_stage0_bootstrap_only_guard() {
         "expected 15 verified archive files in reference/aod-dec-dev/SHA256SUMS"
     );
 
+    // 2b. Verify frozen v1 regression manifest (`tests/fixtures/v1_examples/*`) byte-for-byte.
+    let v1_expected = [
+        (
+            "tests/fixtures/v1_examples/awareness_response.dec",
+            "62b117a1f6d7e58dcf175d4dc3c20d76ade511baae9f597255b8dec93ec47500",
+        ),
+        (
+            "tests/fixtures/v1_examples/awareness_response.stdout",
+            "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        ),
+        (
+            "tests/fixtures/v1_examples/boundary_coefficients.dec",
+            "3f913d98d96a91825c8447b0e8475ae1cbcebbee440bf960fab424ea43b378db",
+        ),
+        (
+            "tests/fixtures/v1_examples/boundary_coefficients.stdout",
+            "877a8799041017f1719854e4e295c6dca56cd1cf1b1914d1bfed9281f7fc2686",
+        ),
+        (
+            "tests/fixtures/v1_examples/chiral_core_collision.dec",
+            "e7483a2b5274b523e9246a24a0bb7f25034933069484aacb05ba396fa5fc2ba0",
+        ),
+        (
+            "tests/fixtures/v1_examples/chiral_core_collision.stdout",
+            "1b9bd2a046071488932210931c31b29966b0e0a851274c37c012537e22d5f2b1",
+        ),
+        (
+            "tests/fixtures/v1_examples/closure.dec",
+            "68a58121e7ad796f15c5671a9974e92f879babecfebb83ef2fdeaa5f3614c931",
+        ),
+        (
+            "tests/fixtures/v1_examples/closure.stdout",
+            "223a2a8f5fa6002e4a1a5679d38c05355d6e9a9595ccd770c3051306dbc01bde",
+        ),
+        (
+            "tests/fixtures/v1_examples/coupling.dec",
+            "c162acf7baa463f80be0428e2d0275db6bfebe54a8c967f4e6c5e38ed81db8f7",
+        ),
+        (
+            "tests/fixtures/v1_examples/coupling.stdout",
+            "ba9dff43308c0e7692b2257fb78c6ca4e5c9bb94fa7cab28b512633e30a9145e",
+        ),
+        (
+            "tests/fixtures/v1_examples/fusion.dec",
+            "d6769bf948b34e00e51f9f622220a5f0d1d6d32d947fa5c9c2601c2459a76bae",
+        ),
+        (
+            "tests/fixtures/v1_examples/fusion.stdout",
+            "adf580d7eabbb6757191e9fac04cb9fc74e4b05436dc4811828baa24ccf7d612",
+        ),
+        (
+            "tests/fixtures/v1_examples/region_current.dec",
+            "dffbe018457fc797e8a746ef81d33b91efebc390186b3d8e7726d3ef351770f7",
+        ),
+        (
+            "tests/fixtures/v1_examples/region_current.stdout",
+            "1f54a37cdefe3639269a93163db9b20cc5127e6f06a268db0db50ac6ccce028e",
+        ),
+        (
+            "tests/fixtures/v1_examples/ternary.dec",
+            "d009e7bcbe71a4f8cd8622e35d58beffaf493c52caf7b17dc2d6cca50587e6e2",
+        ),
+        (
+            "tests/fixtures/v1_examples/ternary.stdout",
+            "967947265cf2e0b0674b06fbb1df80cbe2a103b522606a822074d157ecd4ac98",
+        ),
+        (
+            "tests/fixtures/v1_examples/tesseract_cell_jitter.dec",
+            "8cea2237a1b9983d0f7daca874abc4fbbe2032f59e4c756a202e70959c06a00c",
+        ),
+        (
+            "tests/fixtures/v1_examples/tesseract_cell_jitter.stdout",
+            "83e47542d5330d5cc0653d43deff97732af4dc778ada67203f916e3bde293a41",
+        ),
+        (
+            "tests/fixtures/v1_examples/weights.dec",
+            "f59230c9a4abe5f99a5d054e7622bcc3f5905ef2d7b01de5e2208c9bcaa83054",
+        ),
+        (
+            "tests/fixtures/v1_examples/weights.stdout",
+            "55e5fe60ec6242ace4bdf6fb7329a5c5ac2ceda4f25f29c94f525f4892e04466",
+        ),
+    ];
+    for (rel, exp_sha) in v1_expected {
+        let bytes = fs::read(root.join(rel))
+            .unwrap_or_else(|e| panic!("missing frozen v1 file {rel}: {e}"));
+        assert_eq!(
+            stage0_bootstrap::sha256::sha256_hex(&bytes),
+            exp_sha,
+            "frozen v1 regression archive mutated: {rel}"
+        );
+    }
+
     // 3. Scan the entire repository for forbidden active Rust outside stage0_bootstrap/ and any Python files.
     let mut all_files = Vec::new();
     collect_files(&root, &mut all_files);
@@ -174,7 +269,7 @@ fn phase_s3_rust_stage0_bootstrap_only_guard() {
         }
     }
 
-    // 3. stage0_bootstrap/Cargo.toml must have zero external dependencies.
+    // 4. stage0_bootstrap/Cargo.toml must have zero external dependencies.
     let manifest = fs::read_to_string(root.join("stage0_bootstrap/Cargo.toml"))
         .expect("read stage0_bootstrap/Cargo.toml");
     assert!(
@@ -182,7 +277,7 @@ fn phase_s3_rust_stage0_bootstrap_only_guard() {
         "stage0_bootstrap must remain strictly std-only with zero external dependencies"
     );
 
-    // 4. Every Rust source in stage0_bootstrap/src must forbid unsafe and contain zero floats.
+    // 5. Every Rust source in stage0_bootstrap/src must forbid unsafe and contain zero floats.
     let lib_rs = fs::read_to_string(root.join("stage0_bootstrap/src/lib.rs")).unwrap();
     let main_rs = fs::read_to_string(root.join("stage0_bootstrap/src/main.rs")).unwrap();
     assert!(lib_rs.contains("#![forbid(unsafe_code)]"));
@@ -293,35 +388,38 @@ fn stage0_bootstrap_fixed_point_and_full_selfhost_toolchain_suite() {
         String::from_utf8_lossy(&srv_res.stderr)
     );
 
-    // 4. Collect all pure-num `.dec` files (stdlib/num, examples/selfhost_num, tools/selfhost)
-    let mut pure_num_files = Vec::new();
-    for dir in ["stdlib/num", "examples/selfhost_num", "tools/selfhost"] {
-        let mut entries: Vec<PathBuf> = fs::read_dir(root.join(dir))
-            .unwrap()
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("dec"))
-            .collect();
-        entries.sort();
-        pure_num_files.extend(entries);
-    }
-    assert!(
-        pure_num_files.len() >= 19,
-        "expected >= 19 pure-num .dec files, found {}",
-        pure_num_files.len()
+    // 4. Collect EVERY active `.dec` file in the repository (outside frozen archives)
+    let mut all_repo_files = Vec::new();
+    collect_files(&root, &mut all_repo_files);
+    let mut active_dec_files: Vec<PathBuf> = all_repo_files
+        .into_iter()
+        .filter(|p| {
+            let rel = p.strip_prefix(&root).unwrap();
+            !rel.starts_with("reference/aod-dec-dev")
+                && !rel.starts_with("tests/fixtures/v1_examples")
+                && p.extension().and_then(|e| e.to_str()) == Some("dec")
+        })
+        .collect();
+    active_dec_files.sort();
+    assert_eq!(
+        active_dec_files.len(),
+        42,
+        "expected 42 active pure-num .dec files, found {}",
+        active_dec_files.len()
     );
 
-    // 5. Run self-hosted `aod_fmt check` across all pure-num `.dec` files
+    // 5. Run self-hosted `aod_fmt check` across ALL 42 active `.dec` files
     let mut fmt_cmd = Command::new(bin_dir.join("aod_fmt"));
     fmt_cmd.current_dir(&root).arg("check");
-    for f in &pure_num_files {
+    for f in &active_dec_files {
         fmt_cmd.arg(f.strip_prefix(&root).unwrap());
     }
     let fmt_out = run_checked(&mut fmt_cmd, "aod_fmt check");
-    assert!(fmt_out.contains("aod_fmt: check OK"));
+    assert!(fmt_out.contains("aod_fmt: check OK (42 files)"));
 
-    // 6. Run self-hosted `aod_audit <file> strict_num` across all pure-num files + `aodc_self.dec`
+    // 6. Run self-hosted `aod_audit <file> strict_num` across ALL 42 active `.dec` files (including aodc_self.dec!)
     let audit_bin = bin_dir.join("aod_audit");
-    for f in &pure_num_files {
+    for f in &active_dec_files {
         let rel = f.strip_prefix(&root).unwrap();
         let out = run_checked(
             Command::new(&audit_bin)
@@ -333,18 +431,60 @@ fn stage0_bootstrap_fixed_point_and_full_selfhost_toolchain_suite() {
         assert!(out.contains("\"hooks_passed\": 6"));
         assert!(out.contains("\"strict_num_only\": true"));
         assert!(out.contains("\"status\": \"PASS\""));
+        if rel == Path::new("self_host/aodc_self.dec") {
+            assert!(out.contains(&report.compiler_source_sha256));
+        }
     }
-    let self_audit = run_checked(
-        Command::new(&audit_bin)
-            .current_dir(&root)
-            .arg("self_host/aodc_self.dec"),
-        "aod_audit self_host/aodc_self.dec",
-    );
-    assert!(self_audit.contains("\"hooks_passed\": 6"));
-    assert!(self_audit.contains(&report.compiler_source_sha256));
-    assert!(self_audit.contains("\"status\": \"PASS\""));
+
+    // 6b. Run `aod_audit <file> pure_math` across all 6 mathematical stdlib modules
+    for math_mod in [
+        "stdlib/num/q4.dec",
+        "stdlib/num/wavelet.dec",
+        "stdlib/num/support.dec",
+        "stdlib/num/chamber.dec",
+        "stdlib/num/markov.dec",
+        "stdlib/num/cluster_sadar.dec",
+    ] {
+        let out = run_checked(
+            Command::new(&audit_bin)
+                .current_dir(&root)
+                .arg(math_mod)
+                .arg("pure_math"),
+            &format!("aod_audit pure_math {math_mod}"),
+        );
+        assert!(out.contains("\"hooks_passed\": 6"));
+        assert!(out.contains("\"pure_math_only\": true"));
+        assert!(out.contains("\"status\": \"PASS\""));
+    }
+
+    // 6c. Negative control on `aod_audit`: `bool`, `bytes`, `b"`, and `aod::sys` in pure_math MUST fail closed!
+    for (bad_name, bad_src, mode) in [
+        ("bad_bool.dec", "dec f(x: bool) -> num:\n    0\n", "strict_num"),
+        ("bad_true.dec", "dec main() -> num:\n    let x = true\n    0\n", "strict_num"),
+        ("bad_bytes.dec", "dec f(x: bytes) -> num:\n    0\n", "strict_num"),
+        ("bad_bstr.dec", "dec main() -> num:\n    let s = b\"hi\"\n    0\n", "strict_num"),
+        (
+            "bad_math_sys.dec",
+            "use aod::sys:\n    read_file\ndec f(x: num) -> num:\n    x\n",
+            "pure_math",
+        ),
+    ] {
+        let bad_p = scratch_dir.join(bad_name);
+        fs::write(&bad_p, bad_src).unwrap();
+        assert!(
+            !Command::new(&audit_bin)
+                .current_dir(&root)
+                .arg(&bad_p)
+                .arg(mode)
+                .status()
+                .unwrap()
+                .success(),
+            "aod_audit {mode} must reject {bad_name}"
+        );
+    }
 
     // 7. Run self-hosted `aod_docgen check` on docs/manual/chapters/08_selfhost_num_api.typ
+    //    and verify `stdlib/num/cluster_sadar.dec` SHA-256 in 07_api_reference.typ
     let docgen_out = run_checked(
         Command::new(bin_dir.join("aod_docgen"))
             .current_dir(&root)
@@ -360,12 +500,21 @@ fn stage0_bootstrap_fixed_point_and_full_selfhost_toolchain_suite() {
         "aod_docgen check",
     );
     assert!(docgen_out.contains("aod_docgen: check OK"));
+    let cs_sha = stage0_bootstrap::sha256::sha256_hex(
+        &fs::read(root.join("stdlib/num/cluster_sadar.dec")).unwrap(),
+    );
+    let api07 = fs::read_to_string(root.join("docs/manual/chapters/07_api_reference.typ")).unwrap();
+    assert!(
+        api07.contains(&cs_sha),
+        "07_api_reference.typ is out of sync with stdlib/num/cluster_sadar.dec ({cs_sha})"
+    );
 
-    // 7b. Verify pinned vendored files & P8@ec9568b dev binding in SOURCE_BINDING.json
+    // 7b. Verify pinned vendored files & P16@3a00ddf dev binding in SOURCE_BINDING.json
     let sb = fs::read_to_string(root.join("SOURCE_BINDING.json"))
         .expect("read SOURCE_BINDING.json");
     assert!(sb.contains("\"id\": \"P8@ec9568b\""));
-    assert!(sb.contains("ec9568b874d42046846390a3fd09d03a7c366e48"));
+    assert!(sb.contains("\"id\": \"P16@3a00ddf\""));
+    assert!(sb.contains("3a00ddf8cd12a165c706081573b708c69f66f63e"));
     for (rel, expected) in [
         (
             "bindings/aod/main_registry.json",
@@ -392,7 +541,7 @@ fn stage0_bootstrap_fixed_point_and_full_selfhost_toolchain_suite() {
         assert_eq!(actual, expected, "vendored binding drift in {rel}");
     }
 
-    // 8. Run self-hosted `aod_manual_data check` (live chamber + Markov simulations -> JSON parity)
+    // 8. Run self-hosted `aod_manual_data check` (live chamber + Markov + RC-047..RC-052 -> JSON parity)
     let data_out = run_checked(
         Command::new(bin_dir.join("aod_manual_data"))
             .current_dir(&root)
@@ -402,7 +551,7 @@ fn stage0_bootstrap_fixed_point_and_full_selfhost_toolchain_suite() {
     );
     assert!(data_out.contains("aod_manual_data: check OK"));
 
-    // 9. Run self-hosted `aod_manual_verify` (6 witnesses + 14 negative controls + 10 chapters zero-raster)
+    // 9. Run self-hosted `aod_manual_verify` (6 witnesses + 12 manual fixtures + 37 negative controls + 10 chapters zero-raster)
     let mv_out = run_checked(
         Command::new(bin_dir.join("aod_manual_verify"))
             .current_dir(&root)
@@ -411,7 +560,10 @@ fn stage0_bootstrap_fixed_point_and_full_selfhost_toolchain_suite() {
         "aod_manual_verify",
     );
     assert!(mv_out.contains("\"witnesses_verified\": 6"));
-    assert!(mv_out.contains("\"negative_controls_verified\": 14"));
+    assert!(mv_out.contains("\"manual_examples_verified\": 12"));
+    assert!(mv_out.contains("\"negative_controls_verified\": 17"));
+    assert!(mv_out.contains("\"manual_neg_controls_verified\": 7"));
+    assert!(mv_out.contains("\"cluster_sadar_neg_controls_verified\": 13"));
     assert!(mv_out.contains("\"typst_chapters_zero_raster_checked\": 10"));
     assert!(mv_out.contains("\"status\": \"PASS\""));
 

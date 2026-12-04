@@ -33,7 +33,7 @@ Source SHA-256: `1cb4fff0d78131d120ed4b734f8dda728ca423285a46932a5ea475b3178c1bf
 
 == Module `stdlib/num/wavelet.dec` <sec:num-api-2>
 
-Source SHA-256: `361190d8c3bbcc4e92554caadc9e10b4aef90757071578f0889ecb0b778c3c08` (3 consts, 1 enums, 2 structs, 6 decs).
+Source SHA-256: `834ee381911344cec9520bff51fdb9d3c86411aee9574f408479078dd6bce002` (3 consts, 1 enums, 2 structs, 6 decs).
 
 #table(
   columns: (auto, auto, 1fr),
@@ -51,14 +51,14 @@ Source SHA-256: `361190d8c3bbcc4e92554caadc9e10b4aef90757071578f0889ecb0b778c3c0
     [`dec`], [`seat_code`], [`dec seat_code`],
     [`dec`], [`parity_sign`], [`dec parity_sign`],
     [`dec`], [`balmer_norm`], [`dec balmer_norm(n: num) -> num`],
-    [`dec`], [`ring_shedding_surplus`], [`dec ring_shedding_surplus(p_d: num, c_close: num, seated: bool) -> num`],
+    [`dec`], [`ring_shedding_surplus`], [`dec ring_shedding_surplus(p_d: num, c_close: num, seated: num) -> num`],
     [`dec`], [`superpose_duons`], [`dec superpose_duons(cur_a: num, amp_a: num, h_a: num, cur_b: num, amp_b: num, h_b: num) -> WaveletSuperposition`],
   bottomrule,
 )
 
 == Module `stdlib/num/support.dec` <sec:num-api-3>
 
-Source SHA-256: `74bcaefb33f606c70e8916649a11908f7c49d863c35bdca86e2e66ecd3a27ad1` (0 consts, 0 enums, 3 structs, 8 decs).
+Source SHA-256: `8b6b04bae717e62db7624d2b5a8adefb10d4215475a42390dd5ce0d6af1fd8fb` (0 consts, 0 enums, 3 structs, 8 decs).
 
 #table(
   columns: (auto, auto, 1fr),
@@ -75,14 +75,14 @@ Source SHA-256: `74bcaefb33f606c70e8916649a11908f7c49d863c35bdca86e2e66ecd3a27ad
     [`dec`], [`support_rd_k`], [`dec support_rd_k(s: SupportForm, k: num) -> num`],
     [`dec`], [`support_beat_counter`], [`dec support_beat_counter(fast_rd: num, slow_rd: num) -> num`],
     [`dec`], [`support_beat_co`], [`dec support_beat_co(fast_rd: num, slow_rd: num) -> num`],
-    [`dec`], [`odd_window_shedding_audit`], [`dec odd_window_shedding_audit(p_d: num, c_close: num, seated: bool) -> BoundaryAudit`],
+    [`dec`], [`odd_window_shedding_audit`], [`dec odd_window_shedding_audit(p_d: num, c_close: num, seated: num) -> BoundaryAudit`],
     [`dec`], [`moving_boundary_step`], [`dec moving_boundary_step(p_prev: num, inflow: num, c_close: num) -> BoundaryStep`],
   bottomrule,
 )
 
 == Module `stdlib/num/chamber.dec` <sec:num-api-4>
 
-Source SHA-256: `01b00720a62fc0f9d1e23a5204434de55283b301a0fa1b2e38a49c122de83799` (2 consts, 2 enums, 16 structs, 27 decs).
+Source SHA-256: `6d4bfac6aba216ebfb0f1f056d238a41e469b91b7182c753e565659a3e819f53` (1 consts, 2 enums, 18 structs, 28 decs).
 
 #table(
   columns: (auto, auto, 1fr),
@@ -90,7 +90,6 @@ Source SHA-256: `01b00720a62fc0f9d1e23a5204434de55283b301a0fa1b2e38a49c122de8379
   toprule,
   [*Kind*], [*Symbol*], [*Declaration*],
   midrule,
-    [`const`], [`MODEL_STATUS_TAG`], [`const MODEL_STATUS_TAG: bytes = b"DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED"`],
     [`const`], [`DIGEST_MOD`], [`const DIGEST_MOD: num = 1000000000000000003`],
     [`enum`], [`WallMode`], [`enum WallMode`],
     [`enum`], [`ModelProvenance`], [`enum ModelProvenance`],
@@ -102,10 +101,14 @@ Source SHA-256: `01b00720a62fc0f9d1e23a5204434de55283b301a0fa1b2e38a49c122de8379
     [`struct`], [`ObserverReading`], [`struct ObserverReading`],
     [`struct`], [`ObservedRun`], [`struct ObservedRun`],
     [`struct`], [`CarrierSpec`], [`struct CarrierSpec`],
+    [`struct`], [`CrossingEvent`], [`struct CrossingEvent`],
+    [`struct`], [`BipCertificate`], [`struct BipCertificate`],
+    [`struct`], [`BoundaryCrossingTally`], [`struct BoundaryCrossingTally`],
+    [`struct`], [`CommittedEdgeRun`], [`struct CommittedEdgeRun`],
     [`dec`], [`make_chiral_word`], [`dec make_chiral_word(polarity: num) -> num`],
     [`dec`], [`make_carrier`], [`dec make_carrier(spec: CarrierSpec) -> Carrier`],
     [`dec`], [`concentric_box`], [`dec concentric_box(cx: num, cy: num, cz: num, half_w: num) -> Box3`],
-    [`dec`], [`point_in_box`], [`dec point_in_box(p: Vec3, b: Box3) -> bool`],
+    [`dec`], [`point_in_box`], [`dec point_in_box(p: Vec3, b: Box3) -> num`],
     [`dec`], [`manhattan_dist`], [`dec manhattan_dist(a: Vec3, b: Vec3) -> num`],
     [`dec`], [`ledger_mix`], [`dec ledger_mix(seed: num, tick: num, q4: num, inc: num, rets: num) -> num`],
     [`struct`], [`ContactAcc`], [`struct ContactAcc`],
@@ -127,16 +130,15 @@ Source SHA-256: `01b00720a62fc0f9d1e23a5204434de55283b301a0fa1b2e38a49c122de8379
     [`struct`], [`ObserveFoldAcc`], [`struct ObserveFoldAcc`],
     [`dec`], [`observe_sensor_step`], [`dec observe_sensor_step(acc: ObserveFoldAcc, s: SensorRegion) -> ObserveFoldAcc`],
     [`dec`], [`run_observed_chamber`], [`dec run_observed_chamber(init: ChamberState, ticks: num, sensors: [SensorRegion]) -> ObservedRun`],
-    [`struct`], [`BoundaryCrossingTally`], [`struct BoundaryCrossingTally`],
-    [`struct`], [`CommittedEdgeRun`], [`struct CommittedEdgeRun`],
+    [`dec`], [`uint_digits_acc`], [`dec uint_digits_acc(u: num, tail: [num]) -> [num]`],
+    [`dec`], [`int_to_digits`], [`dec int_to_digits(x: num) -> [num]`],
+    [`dec`], [`join_num_chunks_range`], [`dec join_num_chunks_range(xs: [[num]], lo: num, hi: num) -> [num]`],
+    [`dec`], [`encode_committed_edge_record`], [`dec encode_committed_edge_record(tick: num, c: Carrier) -> [num]`],
     [`struct`], [`EdgeStepCarrierAcc`], [`struct EdgeStepCarrierAcc`],
-    [`dec`], [`encode_committed_edge_line`], [`dec encode_committed_edge_line(tick: num, c: Carrier) -> bytes`],
-    [`dec`], [`encode_crossing_event_line`], [`dec encode_crossing_event_line(tick: num, cid: num, out_sign: num, chi_mu: num) -> bytes`],
-    [`dec`], [`encode_bip_cert_line`], [`dec encode_bip_cert_line(tick: num, nc: Carrier) -> bytes`],
     [`dec`], [`edge_carrier_fold`], [`dec edge_carrier_fold(acc: EdgeStepCarrierAcc, nc: Carrier) -> EdgeStepCarrierAcc`],
     [`struct`], [`EdgeWalkState`], [`struct EdgeWalkState`],
     [`dec`], [`chamber_edge_walk_step`], [`dec chamber_edge_walk_step(ws: EdgeWalkState) -> EdgeWalkState`],
-    [`dec`], [`run_chamber_committed_edges`], [`dec run_chamber_committed_edges(init: ChamberState, ticks: num, sensor: SensorRegion, trace_enabled: bool) -> CommittedEdgeRun`],
+    [`dec`], [`run_chamber_committed_edges`], [`dec run_chamber_committed_edges(init: ChamberState, ticks: num, sensor: SensorRegion, trace_enabled: num) -> CommittedEdgeRun`],
   bottomrule,
 )
 
@@ -166,7 +168,7 @@ Source SHA-256: `40e262c45f86f008936470f47b836cc8a55e8f960fa3154a94ac76b99cc30bd
 
 == Module `stdlib/num/text.dec` <sec:num-api-6>
 
-Source SHA-256: `6a3720d17bba05f937ce96706b4fdc5ed6ffc85907fae816b8dee5dd80fea612` (0 consts, 0 enums, 0 structs, 30 decs).
+Source SHA-256: `9186d8fd14e62597fb5132dbd5566ba8ec31b36ae31428727810702fbdf1fddd` (1 consts, 0 enums, 0 structs, 37 decs).
 
 #table(
   columns: (auto, auto, 1fr),
@@ -174,42 +176,50 @@ Source SHA-256: `6a3720d17bba05f937ce96706b4fdc5ed6ffc85907fae816b8dee5dd80fea61
   toprule,
   [*Kind*], [*Symbol*], [*Declaration*],
   midrule,
-    [`dec`], [`join_bytes_range`], [`dec join_bytes_range(xs: [bytes], lo: num, hi: num) -> bytes`],
-    [`dec`], [`join_bytes_split`], [`dec join_bytes_split(xs: [bytes], lo: num, hi: num) -> bytes`],
-    [`dec`], [`join_bytes`], [`dec join_bytes(xs: [bytes]) -> bytes`],
-    [`dec`], [`find_byte_range`], [`dec find_byte_range(s: bytes, target: num, lo: num, hi: num) -> num`],
-    [`dec`], [`find_byte_split`], [`dec find_byte_split(s: bytes, target: num, lo: num, hi: num) -> num`],
-    [`dec`], [`find_byte_from`], [`dec find_byte_from(s: bytes, target: num, pos: num, n: num) -> num`],
-    [`dec`], [`find_byte`], [`dec find_byte(s: bytes, target: num, pos: num) -> num`],
-    [`dec`], [`starts_with`], [`dec starts_with(s: bytes, pat: bytes) -> bool`],
-    [`dec`], [`ends_with`], [`dec ends_with(s: bytes, pat: bytes) -> bool`],
-    [`dec`], [`contains_range`], [`dec contains_range(s: bytes, pat: bytes, lo: num, hi: num, pn: num) -> bool`],
-    [`dec`], [`contains_range_split`], [`dec contains_range_split(s: bytes, pat: bytes, lo: num, hi: num, pn: num) -> bool`],
-    [`dec`], [`contains_bytes`], [`dec contains_bytes(s: bytes, pat: bytes) -> bool`],
-    [`dec`], [`count_lead_spaces_loop`], [`dec count_lead_spaces_loop(s: bytes, pos: num, n: num) -> num`],
-    [`dec`], [`count_lead_spaces`], [`dec count_lead_spaces(s: bytes) -> num`],
-    [`dec`], [`trim_left`], [`dec trim_left(s: bytes) -> bytes`],
-    [`dec`], [`trim_right_loop`], [`dec trim_right_loop(s: bytes, end: num) -> num`],
-    [`dec`], [`trim_right`], [`dec trim_right(s: bytes) -> bytes`],
-    [`dec`], [`trim_ws`], [`dec trim_ws(s: bytes) -> bytes`],
-    [`dec`], [`split_lines_loop`], [`dec split_lines_loop(src: bytes, pos: num, n: num, acc: [bytes]) -> [bytes]`],
-    [`dec`], [`split_lines_step`], [`dec split_lines_step(src: bytes, pos: num, n: num, acc: [bytes]) -> [bytes]`],
-    [`dec`], [`split_lines`], [`dec split_lines(src: bytes) -> [bytes]`],
-    [`dec`], [`strip_comment_loop`], [`dec strip_comment_loop(line: bytes, pos: num, n: num, in_str: bool) -> num`],
-    [`dec`], [`strip_comment_step`], [`dec strip_comment_step(line: bytes, pos: num, n: num, in_str: bool) -> num`],
-    [`dec`], [`strip_comment`], [`dec strip_comment(line: bytes) -> bytes`],
-    [`dec`], [`json_escape_loop`], [`dec json_escape_loop(s: bytes, pos: num, n: num, acc: [bytes]) -> bytes`],
-    [`dec`], [`json_escape_step`], [`dec json_escape_step(s: bytes, pos: num, n: num, acc: [bytes]) -> bytes`],
-    [`dec`], [`json_quote`], [`dec json_quote(s: bytes) -> bytes`],
-    [`dec`], [`json_kv_str`], [`dec json_kv_str(k: bytes, v: bytes) -> bytes`],
-    [`dec`], [`json_kv_num`], [`dec json_kv_num(k: bytes, v: num) -> bytes`],
-    [`dec`], [`json_kv_raw`], [`dec json_kv_raw(k: bytes, raw: bytes) -> bytes`],
+    [`const`], [`MODEL_STATUS_TAG`], [`const MODEL_STATUS_TAG: [num] = "DECLARED_SANDBOX_DEC_MODEL_NOT_S3_AUTHENTICATED"`],
+    [`dec`], [`join_text_range`], [`dec join_text_range(xs: [[num]], lo: num, hi: num) -> [num]`],
+    [`dec`], [`join_text_split`], [`dec join_text_split(xs: [[num]], lo: num, hi: num) -> [num]`],
+    [`dec`], [`join_text`], [`dec join_text(xs: [[num]]) -> [num]`],
+    [`dec`], [`find_char_range`], [`dec find_char_range(s: [num], target: num, lo: num, hi: num) -> num`],
+    [`dec`], [`find_char_split`], [`dec find_char_split(s: [num], target: num, lo: num, hi: num) -> num`],
+    [`dec`], [`find_char_from`], [`dec find_char_from(s: [num], target: num, pos: num, n: num) -> num`],
+    [`dec`], [`find_char`], [`dec find_char(s: [num], target: num, pos: num) -> num`],
+    [`dec`], [`starts_with`], [`dec starts_with(s: [num], pat: [num]) -> num`],
+    [`dec`], [`ends_with`], [`dec ends_with(s: [num], pat: [num]) -> num`],
+    [`dec`], [`contains_range`], [`dec contains_range(s: [num], pat: [num], lo: num, hi: num, pn: num) -> num`],
+    [`dec`], [`contains_range_split`], [`dec contains_range_split(s: [num], pat: [num], lo: num, hi: num, pn: num) -> num`],
+    [`dec`], [`contains_text`], [`dec contains_text(s: [num], pat: [num]) -> num`],
+    [`dec`], [`count_lead_spaces_loop`], [`dec count_lead_spaces_loop(s: [num], pos: num, n: num) -> num`],
+    [`dec`], [`count_lead_spaces`], [`dec count_lead_spaces(s: [num]) -> num`],
+    [`dec`], [`trim_left`], [`dec trim_left(s: [num]) -> [num]`],
+    [`dec`], [`trim_right_loop`], [`dec trim_right_loop(s: [num], end: num) -> num`],
+    [`dec`], [`trim_right`], [`dec trim_right(s: [num]) -> [num]`],
+    [`dec`], [`trim_ws`], [`dec trim_ws(s: [num]) -> [num]`],
+    [`dec`], [`split_lines_loop`], [`dec split_lines_loop(src: [num], pos: num, n: num, acc: [[num]]) -> [[num]]`],
+    [`dec`], [`split_lines_step`], [`dec split_lines_step(src: [num], pos: num, n: num, acc: [[num]]) -> [[num]]`],
+    [`dec`], [`split_lines`], [`dec split_lines(src: [num]) -> [[num]]`],
+    [`dec`], [`strip_comment_loop`], [`dec strip_comment_loop(line: [num], pos: num, n: num, in_str: num) -> num`],
+    [`dec`], [`strip_comment_step`], [`dec strip_comment_step(line: [num], pos: num, n: num, in_str: num) -> num`],
+    [`dec`], [`strip_comment`], [`dec strip_comment(line: [num]) -> [num]`],
+    [`dec`], [`json_escape_loop`], [`dec json_escape_loop(s: [num], pos: num, n: num, acc: [[num]]) -> [num]`],
+    [`dec`], [`json_escape_step`], [`dec json_escape_step(s: [num], pos: num, n: num, acc: [[num]]) -> [num]`],
+    [`dec`], [`json_quote`], [`dec json_quote(s: [num]) -> [num]`],
+    [`dec`], [`json_kv_str`], [`dec json_kv_str(k: [num], v: [num]) -> [num]`],
+    [`dec`], [`json_kv_num`], [`dec json_kv_num(k: [num], v: num) -> [num]`],
+    [`dec`], [`json_kv_raw`], [`dec json_kv_raw(k: [num], raw: [num]) -> [num]`],
+    [`dec`], [`pow10_loop`], [`dec pow10_loop(rem: num, acc: num) -> num`],
+    [`dec`], [`parse_digits_loop`], [`dec parse_digits_loop(s: [num], pos: num, hi: num, acc: num) -> num`],
+    [`dec`], [`parse_digits_step`], [`dec parse_digits_step(s: [num], pos: num, hi: num, acc: num) -> num`],
+    [`dec`], [`parse_decimal_num`], [`dec parse_decimal_num(s: [num]) -> num`],
+    [`dec`], [`parse_decimal_split`], [`dec parse_decimal_split(s: [num], start: num, dot: num, n: num) -> num`],
+    [`dec`], [`split_csv_fields_loop`], [`dec split_csv_fields_loop(line: [num], pos: num, n: num, acc: [[num]]) -> [[num]]`],
+    [`dec`], [`split_csv_fields`], [`dec split_csv_fields(line: [num]) -> [[num]]`],
   bottomrule,
 )
 
 == Module `stdlib/num/net.dec` <sec:num-api-7>
 
-Source SHA-256: `c01e6c991ede56633574f4cdadf5ca0f7143bc5618908c1c57d52782af623411` (0 consts, 0 enums, 6 structs, 27 decs).
+Source SHA-256: `70ea186bf7fadf62cdde89437170da8140ae050a9b374ea6e0dfb0180252c5a5` (0 consts, 0 enums, 6 structs, 27 decs).
 
 #table(
   columns: (auto, auto, 1fr),
@@ -226,24 +236,24 @@ Source SHA-256: `c01e6c991ede56633574f4cdadf5ca0f7143bc5618908c1c57d52782af62341
     [`dec`], [`num_abs_local`], [`dec num_abs_local(x: num) -> num`],
     [`dec`], [`num_min_local`], [`dec num_min_local(a: num, b: num) -> num`],
     [`dec`], [`num_max_local`], [`dec num_max_local(a: num, b: num) -> num`],
-    [`dec`], [`skip_ascii_ws`], [`dec skip_ascii_ws(s: bytes, pos: num, n: num) -> num`],
-    [`dec`], [`scan_word_end`], [`dec scan_word_end(s: bytes, pos: num, n: num) -> num`],
-    [`dec`], [`split_ascii_words_loop`], [`dec split_ascii_words_loop(s: bytes, pos: num, n: num, acc: [bytes]) -> [bytes]`],
-    [`dec`], [`split_ascii_words_step`], [`dec split_ascii_words_step(s: bytes, p0: num, n: num, acc: [bytes]) -> [bytes]`],
-    [`dec`], [`split_ascii_words`], [`dec split_ascii_words(s: bytes) -> [bytes]`],
-    [`dec`], [`parse_uint_loop`], [`dec parse_uint_loop(s: bytes, pos: num, n: num, acc: num) -> ParseNumOut`],
-    [`dec`], [`parse_uint_step`], [`dec parse_uint_step(s: bytes, pos: num, n: num, acc: num) -> ParseNumOut`],
-    [`dec`], [`parse_signed_int_bytes`], [`dec parse_signed_int_bytes(s: bytes) -> ParseNumOut`],
-    [`dec`], [`parse_neg_int_bytes`], [`dec parse_neg_int_bytes(s: bytes, n: num) -> ParseNumOut`],
+    [`dec`], [`skip_ascii_ws`], [`dec skip_ascii_ws(s: [num], pos: num, n: num) -> num`],
+    [`dec`], [`scan_word_end`], [`dec scan_word_end(s: [num], pos: num, n: num) -> num`],
+    [`dec`], [`split_ascii_words_loop`], [`dec split_ascii_words_loop(s: [num], pos: num, n: num, acc: [[num]]) -> [[num]]`],
+    [`dec`], [`split_ascii_words_step`], [`dec split_ascii_words_step(s: [num], p0: num, n: num, acc: [[num]]) -> [[num]]`],
+    [`dec`], [`split_ascii_words`], [`dec split_ascii_words(s: [num]) -> [[num]]`],
+    [`dec`], [`parse_uint_loop`], [`dec parse_uint_loop(s: [num], pos: num, n: num, acc: num) -> ParseNumOut`],
+    [`dec`], [`parse_uint_step`], [`dec parse_uint_step(s: [num], pos: num, n: num, acc: num) -> ParseNumOut`],
+    [`dec`], [`parse_signed_int_text`], [`dec parse_signed_int_text(s: [num]) -> ParseNumOut`],
+    [`dec`], [`parse_neg_int_text`], [`dec parse_neg_int_text(s: [num], n: num) -> ParseNumOut`],
     [`dec`], [`negate_parse_out`], [`dec negate_parse_out(r: ParseNumOut) -> ParseNumOut`],
-    [`dec`], [`find_slash_bytes`], [`dec find_slash_bytes(s: bytes, pos: num, n: num) -> num`],
-    [`dec`], [`parse_num_bytes`], [`dec parse_num_bytes(s: bytes) -> ParseNumOut`],
-    [`dec`], [`parse_ratio_bytes`], [`dec parse_ratio_bytes(s: bytes, sl: num, n: num) -> ParseNumOut`],
-    [`dec`], [`find_comma_bytes`], [`dec find_comma_bytes(s: bytes, pos: num, n: num) -> num`],
-    [`dec`], [`parse_num_csv_loop`], [`dec parse_num_csv_loop(s: bytes, pos: num, n: num, acc: [num]) -> ParseCsvOut`],
-    [`dec`], [`parse_num_csv`], [`dec parse_num_csv(s: bytes) -> ParseCsvOut`],
-    [`dec`], [`format_ok_nums_loop`], [`dec format_ok_nums_loop(vals: [num], idx: num, n: num, acc: [bytes]) -> [bytes]`],
-    [`dec`], [`format_ok_nums`], [`dec format_ok_nums(vals: [num]) -> bytes`],
+    [`dec`], [`find_slash_text`], [`dec find_slash_text(s: [num], pos: num, n: num) -> num`],
+    [`dec`], [`parse_num_text`], [`dec parse_num_text(s: [num]) -> ParseNumOut`],
+    [`dec`], [`parse_ratio_text`], [`dec parse_ratio_text(s: [num], sl: num, n: num) -> ParseNumOut`],
+    [`dec`], [`find_comma_text`], [`dec find_comma_text(s: [num], pos: num, n: num) -> num`],
+    [`dec`], [`parse_num_csv_loop`], [`dec parse_num_csv_loop(s: [num], pos: num, n: num, acc: [num]) -> ParseCsvOut`],
+    [`dec`], [`parse_num_csv`], [`dec parse_num_csv(s: [num]) -> ParseCsvOut`],
+    [`dec`], [`format_ok_nums_loop`], [`dec format_ok_nums_loop(vals: [num], idx: num, n: num, acc: [[num]]) -> [[num]]`],
+    [`dec`], [`format_ok_nums`], [`dec format_ok_nums(vals: [num]) -> [num]`],
     [`dec`], [`admit_sensor_pulse`], [`dec admit_sensor_pulse(p: DuonicPulse) -> DuonicCurrent`],
     [`dec`], [`make_empty_buckets_loop`], [`dec make_empty_buckets_loop(rem: num, acc: [ShardBucket]) -> [ShardBucket]`],
     [`dec`], [`make_shard_table`], [`dec make_shard_table(n_shards: num) -> ShardNumTable`],
