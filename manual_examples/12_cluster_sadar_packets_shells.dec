@@ -1,30 +1,60 @@
 # AOD Manual Fixture 12 — Pure-`num` Two-Channel Shed Duad/Duon Wavelet Packets,
-# Outward-Normal 11-Event 1:2 Shell Kicks & Witnessed Walks, H/D/T Ladders, 3:4 -> 3:3 Decay,
-# r=1..2 Shells, & Multi-1:2 Heavy-Metal FRG + Awareness Shells (`RC-047..RC-052`).
+# Outward-Normal 11-Event 1:2 Shell Kicks, Walk-Derived Crossing/Bip Ledger, Witnessed Walks,
+# H/D/T Ladders, 3:4 -> 3:3 Decay, r=1..2 Shells, & Multi-1:2 Heavy-Metal FRG + Awareness Shells (`RC-047..RC-052`).
 
 use stdlib::num::cluster_sadar:
-    GATE_HOLD_CORE_MASS_OCTAVE, GATE_HOLD_MATTER_I_CHAIN, GATE_HOLD_MATTER_I_CLOCK,
-    GATE_HOLD_PRIMARY_SOURCE, GATE_HOLD_SPIN_MULTIPLET, GATE_QEXT_HEAVY_UNCOMPUTED,
-    GATE_SOLAR_O0_SEPARATE, RD_32,
-    PacketSeatMode, PacketOutcome, ShellRegime, HeavyMetalRegime, TickInterval, cs_is_int,
-    eval_crossing_window, eval_crossing_window_oriented, eval_all_scale_packet,
+    RD_32, HoldGate, PacketSeatMode, PacketOutcome, ShellRegime, HeavyMetalRegime,
+    TickInterval, WalkStep, BipVisit, cs_is_int, validate_intervals_loop,
+    eval_walk_window, eval_crossing_window, eval_crossing_window_oriented, eval_all_scale_packet,
     eval_reflect_kick, eval_up_kick, eval_down_kick,
-    eval_chiral_flip_kick, eval_open_duon_pass, eval_witnessed_walk_kick,
+    eval_chiral_flip_kick, eval_open_duon_pass, eval_witnessed_walk_kick, eval_walk_bip_visits,
     eval_matched_walk_pair, eval_matched_walk_operativity, eval_sensor_recurrence_ratio,
     eval_coupled_rotor_demo, eval_coord0_cluster, eval_internal_leg, eval_tetratrion_decay_and_hdt,
     eval_enclosure_parity_row, eval_cadence_shell_law, eval_heavy_metal_frg_awareness,
     eval_single_control_reos, eval_matched_reos_response, eval_po210_boundary_decay_balance
 
+dec hold_gate_text(g: HoldGate) -> [num]:
+    select(
+        g == HoldGate::HoldPrimarySource,
+        "HOLD_PRIMARY_SOURCE_TRANSCRIPTION",
+        select(
+            g == HoldGate::HoldSpinMultiplet,
+            "HOLD_UNCALIBRATED_Q4_SPIN_MULTIPLET_MAP",
+            select(
+                g == HoldGate::SolarO0Separate,
+                "PRESERVED_SEPARATE_IN_RC040",
+                select(
+                    g == HoldGate::HoldCoreMassOctave,
+                    "HOLD_UNFOLDED_CORE_SHELL_MASS_OCTAVE",
+                    select(
+                        g == HoldGate::HoldMatterIChain,
+                        "HOLD_MATTER_I_FULL_NUCLEAR_CHAIN_WITNESS",
+                        select(
+                            g == HoldGate::HoldMatterIClock,
+                            "HOLD_MATTER_I_EXTERNAL_CLOCK_TRANSCRIPTION",
+                            "QEXT_OBS_RECORDED_RESIDUAL_UNCOMPUTED",
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
+
 dec main() -> num:
-    assert cs_is_int(0) and cs_is_int(-4) and cs_is_int(6 / 2)
+    # 0. Structural 0_H vs arithmetic 0_D integer predicate & interval guard (Phase 11 Finding 2)
+    assert cs_is_int(0_D) and cs_is_int(-4) and cs_is_int(6 / 2)
+    assert (not cs_is_int(0_H)) and (not cs_is_int(barrier_add(1, trit_shift(0_H, 1))))
     assert (not cs_is_int(5 / 2)) and (not cs_is_int(-3 / 2))
-    # 1. RC-047 + F1: Two-Channel Shed Duad/Duon Wavelet Packets & Oriented / Chirality-Tagged Crossing Windows
+    assert validate_intervals_loop([TickInterval(0_D, 3)], 0, 1) == 1
+    assert validate_intervals_loop([TickInterval(0_H, 3)], 0, 1) == 0
+
+    # 1. RC-047 + F1: Pure-`[num]` Wavelet Packets & Ordered 3-Stage Walk-Derived Return Detector
     let ivs0 = [TickInterval(2, 5), TickInterval(4, 7), TickInterval(8, 10)]
     let ivs1 = [TickInterval(1, 4), TickInterval(3, 6), TickInterval(7, 9)]
-    let p0 = eval_all_scale_packet(0, PacketSeatMode::SeatedDuad, b"+00H-", false, ivs0, 3, 24, 18, 1, -1, 1)
-    let p1 = eval_all_scale_packet(1, PacketSeatMode::OpenDuon, b"+0H00-", true, ivs1, 3, 24, 27, 1, 0, 12)
-    let p2 = eval_all_scale_packet(2, PacketSeatMode::SeatedDuad, b"+000H-", false, ivs0, 3, 24, 36, 1, -1, 144)
-    let p3 = eval_all_scale_packet(3, PacketSeatMode::OpenDuon, b"-00H0", true, ivs1, 3, 24, 54, -1, 0, 1728)
+    let p0 = eval_all_scale_packet(0, PacketSeatMode::SeatedDuad, [1, 0_D, 0_D, 0_H, -1], 0, ivs0, 3, 24, 18, 1, -1, 1)
+    let p1 = eval_all_scale_packet(1, PacketSeatMode::OpenDuon, [1, 0_D, 0_H, 0_D, 0_D, -1], 1, ivs1, 3, 24, 27, 1, 0, 12)
+    let p2 = eval_all_scale_packet(2, PacketSeatMode::SeatedDuad, [1, 0_D, 0_D, 0_D, 0_H, -1], 0, ivs0, 3, 24, 36, 1, -1, 144)
+    let p3 = eval_all_scale_packet(3, PacketSeatMode::OpenDuon, [-1, 0_D, 0_D, 0_H, 0_D], 1, ivs1, 3, 24, 54, -1, 0, 1728)
     assert p0.hinge_preserved and p1.hinge_preserved and p2.hinge_preserved and p3.hinge_preserved
     assert p0.sensor_seated == 1 and p1.sensor_seated == 0 and p2.sensor_seated == 1 and p3.sensor_seated == 0
     assert p0.dwell_burned == 2 and p1.dwell_burned == 1 and p2.dwell_burned == 3 and p3.dwell_burned == 1
@@ -32,6 +62,51 @@ dec main() -> num:
     assert p0.p_packet_scaled == 27 and p3.p_packet_scaled == 46656
     assert p0.net_propagating_current == 0 and p1.net_propagating_current == 27 and p3.net_propagating_current == -54
     assert p0.standing_pressure == 36 and p2.standing_pressure == 72 and p3.standing_pressure == 54
+
+    # Live Q_4 walk window audits (Phase 11 Finding 1A + 1B):
+    # W1 interior loop: 0 -> 1 -> 3 -> 2 -> 0 with roles (+1, 0_H, 0_D, -1) inside region
+    let w1_steps = [
+        WalkStep(1, 0, 1, 1, 1, 1, 1),
+        WalkStep(2, 1, 3, 0_H, -1, 1, 1),
+        WalkStep(3, 3, 3, 0_D, -1, 1, 1),
+        WalkStep(4, 3, 1, -1, -1, 1, 1),
+        WalkStep(5, 1, 0, -1, -1, 1, 1),
+    ]
+    let w1_iv = [TickInterval(1, 4)]
+    let w1_loop = [
+        WalkStep(1, 0, 1, 1, 1, 1, 1),
+        WalkStep(2, 1, 3, 0_H, -1, 1, 1),
+        WalkStep(3, 3, 2, -1, -1, 1, 1),
+        WalkStep(4, 2, 0, -1, -1, 1, 1),
+    ]
+    let w1_open3 = eval_walk_window([WalkStep(1, 0, 1, 1, 1, 1, 1), WalkStep(2, 1, 3, 0_H, -1, 1, 1), WalkStep(3, 3, 2, -1, -1, 1, 1)], [TickInterval(1, 3)], 1, 1)
+    let w1_dwell5 = eval_walk_window(w1_steps, [TickInterval(1, 5)], 1, 1)
+    assert w1_dwell5.certified_completions == 1 and w1_dwell5.reclosure_bips == 1 and w1_dwell5.trits_per_bip == 5
+    let w1_loop_reclosed = eval_walk_window(w1_loop, w1_iv, 1, 1)
+    let w1_loop_first_only = eval_walk_window(w1_loop, w1_iv, 1, 0)
+    assert w1_loop_reclosed.certified_completions == 1 and w1_loop_reclosed.reclosure_bips == 1 and w1_loop_reclosed.trits_per_bip == 4
+    assert w1_loop_first_only.certified_completions == 1 and w1_loop_first_only.reclosure_bips == 0 and (not w1_loop_first_only.has_certified_bip)
+    assert w1_open3.total_crossings == 0 and w1_open3.certified_completions == 0
+
+    # Unreflected walk (+1, 0_H, +1, +1) returning to vertex 0 MUST certify 0 completions!
+    let w_no_reflect = [
+        WalkStep(1, 0, 1, 1, 1, 1, 1),
+        WalkStep(2, 1, 3, 0_H, -1, 1, 1),
+        WalkStep(3, 3, 2, 1, -1, 1, 1),
+        WalkStep(4, 2, 0, 1, -1, 1, 1),
+    ]
+    let aud_no_reflect = eval_walk_window(w_no_reflect, w1_iv, 1, 1)
+    assert aud_no_reflect.certified_completions == 0 and (not aud_no_reflect.has_certified_bip)
+
+    # Terminal-hinge walk (+1, -1, +1, 0_H) returning to vertex 0 MUST certify 0 completions!
+    let w_term_hinge = [
+        WalkStep(1, 0, 1, 1, 1, 1, 1),
+        WalkStep(2, 1, 3, -1, 1, 1, 1),
+        WalkStep(3, 3, 2, 1, 1, 1, 1),
+        WalkStep(4, 2, 0, 0_H, -1, 1, 1),
+    ]
+    let aud_term_hinge = eval_walk_window(w_term_hinge, w1_iv, 1, 1)
+    assert aud_term_hinge.certified_completions == 0 and (not aud_term_hinge.has_certified_bip)
 
     let win_interior = eval_crossing_window(0, 0, 1, 3)
     let win_boundary = eval_crossing_window(1, 1, 1, 3)
@@ -48,13 +123,13 @@ dec main() -> num:
     assert ow_hinge_flip.signed_net == -1 and ow_hinge_flip.chi_after == -1
 
     # 2. RC-048 + F2 + F3: 11-Event Outward-Normal 1:2 Kicks, Spontaneous 0_H (+4/-4), & Two-Arm Witnessed Walks
-    let e1 = eval_reflect_kick(2, 3, 1 / 10, true, 4, 1)
-    let e2 = eval_reflect_kick(1, 2, 3 / 4, false, 6, 1)
-    let e3 = eval_up_kick(1, 2, 3 / 4, true, 6, 1)
-    let e4 = eval_up_kick(2, 3, 5 / 36, true, 5, 1)
-    let e5 = eval_down_kick(3, 2, 0, true, 5, 1)
-    let e6 = eval_down_kick(3, 2, 5 / 36, true, 5, 1)
-    let e7 = eval_down_kick(4, 3, 0, true, 7, 1)
+    let e1 = eval_reflect_kick(2, 3, 1 / 10, 1, 4, 1)
+    let e2 = eval_reflect_kick(1, 2, 3 / 4, 0, 6, 1)
+    let e3 = eval_up_kick(1, 2, 3 / 4, 1, 6, 1)
+    let e4 = eval_up_kick(2, 3, 5 / 36, 1, 5, 1)
+    let e5 = eval_down_kick(3, 2, 0, 1, 5, 1)
+    let e6 = eval_down_kick(3, 2, 5 / 36, 1, 5, 1)
+    let e7 = eval_down_kick(4, 3, 0, 1, 7, 1)
     let e8 = eval_chiral_flip_kick(549 / 1820, 4, -1, 61, 9)
     let e9 = eval_chiral_flip_kick(549 / 1820, 4, 1, 61, 9)
     let e10 = eval_chiral_flip_kick(0, 4, 1, 61, 9)
@@ -71,14 +146,16 @@ dec main() -> num:
     assert e10.outcome == PacketOutcome::ChiralFlipSpont0H and e10.sadar_in == 0 and e10.sadar_out == 4 and e10.sadar_shell_delta == -4
     assert e11.outcome == PacketOutcome::OpenDuonPass and e11.total_emitted == 31 / 50 and e11.sadar_out == 0
 
-    let w_coupled = eval_witnessed_walk_kick(2, true, 2, 3, 2, 5 / 36, 5, 1)
-    let w_decoupled = eval_witnessed_walk_kick(2, false, 2, 3, 2, 5 / 36, 5, 1)
-    let w_incomplete = eval_witnessed_walk_kick(2, true, 1, 3, 2, 5 / 36, 5, 1)
+    let visits_coupled = [BipVisit(9, 9), BipVisit(18, 9), BipVisit(24, 4), BipVisit(28, 4)]
+    let visits_decoupled = [BipVisit(9, 9), BipVisit(18, 9), BipVisit(29, 9), BipVisit(38, 9)]
+    let w_coupled = eval_walk_bip_visits(visits_coupled, 20, 40, 3, 2, 2, 1, 5 / 36, 5, 1)
+    let w_decoupled = eval_walk_bip_visits(visits_decoupled, 20, 40, 3, 2, 2, 0, 5 / 36, 5, 1)
+    let w_incomplete = eval_witnessed_walk_kick(2, 1, 1, 3, 2, 5 / 36, 5, 1)
     let walk_op_e = eval_matched_walk_operativity(w_coupled, w_decoupled)
     let walk_g2 = eval_matched_walk_pair(w_incomplete, w_decoupled)
     assert w_coupled.has_observed_after and w_coupled.observed_shell_after == 2
     assert w_decoupled.has_observed_after and w_decoupled.observed_shell_after == 3 and walk_op_e == 1
-    assert (not w_incomplete.has_observed_after) and (not walk_g2.has_both_observed_after)
+    assert (not w_incomplete.has_observed_after) and (not walk_g2.has_both_observed_after) and walk_g2.op_e == 0
 
     # 3. RC-049: Coord-0 Protium / Deuterium / Tritium Shell Ladders, Coupled-Rotor Demo, & Maser Gates
     let h1 = eval_coord0_cluster(1, 0, 1, 6, 1)
@@ -102,7 +179,7 @@ dec main() -> num:
     assert leg_hd.counter_chiral_beat == 99 / 38 and leg_dt.counter_chiral_beat == 167 / 68
 
     # 4. RC-050: 3:4 -> 3:3 Tetratrion-to-Tritrion Decay, (19/50, 31/50) Partition, & n/H/D/T Stability
-    let dec50 = eval_tetratrion_decay_and_hdt(6, b"939.56542194", b"938.27208943", b"0.51099895069")
+    let dec50 = eval_tetratrion_decay_and_hdt(6, 93956542194 / 100000000, 93827208943 / 100000000, 51099895069 / 100000000000)
     assert dec50.open_duon_pi_budget == 34 and dec50.open_duon_rd_budget == 67 and dec50.c6_pressure_drop == 6
     assert dec50.visible_seated_frac == 19 / 50 and dec50.open_duon_frac == 31 / 50 and dec50.matches_tau_rc027
     assert (not dec50.deut_beta_active) and dec50.deut_photon_active
@@ -191,11 +268,11 @@ dec main() -> num:
     emit po210.x_shedding
     emit po_bal.boundary_dimons_12
     emit reos_xe_yb
-    emit GATE_HOLD_PRIMARY_SOURCE
-    emit GATE_HOLD_SPIN_MULTIPLET
-    emit GATE_SOLAR_O0_SEPARATE
-    emit GATE_HOLD_CORE_MASS_OCTAVE
-    emit GATE_HOLD_MATTER_I_CHAIN
-    emit GATE_HOLD_MATTER_I_CLOCK
-    emit GATE_QEXT_HEAVY_UNCOMPUTED
+    emit hold_gate_text(HoldGate::HoldPrimarySource)
+    emit hold_gate_text(HoldGate::HoldSpinMultiplet)
+    emit hold_gate_text(HoldGate::SolarO0Separate)
+    emit hold_gate_text(HoldGate::HoldCoreMassOctave)
+    emit hold_gate_text(HoldGate::HoldMatterIChain)
+    emit hold_gate_text(HoldGate::HoldMatterIClock)
+    emit hold_gate_text(HoldGate::QextHeavyUncomputed)
     0

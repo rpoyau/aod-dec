@@ -1,4 +1,4 @@
-//! Parser and slot-indexed IR resolver strictly for `self_host/aodc_self.dec`.
+//! Parser and slot-indexed IR resolver strictly for pure-`num` `self_host/aodc_self.dec`.
 
 use std::collections::HashMap;
 
@@ -15,6 +15,7 @@ pub enum BinOp {
     Add,
     Sub,
     Mul,
+    Div,
     FloorDiv,
     Mod,
     Eq,
@@ -23,6 +24,7 @@ pub enum BinOp {
     Le,
     Gt,
     Ge,
+    Cmp,
     And,
     Or,
 }
@@ -31,28 +33,33 @@ pub enum BinOp {
 pub enum Builtin {
     Len,
     Push,
+    Concat,
     Slice,
     SetAt,
     Fold,
-    ConcatBytes,
-    SliceBytes,
-    Octets,
-    PushOctet,
-    U16LeBytes,
-    U32LeBytes,
-    I32LeBytes,
-    I64LeBytes,
+    HasHinge,
+    StructuralEq,
+    NumPart,
+    DenPart,
+    Abs,
+    Min,
+    Max,
+    Sgn,
+    U16LeNums,
+    U32LeNums,
+    I32LeNums,
+    I64LeNums,
     CliArgs,
-    ReadFileBytes,
+    ReadFile,
     WriteExecutableElf,
 }
 
 #[derive(Debug, Clone)]
 pub enum Expr {
     Int(i128),
-    Addr8(i64, u32),
-    Bool(bool),
-    Bytes(Vec<u8>),
+    Hinge,
+    Str(Vec<u8>),
+    EnumVal(usize, usize),
     Local(usize),
     Const(usize),
     FnRef(usize),
@@ -91,13 +98,12 @@ pub struct Program {
     pub main_fn: usize,
 }
 
-// Raw AST before name->slot resolution
 enum RawExpr {
     Int(i128),
-    Addr8(i64, u32),
-    Bool(bool),
-    Bytes(Vec<u8>),
+    Hinge,
+    Str(Vec<u8>),
     Ident(String),
+    QualIdent(String, String),
     List(Vec<RawExpr>),
     Unary(UnOp, Box<RawExpr>),
     Binary(BinOp, Box<RawExpr>, Box<RawExpr>),
@@ -117,6 +123,11 @@ struct RawStruct {
     fields: Vec<String>,
 }
 
+struct RawEnum {
+    name: String,
+    variants: Vec<String>,
+}
+
 struct RawConst {
     name: String,
     expr: RawExpr,
@@ -131,11 +142,16 @@ struct RawFn {
 struct Parser<'a> {
     toks: &'a [Token],
     pos: usize,
+    named_types: Vec<(String, usize)>,
 }
 
 impl<'a> Parser<'a> {
     fn new(toks: &'a [Token]) -> Self {
-        Self { toks, pos: 0 }
+        Self {
+            toks,
+            pos: 0,
+            named_types: Vec::new(),
+        }
     }
 
     fn peek(&self) -> &TokKind {
@@ -186,6 +202,7 @@ impl<'a> Parser<'a> {
     }
 
     fn skip_type(&mut self) -> Result<(), String> {
+        let line = self.line();
         match self.peek() {
             TokKind::LParen => {
                 self.bump();
@@ -199,10 +216,30 @@ impl<'a> Parser<'a> {
                 Ok(())
             }
             TokKind::Ident(_) => {
-                self.bump();
+                let name = self.expect_ident()?;
+                if matches!(
+                    name.as_str(),
+                    "bool"
+                        | "bytes"
+                        | "str"
+                        | "trit"
+                        | "t1"
+                        | "int"
+                        | "ratio"
+                        | "trit_ratio"
+                        | "b8"
+                        | "b64"
+                        | "addr8"
+                        | "float"
+                ) {
+                    return Err(format!(
+                        "line {line}: primitive type `{name}` is forbidden in pure-num Dec; `num` is the sole scalar primitive"
+                    ));
+                }
+                self.named_types.push((name, line));
                 Ok(())
             }
-            other => Err(format!("line {}: expected type, got {other:?}", self.line())),
+            other => Err(format!("line {line}: expected type, got {other:?}")),
         }
     }
 
@@ -278,6 +315,25 @@ impl<'a> Parser<'a> {
         }
         self.expect(&TokKind::Dedent)?;
         Ok(RawStruct { name, fields })
+    }
+
+    fn parse_enum(&mut self) -> Result<RawEnum, String> {
+        self.expect(&TokKind::Enum)?;
+        let name = self.expect_ident()?;
+        self.expect(&TokKind::Colon)?;
+        self.skip_newlines();
+        self.expect(&TokKind::Indent)?;
+        let mut variants = Vec::new();
+        while !matches!(self.peek(), TokKind::Dedent | TokKind::Eof) {
+            self.skip_newlines();
+            if matches!(self.peek(), TokKind::Dedent | TokKind::Eof) {
+                break;
+            }
+            variants.push(self.expect_ident()?);
+            self.skip_newlines();
+        }
+        self.expect(&TokKind::Dedent)?;
+        Ok(RawEnum { name, variants })
     }
 
     fn parse_dec(&mut self) -> Result<RawFn, String> {
@@ -385,6 +441,7 @@ impl<'a> Parser<'a> {
                 TokKind::Le => BinOp::Le,
                 TokKind::Gt => BinOp::Gt,
                 TokKind::Ge => BinOp::Ge,
+                TokKind::Cmp => BinOp::Cmp,
                 _ => break,
             };
             self.bump();
@@ -414,6 +471,7 @@ impl<'a> Parser<'a> {
         loop {
             let op = match self.peek() {
                 TokKind::Star => BinOp::Mul,
+                TokKind::Slash => BinOp::Div,
                 TokKind::FloorDiv => BinOp::FloorDiv,
                 TokKind::Mod => BinOp::Mod,
                 _ => break,
@@ -430,6 +488,9 @@ impl<'a> Parser<'a> {
             self.bump();
             let inner = self.parse_unary()?;
             Ok(RawExpr::Unary(UnOp::Neg, Box::new(inner)))
+        } else if matches!(self.peek(), TokKind::Plus) {
+            self.bump();
+            self.parse_unary()
         } else {
             self.parse_postfix()
         }
@@ -453,6 +514,7 @@ impl<'a> Parser<'a> {
                 TokKind::LParen => {
                     let callee = match expr {
                         RawExpr::Ident(name) => name,
+                        RawExpr::QualIdent(_, name) => name,
                         _ => {
                             return Err(format!(
                                 "line {}: indirect call not supported in Stage-0 bootstrap",
@@ -483,10 +545,24 @@ impl<'a> Parser<'a> {
         let line = self.line();
         match self.bump().kind {
             TokKind::Int(v) => Ok(RawExpr::Int(v)),
-            TokKind::Addr8(v, w) => Ok(RawExpr::Addr8(v, w)),
-            TokKind::Bool(b) => Ok(RawExpr::Bool(b)),
-            TokKind::Bytes(bs) => Ok(RawExpr::Bytes(bs)),
-            TokKind::Ident(s) => Ok(RawExpr::Ident(s)),
+            TokKind::Hinge => Ok(RawExpr::Hinge),
+            TokKind::DuonZero => Ok(RawExpr::Int(0)),
+            TokKind::Str(bs) => Ok(RawExpr::Str(bs)),
+            TokKind::Ident(s) => {
+                if matches!(self.peek(), TokKind::ColonColon) {
+                    self.bump();
+                    let mut prefix = s;
+                    let mut last = self.expect_ident()?;
+                    while matches!(self.peek(), TokKind::ColonColon) {
+                        self.bump();
+                        prefix = last;
+                        last = self.expect_ident()?;
+                    }
+                    Ok(RawExpr::QualIdent(prefix, last))
+                } else {
+                    Ok(RawExpr::Ident(s))
+                }
+            }
             TokKind::LParen => {
                 let inner = self.parse_expr()?;
                 self.expect(&TokKind::RParen)?;
@@ -513,6 +589,7 @@ impl<'a> Parser<'a> {
 struct Resolver {
     const_map: HashMap<String, usize>,
     struct_map: HashMap<String, usize>,
+    enum_map: HashMap<String, (usize, HashMap<String, usize>)>,
     fn_map: HashMap<String, usize>,
     field_syms: HashMap<String, usize>,
 }
@@ -530,9 +607,20 @@ impl Resolver {
     fn resolve_expr(&mut self, raw: RawExpr, locals: &[String]) -> Result<Expr, String> {
         match raw {
             RawExpr::Int(v) => Ok(Expr::Int(v)),
-            RawExpr::Addr8(v, w) => Ok(Expr::Addr8(v, w)),
-            RawExpr::Bool(b) => Ok(Expr::Bool(b)),
-            RawExpr::Bytes(bs) => Ok(Expr::Bytes(bs)),
+            RawExpr::Hinge => Ok(Expr::Hinge),
+            RawExpr::Str(bs) => Ok(Expr::Str(bs)),
+            RawExpr::QualIdent(prefix, member) => {
+                if let Some((eid, vars)) = self.enum_map.get(&prefix) {
+                    let vidx = *vars
+                        .get(&member)
+                        .ok_or_else(|| format!("unknown enum variant `{prefix}::{member}`"))?;
+                    return Ok(Expr::EnumVal(*eid, vidx));
+                }
+                if let Some(&fid) = self.fn_map.get(&member) {
+                    return Ok(Expr::FnRef(fid));
+                }
+                Err(format!("unresolved qualified identifier `{prefix}::{member}`"))
+            }
             RawExpr::Ident(name) => {
                 if let Some(slot) = locals.iter().rposition(|n| n == &name) {
                     return Ok(Expr::Local(slot));
@@ -552,7 +640,9 @@ impl Resolver {
                 }
                 Ok(Expr::List(out))
             }
-            RawExpr::Unary(op, inner) => Ok(Expr::Unary(op, Box::new(self.resolve_expr(*inner, locals)?))),
+            RawExpr::Unary(op, inner) => {
+                Ok(Expr::Unary(op, Box::new(self.resolve_expr(*inner, locals)?)))
+            }
             RawExpr::Binary(op, l, r) => Ok(Expr::Binary(
                 op,
                 Box::new(self.resolve_expr(*l, locals)?),
@@ -600,19 +690,24 @@ fn resolve_builtin(name: &str) -> Option<Builtin> {
     Some(match name {
         "len" => Builtin::Len,
         "push" => Builtin::Push,
+        "concat" => Builtin::Concat,
         "slice" => Builtin::Slice,
         "set_at" => Builtin::SetAt,
         "fold" => Builtin::Fold,
-        "concat_bytes" => Builtin::ConcatBytes,
-        "slice_bytes" => Builtin::SliceBytes,
-        "octets" => Builtin::Octets,
-        "push_octet" => Builtin::PushOctet,
-        "u16_le_bytes" => Builtin::U16LeBytes,
-        "u32_le_bytes" => Builtin::U32LeBytes,
-        "i32_le_bytes" => Builtin::I32LeBytes,
-        "i64_le_bytes" => Builtin::I64LeBytes,
+        "has_hinge" => Builtin::HasHinge,
+        "structural_eq" => Builtin::StructuralEq,
+        "num_part" => Builtin::NumPart,
+        "den_part" => Builtin::DenPart,
+        "abs" => Builtin::Abs,
+        "min" => Builtin::Min,
+        "max" => Builtin::Max,
+        "sgn" => Builtin::Sgn,
+        "u16_le_nums" => Builtin::U16LeNums,
+        "u32_le_nums" => Builtin::U32LeNums,
+        "i32_le_nums" => Builtin::I32LeNums,
+        "i64_le_nums" => Builtin::I64LeNums,
         "cli_args" => Builtin::CliArgs,
-        "read_file_bytes" => Builtin::ReadFileBytes,
+        "read_file" => Builtin::ReadFile,
         "write_executable_elf" => Builtin::WriteExecutableElf,
         _ => return None,
     })
@@ -622,6 +717,7 @@ pub fn parse(toks: &[Token]) -> Result<Program, String> {
     let mut p = Parser::new(toks);
     let mut raw_consts = Vec::new();
     let mut raw_structs = Vec::new();
+    let mut raw_enums = Vec::new();
     let mut raw_fns = Vec::new();
 
     p.skip_newlines();
@@ -630,6 +726,7 @@ pub fn parse(toks: &[Token]) -> Result<Program, String> {
             TokKind::Use => p.parse_use()?,
             TokKind::Const => raw_consts.push(p.parse_const()?),
             TokKind::Struct => raw_structs.push(p.parse_struct()?),
+            TokKind::Enum => raw_enums.push(p.parse_enum()?),
             TokKind::Dec => raw_fns.push(p.parse_dec()?),
             other => {
                 return Err(format!(
@@ -644,6 +741,7 @@ pub fn parse(toks: &[Token]) -> Result<Program, String> {
     let mut resolver = Resolver {
         const_map: HashMap::new(),
         struct_map: HashMap::new(),
+        enum_map: HashMap::new(),
         fn_map: HashMap::new(),
         field_syms: HashMap::new(),
     };
@@ -654,6 +752,23 @@ pub fn parse(toks: &[Token]) -> Result<Program, String> {
         resolver.struct_map.insert(s.name.clone(), i);
         for f in &s.fields {
             resolver.intern_field(f);
+        }
+    }
+    for (i, en) in raw_enums.iter().enumerate() {
+        let mut vmap = HashMap::new();
+        for (vi, vname) in en.variants.iter().enumerate() {
+            vmap.insert(vname.clone(), vi);
+        }
+        resolver.enum_map.insert(en.name.clone(), (i, vmap));
+    }
+    for (tname, line) in &p.named_types {
+        if tname != "num"
+            && !resolver.struct_map.contains_key(tname)
+            && !resolver.enum_map.contains_key(tname)
+        {
+            return Err(format!(
+                "line {line}: unknown type `{tname}`; only `num`, `struct`, and `enum` exist in pure-num Dec"
+            ));
         }
     }
     for (i, f) in raw_fns.iter().enumerate() {

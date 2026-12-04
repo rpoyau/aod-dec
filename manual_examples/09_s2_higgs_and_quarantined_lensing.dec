@@ -3,7 +3,7 @@
 #   Phase 1 (pure native): dimensionless Higgs candidate scoring & winner freeze + SWELLS/Tau guard.
 #   Phase 2 (Q_ext display sink): post-freeze MeV/GeV map, CMS/ATLAS exact z-scores, 6-dp residuals, & half-ULP.
 
-const STATUS_UNRESOLVED_PROVENANCE_QUARANTINED: bytes = b"UNRESOLVED_PROVENANCE_QUARANTINED"
+const STATUS_UNRESOLVED_PROVENANCE_QUARANTINED: [num] = "UNRESOLVED_PROVENANCE_QUARANTINED"
 const QEXT_CMS_H4L_MASS_GEV: num = 12504 / 100
 const QEXT_CMS_H4L_SIGMA_GEV: num = 12 / 100
 const QEXT_ATLAS_HGG_MASS_GEV: num = 12522 / 100

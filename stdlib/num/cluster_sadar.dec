@@ -1,9 +1,10 @@
 # Pure `num`-only Two-Channel Shed Duad/Duon Wavelet Packets, Outward-Normal 1:2 Shell Kicks,
-# Crossing/Bip Ledger, Witnessed Walks, H/D/T Ladders, 3:4 -> 3:3 Decay, r=1..2 Shells,
+# Walk-Derived Crossing/Bip Ledger, Witnessed Walks, H/D/T Ladders, 3:4 -> 3:3 Decay, r=1..2 Shells,
 # & Multi-1:2 Heavy-Metal FRG + Awareness Shells (`stdlib::num::cluster_sadar`, RC-047..RC-052).
+# ZERO `aod::sys` imports; ZERO `stdlib::num::text` imports; ZERO non-`num` scalar primitives.
 
-use stdlib::num::text:
-    find_byte
+use stdlib::num::q4:
+    q4_bit
 
 const PI_12: num = 4
 const RD_12: num = 9
@@ -15,13 +16,15 @@ const PI_34: num = 68
 const RD_34: num = 137
 const TAU_ROTOR_MICROSLOTS: num = 50
 const TAU_ROTOR_CAP_4D: num = 200
-const GATE_HOLD_SPIN_MULTIPLET: bytes = b"HOLD_UNCALIBRATED_Q4_SPIN_MULTIPLET_MAP"
-const GATE_HOLD_PRIMARY_SOURCE: bytes = b"HOLD_PRIMARY_SOURCE_TRANSCRIPTION"
-const GATE_SOLAR_O0_SEPARATE: bytes = b"PRESERVED_SEPARATE_IN_RC040"
-const GATE_HOLD_CORE_MASS_OCTAVE: bytes = b"HOLD_UNFOLDED_CORE_SHELL_MASS_OCTAVE"
-const GATE_HOLD_MATTER_I_CHAIN: bytes = b"HOLD_MATTER_I_FULL_NUCLEAR_CHAIN_WITNESS"
-const GATE_HOLD_MATTER_I_CLOCK: bytes = b"HOLD_MATTER_I_EXTERNAL_CLOCK_TRANSCRIPTION"
-const GATE_QEXT_HEAVY_UNCOMPUTED: bytes = b"QEXT_OBS_RECORDED_RESIDUAL_UNCOMPUTED"
+
+enum HoldGate:
+    HoldSpinMultiplet
+    HoldPrimarySource
+    SolarO0Separate
+    HoldCoreMassOctave
+    HoldMatterIChain
+    HoldMatterIClock
+    QextHeavyUncomputed
 
 enum PacketSeatMode:
     SeatedDuad
@@ -52,13 +55,39 @@ struct TickInterval:
     start: num
     end: num
 
+struct WalkStep:
+    cut: num
+    v_from: num
+    v_to: num
+    role_trit: num
+    chi_mu: num
+    was_inside: num
+    inside_after: num
+
+struct WalkWindowAudit:
+    inward_count: num
+    outward_count: num
+    signed_net: num
+    total_crossings: num
+    hinge_flips: num
+    chi_after: num
+    certified_completions: num
+    reclosure_bips: num
+    has_certified_bip: num
+    active_trits: num
+    trits_per_bip: num
+
+struct BipVisit:
+    cut: num
+    period: num
+
 struct BoundaryCrossingWindow:
     inward_count: num
     outward_count: num
     signed_net: num
     total_crossings: num
     certified_bip_count: num
-    has_certified_bip: bool
+    has_certified_bip: num
     active_trits: num
     trits_per_bip: num
 
@@ -72,7 +101,7 @@ struct OrientedCrossingWindow:
     signed_net: num
     total_crossings: num
     certified_bip_count: num
-    has_certified_bip: bool
+    has_certified_bip: num
     active_trits: num
     trits_per_bip: num
 
@@ -83,7 +112,7 @@ struct WaveletPacketAudit:
     dwell_burned: num
     burned_len: num
     sensor_seated: num
-    hinge_preserved: bool
+    hinge_preserved: num
     raw_tick_sum: num
     dedup_tick_count: num
     dedup_removed: num
@@ -101,7 +130,7 @@ struct RecipientKickAudit:
     shell_after: num
     chi_before: num
     chi_after: num
-    hinge_0h_preserved: bool
+    hinge_0h_preserved: num
     packet_in: num
     delta_shell: num
     emitted_packet: num
@@ -116,9 +145,9 @@ struct RecipientKickAudit:
 struct WitnessedWalkKickAudit:
     pre_bips: num
     post_bips: num
-    seat_coupled: bool
-    has_observed_before: bool
-    has_observed_after: bool
+    seat_coupled: num
+    has_observed_before: num
+    has_observed_after: num
     shell_before: num
     target_n: num
     q_sadar: num
@@ -126,7 +155,7 @@ struct WitnessedWalkKickAudit:
     kick: RecipientKickAudit
 
 struct MatchedWalkOperativityAudit:
-    has_both_observed_after: bool
+    has_both_observed_after: num
     op_e: num
 
 struct ClusterSadarRecord:
@@ -176,7 +205,7 @@ struct TetratrionDecayAudit:
     pd_sup_daughter: num
     pi_carrier: num
     rd_carrier: num
-    chiral_conserved: bool
+    chiral_conserved: num
     delta_pi_core: num
     delta_rd_core: num
     open_duon_pi_budget: num
@@ -187,19 +216,19 @@ struct TetratrionDecayAudit:
     rotor_remainder: num
     visible_seated_frac: num
     open_duon_frac: num
-    matches_tau_rc027: bool
+    matches_tau_rc027: num
     deut_rd_core: num
-    deut_beta_active: bool
-    deut_photon_active: bool
+    deut_beta_active: num
+    deut_photon_active: num
     trit_rd_core: num
     trit_decay_dpi: num
-    trit_beta_active: bool
-    trit_photon_active: bool
+    trit_beta_active: num
+    trit_photon_active: num
     qext_q_beta_mev: num
 
 struct EnclosureParityRow:
     enclosure_l: num
-    is_even: bool
+    is_even: num
     rho_omega: num
     p_d: num
     c_close: num
@@ -272,7 +301,7 @@ struct Po210BoundaryDecayAudit:
     atom_resid_33: num
     atom_resid_34: num
     atom_resid_12: num
-    atom_balance_ok: bool
+    atom_balance_ok: num
 
 dec cs_min(a: num, b: num) -> num:
     select(a <= b, a, b)
@@ -280,8 +309,11 @@ dec cs_min(a: num, b: num) -> num:
 dec cs_max(a: num, b: num) -> num:
     select(a >= b, a, b)
 
-dec cs_is_int(x: num) -> bool:
-    find_byte(num_to_bytes(x), 47, 0) < 0
+dec cs_is_int(x: num) -> num:
+    (not has_hinge(x)) and (den_part(x) == 1)
+
+dec q4_edge_dist(u: num, v: num) -> num:
+    abs(q4_bit(u, 0) - q4_bit(v, 0)) + abs(q4_bit(u, 1) - q4_bit(v, 1)) + abs(q4_bit(u, 2) - q4_bit(v, 2)) + abs(q4_bit(u, 3) - q4_bit(v, 3))
 
 dec eval_crossing_window_oriented(inward_count: num, outward_count: num, normal_sign: num, chi_mu: num, hinge_flips: num, certified_bip_count: num, active_trits: num) -> OrientedCrossingWindow:
     assert cs_is_int(inward_count) and cs_is_int(outward_count) and cs_is_int(hinge_flips) and cs_is_int(certified_bip_count) and cs_is_int(active_trits)
@@ -320,56 +352,56 @@ dec eval_crossing_window(inward_count: num, outward_count: num, certified_bip_co
         ow.trits_per_bip,
     )
 
-dec is_valid_packet_byte(c: num) -> bool:
-    c == 43 or c == 45 or c == 48 or c == 72
+dec is_valid_packet_lane(x: num) -> num:
+    structural_eq(x, 0_H) or structural_eq(x, 0_D) or structural_eq(x, 1) or structural_eq(x, -1)
 
-dec validate_packet_symbols_loop(s: bytes, pos: num, n: num) -> bool:
+dec validate_packet_lanes_loop(lanes: [num], pos: num, n: num) -> num:
     select(
         pos >= n,
-        true,
+        1,
         select(
-            is_valid_packet_byte(s[pos]),
-            validate_packet_symbols_loop(s, pos + 1, n),
-            false,
+            is_valid_packet_lane(lanes[pos]),
+            validate_packet_lanes_loop(lanes, pos + 1, n),
+            0,
         ),
     )
 
-dec validate_intervals_loop(ivs: [TickInterval], idx: num, n: num) -> bool:
+dec validate_intervals_loop(ivs: [TickInterval], idx: num, n: num) -> num:
     select(
         idx >= n,
-        true,
+        1,
         select(
             cs_is_int(ivs[idx].start) and cs_is_int(ivs[idx].end) and ivs[idx].start >= 0 and ivs[idx].start <= ivs[idx].end and ivs[idx].end <= 4096,
             validate_intervals_loop(ivs, idx + 1, n),
-            false,
+            0,
         ),
     )
 
-dec count_byte_loop(s: bytes, target: num, pos: num, n: num, acc: num) -> num:
+dec count_lane_loop(lanes: [num], target: num, pos: num, n: num, acc: num) -> num:
     select(
         pos >= n,
         acc,
-        count_byte_loop(s, target, pos + 1, n, acc + select(s[pos] == target, 1, 0)),
+        count_lane_loop(lanes, target, pos + 1, n, acc + select(structural_eq(lanes[pos], target), 1, 0)),
     )
 
-dec count_byte(s: bytes, target: num) -> num:
-    count_byte_loop(s, target, 0, len(s), 0)
+dec count_lane(lanes: [num], target: num) -> num:
+    count_lane_loop(lanes, target, 0, len(lanes), 0)
 
-dec burn_dwell_len_loop(s: bytes, keep_single_dwell: bool, pos: num, n: num, prev_zero: bool, acc: num) -> num:
+dec burn_dwell_len_loop(lanes: [num], keep_single_dwell: num, pos: num, n: num, prev_zero: num, acc: num) -> num:
     select(
         pos >= n,
         acc,
         select(
-            s[pos] == 48,
+            structural_eq(lanes[pos], 0_D),
             burn_dwell_len_loop(
-                s,
+                lanes,
                 keep_single_dwell,
                 pos + 1,
                 n,
-                true,
+                1,
                 acc + select(keep_single_dwell and (not prev_zero), 1, 0),
             ),
-            burn_dwell_len_loop(s, keep_single_dwell, pos + 1, n, false, acc + 1),
+            burn_dwell_len_loop(lanes, keep_single_dwell, pos + 1, n, 0, acc + 1),
         ),
     )
 
@@ -380,14 +412,25 @@ dec raw_tick_sum_loop(ivs: [TickInterval], idx: num, n: num, acc: num) -> num:
         raw_tick_sum_loop(ivs, idx + 1, n, acc + (ivs[idx].end - ivs[idx].start + 1)),
     )
 
-dec tick_in_any_loop(ivs: [TickInterval], t: num, idx: num, n: num) -> bool:
+dec tick_in_any_loop(ivs: [TickInterval], t: num, idx: num, n: num) -> num:
     select(
         idx >= n,
-        false,
+        0,
         select(
             t >= ivs[idx].start and t <= ivs[idx].end,
-            true,
+            1,
             tick_in_any_loop(ivs, t, idx + 1, n),
+        ),
+    )
+
+dec range_all_in_intervals_loop(ivs: [TickInterval], t: num, hi_excl: num) -> num:
+    select(
+        t >= hi_excl,
+        1,
+        select(
+            tick_in_any_loop(ivs, t, 0, len(ivs)),
+            range_all_in_intervals_loop(ivs, t + 1, hi_excl),
+            0,
         ),
     )
 
@@ -417,23 +460,171 @@ dec count_union_ticks_loop(ivs: [TickInterval], t: num, hi: num, acc: num) -> nu
         ),
     )
 
-dec eval_all_scale_packet(rank: num, seat_mode: PacketSeatMode, symbols: bytes, keep_single_dwell: bool, intervals: [TickInterval], c3: num, c_close: num, p_pair_standing: num, chi_a: num, chi_b: num, scale_factor: num) -> WaveletPacketAudit:
+struct WalkScanAcc:
+    ivs: [TickInterval]
+    prev_v: num
+    cycle_start_v: num
+    prev_inside: num
+    prev_chi: num
+    prev_cut: num
+    prev_in_win: num
+    phase_legs: num
+    leg_stage: num
+    outbound_trit: num
+    visited_region: num
+    hinge_flips: num
+    inward: num
+    outward: num
+    active_trits: num
+    completions: num
+
+dec walk_window_step_fold(acc: WalkScanAcc, st: WalkStep) -> WalkScanAcc:
+    assert cs_is_int(st.cut) and cs_is_int(st.v_from) and cs_is_int(st.v_to)
+    assert cs_is_int(st.chi_mu) and cs_is_int(st.was_inside) and cs_is_int(st.inside_after)
+    assert st.cut > acc.prev_cut and st.cut >= 0 and st.cut <= 4096
+    assert st.v_from == acc.prev_v and st.v_to >= 0 and st.v_to <= 15
+    assert (st.was_inside == 0 or st.was_inside == 1) and (st.inside_after == 0 or st.inside_after == 1)
+    assert st.was_inside == acc.prev_inside
+    assert is_valid_packet_lane(st.role_trit)
+    assert st.chi_mu == -1 or st.chi_mu == 1
+    let is_dwell = structural_eq(st.role_trit, 0_D)
+    let is_hinge = structural_eq(st.role_trit, 0_H)
+    let is_polar = structural_eq(st.role_trit, 1) or structural_eq(st.role_trit, -1)
+    assert select(is_dwell, st.v_to == st.v_from, q4_edge_dist(st.v_from, st.v_to) == 1)
+    let in_win = tick_in_any_loop(acc.ivs, st.cut, 0, len(acc.ivs))
+    let chi_flipped = st.chi_mu != acc.prev_chi
+    assert select(chi_flipped, is_hinge, 1)
+    let next_hf = acc.hinge_flips + select(chi_flipped and in_win, 1, 0)
+    select(
+        in_win,
+        walk_window_in_win(acc, st, is_hinge, is_polar, next_hf),
+        WalkScanAcc(
+            acc.ivs,
+            st.v_to,
+            st.v_to,
+            st.inside_after,
+            st.chi_mu,
+            st.cut,
+            0,
+            0,
+            0,
+            0,
+            st.inside_after == 1,
+            next_hf,
+            acc.inward,
+            acc.outward,
+            acc.active_trits,
+            acc.completions,
+        ),
+    )
+
+dec walk_window_in_win(acc: WalkScanAcc, st: WalkStep, is_hinge: num, is_polar: num, next_hf: num) -> WalkScanAcc:
+    let has_gap = acc.prev_in_win and (not range_all_in_intervals_loop(acc.ivs, acc.prev_cut + 1, st.cut))
+    let c_start = select(has_gap, st.v_from, acc.cycle_start_v)
+    let p_legs0 = select(has_gap, 0, acc.phase_legs)
+    let l_stg0 = select(has_gap, 0, acc.leg_stage)
+    let out_t0 = select(has_gap, 0, acc.outbound_trit)
+    let vis0 = select(has_gap, acc.prev_inside == 1, acc.visited_region)
+    let d_in = select(acc.prev_inside == 0 and st.inside_after == 1, 1, 0)
+    let d_out = select(acc.prev_inside == 1 and st.inside_after == 0, 1, 0)
+    let vis1 = vis0 or (acc.prev_inside == 1) or (st.inside_after == 1)
+    let p_legs1 = p_legs0 + select(is_polar, 1, 0)
+    let out_t1 = select(is_polar and l_stg0 == 0, st.role_trit, out_t0)
+    let l_stg1 = select(
+        is_polar,
+        select(
+            l_stg0 == 0,
+            1,
+            select(l_stg0 == 2 and structural_eq(st.role_trit, -out_t0), 3, l_stg0),
+        ),
+        select(is_hinge and l_stg0 == 1, 2, l_stg0),
+    )
+    let closed_now = (st.v_to == c_start) and is_polar and (l_stg1 == 3) and (p_legs1 >= 2)
+    let cert_add = select(closed_now and vis1, 1, 0)
+    WalkScanAcc(
+        acc.ivs,
+        st.v_to,
+        c_start,
+        st.inside_after,
+        st.chi_mu,
+        st.cut,
+        1,
+        select(closed_now, 0, p_legs1),
+        select(closed_now, 0, l_stg1),
+        select(closed_now, 0, out_t1),
+        select(closed_now, st.inside_after == 1, vis1),
+        next_hf,
+        acc.inward + d_in,
+        acc.outward + d_out,
+        acc.active_trits + 1,
+        acc.completions + cert_add,
+    )
+
+dec eval_walk_window(steps: [WalkStep], intervals: [TickInterval], normal_sign: num, prior_origin_established: num) -> WalkWindowAudit:
+    assert len(steps) >= 1 and len(intervals) >= 1
+    assert validate_intervals_loop(intervals, 0, len(intervals))
+    assert normal_sign == 1 or normal_sign == -1
+    assert prior_origin_established == 0 or prior_origin_established == 1
+    let s0 = steps[0]
+    assert cs_is_int(s0.v_from) and cs_is_int(s0.was_inside) and cs_is_int(s0.chi_mu)
+    assert s0.v_from >= 0 and s0.v_from <= 15
+    assert s0.was_inside == 0 or s0.was_inside == 1
+    assert s0.chi_mu == -1 or s0.chi_mu == 1
+    let init = WalkScanAcc(
+        intervals,
+        s0.v_from,
+        s0.v_from,
+        s0.was_inside,
+        s0.chi_mu,
+        -1,
+        0,
+        0,
+        0,
+        0,
+        s0.was_inside == 1,
+        0,
+        0,
+        0,
+        0,
+        0,
+    )
+    let fin = fold(steps, init, walk_window_step_fold)
+    let s_net = normal_sign * (fin.outward - fin.inward)
+    let tot_c = fin.inward + fin.outward
+    let eff_bips = select(prior_origin_established == 1, fin.completions, cs_max(0, fin.completions - 1))
+    let has_bip = eff_bips > 0
+    let rate = select(has_bip, fin.active_trits / eff_bips, 0)
+    WalkWindowAudit(
+        fin.inward,
+        fin.outward,
+        s_net,
+        tot_c,
+        fin.hinge_flips,
+        fin.prev_chi,
+        fin.completions,
+        eff_bips,
+        has_bip,
+        fin.active_trits,
+        rate,
+    )
+
+dec eval_all_scale_packet(rank: num, seat_mode: PacketSeatMode, lanes: [num], keep_single_dwell: num, intervals: [TickInterval], c3: num, c_close: num, p_pair_standing: num, chi_a: num, chi_b: num, scale_factor: num) -> WaveletPacketAudit:
     assert cs_is_int(rank) and cs_is_int(c3) and cs_is_int(c_close) and cs_is_int(p_pair_standing) and cs_is_int(scale_factor)
     assert rank >= 0 and rank <= 8
-    assert len(symbols) >= 1 and len(intervals) >= 1
-    assert validate_packet_symbols_loop(symbols, 0, len(symbols))
+    assert len(lanes) >= 1 and len(intervals) >= 1
+    assert validate_packet_lanes_loop(lanes, 0, len(lanes))
     assert validate_intervals_loop(intervals, 0, len(intervals))
     assert c3 > 0 and c_close > 0 and p_pair_standing > 0 and scale_factor > 0
     assert chi_a == -1 or chi_a == 1
     let is_duad = seat_mode == PacketSeatMode::SeatedDuad
     assert select(is_duad, (not keep_single_dwell) and (chi_b == -chi_a), keep_single_dwell and (chi_b == 0))
-    let h_cnt = count_byte(symbols, 72)
-    let z_cnt = count_byte(symbols, 48)
+    let h_cnt = count_lane(lanes, 0_H)
+    let z_cnt = count_lane(lanes, 0_D)
     assert h_cnt >= 1
-    let b_len = burn_dwell_len_loop(symbols, keep_single_dwell, 0, len(symbols), false, 0)
-    let d_burned = len(symbols) - b_len
+    let b_len = burn_dwell_len_loop(lanes, keep_single_dwell, 0, len(lanes), 0, 0)
+    let d_burned = len(lanes) - b_len
     let z_kept = z_cnt - d_burned
-    let active_non_h = len(symbols) - h_cnt - z_cnt
+    let active_non_h = len(lanes) - h_cnt - z_cnt
     assert select(is_duad, d_burned == z_cnt and active_non_h >= 1, z_kept >= 1 and active_non_h >= 1)
     let seated = select(is_duad, 1, 0)
     let raw_sum = raw_tick_sum_loop(intervals, 0, len(intervals), 0)
@@ -470,7 +661,7 @@ dec eval_all_scale_packet(rank: num, seat_mode: PacketSeatMode, symbols: bytes, 
         stand_p,
     )
 
-dec eval_reflect_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, q_sadar: num, chi_before: num) -> RecipientKickAudit:
+dec eval_reflect_kick(shell_m: num, target_n: num, packet_in: num, seat_open: num, q_sadar: num, chi_before: num) -> RecipientKickAudit:
     assert cs_is_int(shell_m) and cs_is_int(target_n)
     assert shell_m >= 1 and target_n >= 1 and packet_in > 0 and q_sadar > 0 and (chi_before == -1 or chi_before == 1)
     let would_absorb = target_n > shell_m and seat_open and (packet_in == ((1 / (shell_m * shell_m)) - (1 / (target_n * target_n))))
@@ -489,7 +680,7 @@ dec eval_reflect_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bo
         shell_m,
         chi_before,
         chi_before,
-        true,
+        1,
         packet_in,
         0,
         packet_in,
@@ -502,7 +693,7 @@ dec eval_reflect_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bo
         resid,
     )
 
-dec eval_up_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, q_sadar: num, chi_before: num) -> RecipientKickAudit:
+dec eval_up_kick(shell_m: num, target_n: num, packet_in: num, seat_open: num, q_sadar: num, chi_before: num) -> RecipientKickAudit:
     assert cs_is_int(shell_m) and cs_is_int(target_n)
     assert shell_m >= 1 and target_n > shell_m and seat_open and q_sadar > 0
     assert chi_before == -1 or chi_before == 1
@@ -520,7 +711,7 @@ dec eval_up_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, q
         target_n,
         chi_before,
         chi_before,
-        true,
+        1,
         packet_in,
         delta_sh,
         0,
@@ -533,7 +724,7 @@ dec eval_up_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, q
         resid,
     )
 
-dec eval_down_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool, q_sadar: num, chi_before: num) -> RecipientKickAudit:
+dec eval_down_kick(shell_m: num, target_n: num, packet_in: num, seat_open: num, q_sadar: num, chi_before: num) -> RecipientKickAudit:
     assert cs_is_int(shell_m) and cs_is_int(target_n)
     assert shell_m > target_n and target_n >= 1 and seat_open and q_sadar > 0
     assert chi_before == -1 or chi_before == 1
@@ -555,7 +746,7 @@ dec eval_down_kick(shell_m: num, target_n: num, packet_in: num, seat_open: bool,
         target_n,
         chi_before,
         chi_before,
-        true,
+        1,
         packet_in,
         delta_sh,
         delta_sh,
@@ -642,13 +833,13 @@ dec eval_open_duon_pass(shell_m: num, packet_in: num, chi_before: num) -> Recipi
         resid,
     )
 
-dec eval_witnessed_walk_kick(pre_bips: num, seat_coupled: bool, post_bips: num, shell_m: num, target_n: num, packet_in: num, q_sadar: num, chi_before: num) -> WitnessedWalkKickAudit:
+dec eval_witnessed_walk_kick(pre_bips: num, seat_coupled: num, post_bips: num, shell_m: num, target_n: num, packet_in: num, q_sadar: num, chi_before: num) -> WitnessedWalkKickAudit:
     assert cs_is_int(pre_bips) and cs_is_int(post_bips) and cs_is_int(shell_m) and cs_is_int(target_n)
     assert pre_bips >= 2 and post_bips >= 0 and q_sadar > 0
     let k = select(
         seat_coupled,
-        eval_down_kick(shell_m, target_n, packet_in, true, q_sadar, chi_before),
-        eval_reflect_kick(shell_m, target_n, packet_in, false, q_sadar, chi_before),
+        eval_down_kick(shell_m, target_n, packet_in, 1, q_sadar, chi_before),
+        eval_reflect_kick(shell_m, target_n, packet_in, 0, q_sadar, chi_before),
     )
     let obs_after = post_bips >= 2
     let sh_after = select(obs_after, k.shell_after, 0)
@@ -656,7 +847,7 @@ dec eval_witnessed_walk_kick(pre_bips: num, seat_coupled: bool, post_bips: num, 
         pre_bips,
         post_bips,
         seat_coupled,
-        true,
+        1,
         obs_after,
         shell_m,
         target_n,
@@ -665,9 +856,55 @@ dec eval_witnessed_walk_kick(pre_bips: num, seat_coupled: bool, post_bips: num, 
         k,
     )
 
+struct BipVisitAcc:
+    contact_cut: num
+    horizon_cut: num
+    pre_period: num
+    post_period: num
+    l_legs: num
+    prev_pre_cut: num
+    prev_post_cut: num
+    pre_bips: num
+    post_bips: num
+
+dec bip_visit_step_fold(acc: BipVisitAcc, v: BipVisit) -> BipVisitAcc:
+    assert cs_is_int(v.cut) and cs_is_int(v.period)
+    assert v.cut >= 0 and v.cut <= acc.horizon_cut and v.cut != acc.contact_cut
+    let min_gap = cs_max(v.period, acc.l_legs + 1)
+    let is_pre = v.cut < acc.contact_cut
+    assert select(
+        is_pre,
+        (v.period == acc.pre_period) and select(acc.prev_pre_cut < 0, 1, (v.cut - acc.prev_pre_cut) >= min_gap),
+        (v.period == acc.post_period) and select(acc.prev_post_cut < 0, (v.cut - acc.contact_cut) >= min_gap, (v.cut - acc.prev_post_cut) >= min_gap),
+    )
+    BipVisitAcc(
+        acc.contact_cut,
+        acc.horizon_cut,
+        acc.pre_period,
+        acc.post_period,
+        acc.l_legs,
+        select(is_pre, v.cut, acc.prev_pre_cut),
+        select(is_pre, acc.prev_post_cut, v.cut),
+        acc.pre_bips + select(is_pre, 1, 0),
+        acc.post_bips + select(is_pre, 0, 1),
+    )
+
+dec eval_walk_bip_visits(visits: [BipVisit], contact_cut: num, horizon_cut: num, shell_m: num, target_n: num, l_legs: num, seat_coupled: num, packet_in: num, q_sadar: num, chi_before: num) -> WitnessedWalkKickAudit:
+    assert cs_is_int(contact_cut) and cs_is_int(horizon_cut) and cs_is_int(shell_m) and cs_is_int(target_n) and cs_is_int(l_legs)
+    assert contact_cut >= 1 and horizon_cut > contact_cut and l_legs >= 2
+    let pre_p = shell_m * shell_m
+    let post_sh = select(seat_coupled, target_n, shell_m)
+    let post_p = post_sh * post_sh
+    let fin = fold(visits, BipVisitAcc(contact_cut, horizon_cut, pre_p, post_p, l_legs, -1, -1, 0, 0), bip_visit_step_fold)
+    eval_witnessed_walk_kick(fin.pre_bips, seat_coupled, fin.post_bips, shell_m, target_n, packet_in, q_sadar, chi_before)
+
+dec kick_audit_eq(a: RecipientKickAudit, b: RecipientKickAudit) -> num:
+    (a.outcome == b.outcome) and (a.shell_before == b.shell_before) and (a.shell_after == b.shell_after) and (a.chi_before == b.chi_before) and (a.chi_after == b.chi_after) and (a.hinge_0h_preserved == b.hinge_0h_preserved) and (a.packet_in == b.packet_in) and (a.delta_shell == b.delta_shell) and (a.emitted_packet == b.emitted_packet) and (a.emitted_count == b.emitted_count) and (a.total_emitted == b.total_emitted) and (a.sadar_in == b.sadar_in) and (a.sadar_out == b.sadar_out) and (a.sadar_shell_delta == b.sadar_shell_delta) and (a.sadar_balance_residual == b.sadar_balance_residual) and (a.conservation_residual == b.conservation_residual)
+
+dec witnessed_walk_eq(a: WitnessedWalkKickAudit, b: WitnessedWalkKickAudit) -> num:
+    (a.pre_bips == b.pre_bips) and (a.post_bips == b.post_bips) and (a.seat_coupled == b.seat_coupled) and (a.has_observed_before == b.has_observed_before) and (a.has_observed_after == b.has_observed_after) and (a.shell_before == b.shell_before) and (a.target_n == b.target_n) and (a.q_sadar == b.q_sadar) and (a.observed_shell_after == b.observed_shell_after) and kick_audit_eq(a.kick, b.kick)
+
 dec eval_matched_walk_pair(intact: WitnessedWalkKickAudit, removed: WitnessedWalkKickAudit) -> MatchedWalkOperativityAudit:
-    assert cs_is_int(intact.pre_bips) and cs_is_int(intact.post_bips) and cs_is_int(removed.pre_bips) and cs_is_int(removed.post_bips)
-    assert cs_is_int(intact.shell_before) and cs_is_int(intact.target_n)
     assert intact.seat_coupled and (not removed.seat_coupled)
     assert intact.pre_bips == removed.pre_bips
     assert intact.shell_before == removed.shell_before
@@ -675,7 +912,27 @@ dec eval_matched_walk_pair(intact: WitnessedWalkKickAudit, removed: WitnessedWal
     assert intact.q_sadar == removed.q_sadar
     assert intact.kick.packet_in == removed.kick.packet_in
     assert intact.kick.chi_before == removed.kick.chi_before
-    assert intact.has_observed_before and removed.has_observed_before
+    let exp_intact = eval_witnessed_walk_kick(
+        intact.pre_bips,
+        1,
+        intact.post_bips,
+        intact.shell_before,
+        intact.target_n,
+        intact.kick.packet_in,
+        intact.q_sadar,
+        intact.kick.chi_before,
+    )
+    let exp_removed = eval_witnessed_walk_kick(
+        removed.pre_bips,
+        0,
+        removed.post_bips,
+        removed.shell_before,
+        removed.target_n,
+        removed.kick.packet_in,
+        removed.q_sadar,
+        removed.kick.chi_before,
+    )
+    assert witnessed_walk_eq(intact, exp_intact) and witnessed_walk_eq(removed, exp_removed)
     let both_obs = intact.has_observed_after and removed.has_observed_after
     let op_val = select(both_obs and (intact.observed_shell_after != removed.observed_shell_after), 1, 0)
     MatchedWalkOperativityAudit(both_obs, op_val)
@@ -697,7 +954,7 @@ dec sensor_rotor_step(st: SensorRotorState) -> SensorRotorState:
     let next_t = st.tick + 1
     let raw_next = st.pos + st.step
     let wrapped = raw_next >= st.modulus
-    assert select(wrapped, (next_t - st.last_bip_tick) >= 3, true)
+    assert select(wrapped, (next_t - st.last_bip_tick) >= 3, 1)
     SensorRotorState(
         st.step,
         st.modulus,
@@ -802,8 +1059,9 @@ dec eval_internal_leg(rd_lo: num, rd_hi: num) -> InternalLegAudit:
     let exo = TAU_ROTOR_MICROSLOTS - endo
     InternalLegAudit(rd_lo, rd_hi, d_rd, c_beat, co_beat, endo, exo)
 
-dec eval_tetratrion_decay_and_hdt(enclosure_l: num, qext_n: bytes, qext_p: bytes, qext_e: bytes) -> TetratrionDecayAudit:
+dec eval_tetratrion_decay_and_hdt(enclosure_l: num, qext_n: num, qext_p: num, qext_e: num) -> TetratrionDecayAudit:
     assert cs_is_int(enclosure_l) and enclosure_l >= 6 and enclosure_l % 2 == 0
+    assert (not has_hinge(qext_n)) and (not has_hinge(qext_p)) and (not has_hinge(qext_e))
     let pd_34 = 7 * cs_min(RD_34, enclosure_l)
     let pd_33 = 6 * cs_min(RD_33, enclosure_l)
     let w_parent = barrier_add(0_D, trit_shift(0_H, 1))
@@ -832,7 +1090,7 @@ dec eval_tetratrion_decay_and_hdt(enclosure_l: num, qext_n: bytes, qext_p: bytes
     let deut_beta = d_iso.rd_core >= RD_34
     let trit_beta = t_iso.rd_core >= RD_34
     let trit_dpi = t_iso.pi_core - (2 * PI_33 + PI_34)
-    let q_beta = parse_decimal_num(qext_n) - parse_decimal_num(qext_p) - parse_decimal_num(qext_e)
+    let q_beta = qext_n - qext_p - qext_e
     assert q_beta > 0
     TetratrionDecayAudit(
         enclosure_l,
@@ -858,11 +1116,11 @@ dec eval_tetratrion_decay_and_hdt(enclosure_l: num, qext_n: bytes, qext_p: bytes
         tau_ok,
         d_iso.rd_core,
         deut_beta,
-        true,
+        1,
         t_iso.rd_core,
         trit_dpi,
         trit_beta,
-        true,
+        1,
         q_beta,
     )
 
@@ -1065,53 +1323,3 @@ dec eval_po210_boundary_decay_balance() -> Po210BoundaryDecayAudit:
         atom_r12,
         ok,
     )
-
-dec pow10_loop(rem: num, acc: num) -> num:
-    select(rem <= 0, acc, pow10_loop(rem - 1, acc * 10))
-
-dec parse_digits_loop(s: bytes, pos: num, hi: num, acc: num) -> num:
-    select(
-        pos >= hi,
-        acc,
-        parse_digits_step(s, pos, hi, acc),
-    )
-
-dec parse_digits_step(s: bytes, pos: num, hi: num, acc: num) -> num:
-    let c = s[pos]
-    assert c >= 48 and c <= 57
-    parse_digits_loop(s, pos + 1, hi, acc * 10 + (c - 48))
-
-dec parse_decimal_num(s: bytes) -> num:
-    let n = len(s)
-    assert n >= 1
-    let is_neg = s[0] == 45
-    let start = select(is_neg, 1, 0)
-    assert start < n
-    let dot = find_byte(s, 46, start)
-    let raw = select(
-        dot < 0,
-        parse_digits_loop(s, start, n, 0),
-        parse_decimal_split(s, start, dot, n),
-    )
-    select(is_neg, -raw, raw)
-
-dec parse_decimal_split(s: bytes, start: num, dot: num, n: num) -> num:
-    let whole = parse_digits_loop(s, start, dot, 0)
-    let frac_len = n - (dot + 1)
-    let frac = parse_digits_loop(s, dot + 1, n, 0)
-    let den = pow10_loop(frac_len, 1)
-    (whole * den + frac) / den
-
-dec split_csv_fields_loop(line: bytes, pos: num, n: num, acc: [bytes]) -> [bytes]:
-    let cm = find_byte(line, 44, pos)
-    let end_p = select(cm < 0, n, cm)
-    let next_acc = push(acc, slice_bytes(line, pos, end_p))
-    select(
-        cm < 0,
-        next_acc,
-        split_csv_fields_loop(line, cm + 1, n, next_acc),
-    )
-
-dec split_csv_fields(line: bytes) -> [bytes]:
-    let empty: [bytes] = []
-    select(len(line) == 0, empty, split_csv_fields_loop(line, 0, len(line), empty))

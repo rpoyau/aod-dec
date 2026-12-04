@@ -1,4 +1,7 @@
-//! Indentation-aware lexer strictly for the Stage-0 bootstrap subset (`self_host/aodc_self.dec`).
+//! Indentation-aware lexer strictly for the pure-`num` Stage-0 bootstrap (`self_host/aodc_self.dec`).
+//!
+//! Surface Law: Dec has ONLY `num` as its scalar primitive (`: num`, `[T]`, `struct`, `enum`).
+//! Legacy binary/mixed tokens (`bool`, `true`, `false`, `b"..."`, `00_8`, `1t`) do not exist.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TokKind {
@@ -8,13 +11,14 @@ pub enum TokKind {
     Dedent,
     Ident(String),
     Int(i128),
-    Addr8(i64, u32),
-    Bytes(Vec<u8>),
-    Bool(bool),
+    Hinge,
+    DuonZero,
+    Str(Vec<u8>),
     // Keywords
     Use,
     Const,
     Struct,
+    Enum,
     Dec,
     Let,
     Assert,
@@ -38,9 +42,11 @@ pub enum TokKind {
     Le,
     Gt,
     Ge,
+    Cmp,
     Plus,
     Minus,
     Star,
+    Slash,
     FloorDiv,
     Mod,
 }
@@ -149,14 +155,22 @@ pub fn lex(src: &[u8]) -> Result<Vec<Token>, String> {
             continue;
         }
 
-        // Byte string literal b"..."
-        if b == b'b' && i + 1 < n && src[i + 1] == b'"' {
-            i += 2;
+        // Reject legacy byte-string prefix b"..." / b'...' explicitly
+        if b == b'b' && i + 1 < n && (src[i + 1] == b'"' || src[i + 1] == b'\'') {
+            return Err(format!(
+                "line {line}: byte literal prefix `b\"...\"` is forbidden in pure-num Dec; use `\"...\"` ([num])"
+            ));
+        }
+
+        // String literal "..." or '...' -> [num]
+        if b == b'"' || b == b'\'' {
+            let quote = b;
+            i += 1;
             let mut out = Vec::new();
             let mut closed = false;
             while i < n {
                 let ch = src[i];
-                if ch == b'"' {
+                if ch == quote {
                     i += 1;
                     closed = true;
                     break;
@@ -164,7 +178,7 @@ pub fn lex(src: &[u8]) -> Result<Vec<Token>, String> {
                 if ch == b'\\' {
                     i += 1;
                     if i >= n {
-                        return Err(format!("line {line}: unterminated escape in byte literal"));
+                        return Err(format!("line {line}: unterminated escape in string literal"));
                     }
                     let esc = src[i];
                     i += 1;
@@ -174,6 +188,7 @@ pub fn lex(src: &[u8]) -> Result<Vec<Token>, String> {
                         b't' => out.push(b'\t'),
                         b'\\' => out.push(b'\\'),
                         b'"' => out.push(b'"'),
+                        b'\'' => out.push(b'\''),
                         b'0' => out.push(0),
                         b'x' => {
                             if i + 2 > n {
@@ -187,7 +202,10 @@ pub fn lex(src: &[u8]) -> Result<Vec<Token>, String> {
                             i += 2;
                         }
                         other => {
-                            return Err(format!("line {line}: unsupported escape \\{}", other as char));
+                            return Err(format!(
+                                "line {line}: unsupported escape \\{}",
+                                other as char
+                            ));
                         }
                     }
                 } else {
@@ -199,18 +217,38 @@ pub fn lex(src: &[u8]) -> Result<Vec<Token>, String> {
                 }
             }
             if !closed {
-                return Err(format!("line {line}: unterminated byte literal"));
+                return Err(format!("line {line}: unterminated string literal"));
             }
             toks.push(Token {
-                kind: TokKind::Bytes(out),
+                kind: TokKind::Str(out),
                 line,
             });
             continue;
         }
 
-        // Numbers: 0x... hex, [0-7]+_8 octal addr8, or decimal integer
+        // Numbers: 0_H, 0_D, 0x... hex, 0b... binary, or decimal integer
         if b.is_ascii_digit() {
-            if b == b'0' && i + 1 < n && (src[i + 1] == b'x' || src[i + 1] == b'X') {
+            let c1 = if i + 1 < n { src[i + 1] } else { 0 };
+            let c2 = if i + 2 < n { src[i + 2] } else { 0 };
+            let after3_ok =
+                i + 3 >= n || (!src[i + 3].is_ascii_alphanumeric() && src[i + 3] != b'_');
+            if b == b'0' && c1 == b'_' && c2 == b'H' && after3_ok {
+                i += 3;
+                toks.push(Token {
+                    kind: TokKind::Hinge,
+                    line,
+                });
+                continue;
+            }
+            if b == b'0' && c1 == b'_' && c2 == b'D' && after3_ok {
+                i += 3;
+                toks.push(Token {
+                    kind: TokKind::DuonZero,
+                    line,
+                });
+                continue;
+            }
+            if b == b'0' && (c1 == b'x' || c1 == b'X') {
                 i += 2;
                 let start = i;
                 let mut val: i128 = 0;
@@ -233,6 +271,29 @@ pub fn lex(src: &[u8]) -> Result<Vec<Token>, String> {
                 });
                 continue;
             }
+            if b == b'0' && (c1 == b'b' || c1 == b'B') {
+                i += 2;
+                let start = i;
+                let mut val: i128 = 0;
+                while i < n && (src[i] == b'0' || src[i] == b'1' || src[i] == b'_') {
+                    if src[i] != b'_' {
+                        let d = (src[i] - b'0') as i128;
+                        val = val
+                            .checked_mul(2)
+                            .and_then(|v| v.checked_add(d))
+                            .ok_or_else(|| format!("line {line}: binary literal overflow"))?;
+                    }
+                    i += 1;
+                }
+                if i == start {
+                    return Err(format!("line {line}: empty binary literal"));
+                }
+                toks.push(Token {
+                    kind: TokKind::Int(val),
+                    line,
+                });
+                continue;
+            }
 
             let start = i;
             while i < n && (src[i].is_ascii_digit() || src[i] == b'_') {
@@ -240,30 +301,14 @@ pub fn lex(src: &[u8]) -> Result<Vec<Token>, String> {
             }
             let raw = &src[start..i];
             if raw.ends_with(b"_8") {
-                let digits = &raw[..raw.len() - 2];
-                if digits.is_empty() {
-                    return Err(format!("line {line}: empty octal literal"));
-                }
-                let mut val: i64 = 0;
-                let mut width: u32 = 0;
-                for &d in digits {
-                    if d == b'_' {
-                        continue;
-                    }
-                    if !(b'0'..=b'7').contains(&d) {
-                        return Err(format!("line {line}: invalid octal digit in addr8 literal"));
-                    }
-                    val = val
-                        .checked_mul(8)
-                        .and_then(|v| v.checked_add((d - b'0') as i64))
-                        .ok_or_else(|| format!("line {line}: addr8 overflow"))?;
-                    width += 1;
-                }
-                toks.push(Token {
-                    kind: TokKind::Addr8(val, width),
-                    line,
-                });
-                continue;
+                return Err(format!(
+                    "line {line}: legacy addr8 octal literal `_8` is forbidden in pure-num Dec"
+                ));
+            }
+            if i < n && src[i] == b't' {
+                return Err(format!(
+                    "line {line}: legacy trit suffix `t` is forbidden in pure-num Dec"
+                ));
             }
             let mut val: i128 = 0;
             for &d in raw {
@@ -291,21 +336,35 @@ pub fn lex(src: &[u8]) -> Result<Vec<Token>, String> {
             }
             let s = std::str::from_utf8(&src[start..i])
                 .map_err(|_| format!("line {line}: invalid utf-8 identifier"))?;
+            if s == "true" || s == "false" {
+                return Err(format!(
+                    "line {line}: boolean literal `{s}` is forbidden in pure-num Dec; use indicator `1` or `0`"
+                ));
+            }
             let kind = match s {
                 "use" => TokKind::Use,
                 "const" => TokKind::Const,
                 "struct" => TokKind::Struct,
+                "enum" => TokKind::Enum,
                 "dec" => TokKind::Dec,
                 "let" => TokKind::Let,
                 "assert" => TokKind::Assert,
-                "true" => TokKind::Bool(true),
-                "false" => TokKind::Bool(false),
                 "and" => TokKind::And,
                 "or" => TokKind::Or,
                 "not" => TokKind::Not,
                 _ => TokKind::Ident(s.to_string()),
             };
             toks.push(Token { kind, line });
+            continue;
+        }
+
+        // Three-char operator <=>
+        if b == b'<' && i + 2 < n && src[i + 1] == b'=' && src[i + 2] == b'>' {
+            toks.push(Token {
+                kind: TokKind::Cmp,
+                line,
+            });
+            i += 3;
             continue;
         }
 
@@ -358,6 +417,7 @@ pub fn lex(src: &[u8]) -> Result<Vec<Token>, String> {
             b'+' => TokKind::Plus,
             b'-' => TokKind::Minus,
             b'*' => TokKind::Star,
+            b'/' => TokKind::Slash,
             b'%' => TokKind::Mod,
             other => {
                 return Err(format!(

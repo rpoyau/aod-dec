@@ -3,13 +3,13 @@
 #   1. True self-tail-call jmp optimization (TCO): 1,000,000-iteration loop in O(1) stack space.
 #   2. Arbitrary >6 function arity (10-parameter pure-`num` function using x86-64 stack arguments).
 #   3. Inline tag-00/01 `==`/`!=` fast path + heap `10`/`11` fallback + compile-time constant folding.
-#   4. Deterministic bump-arena region reclamation (`arena_mark`, `arena_used_bytes`, `arena_reset`).
+#   4. Deterministic bump-arena region reclamation (`arena_mark`, `arena_used`, `arena_reset`).
 #   5. Pure-`num` `stdlib::num::net` wire parsing, duonic pulse admission, and sharded table ops.
 
 use aod::sys:
-    arena_mark, arena_reset, arena_used_bytes
+    arena_mark, arena_reset, arena_used
 use stdlib::num::net:
-    DuonicPulse, admit_sensor_pulse, format_ok_nums, make_shard_table, parse_num_bytes,
+    DuonicPulse, admit_sensor_pulse, format_ok_nums, make_shard_table, parse_num_text,
     parse_num_csv, shard_table_get, shard_table_put, split_ascii_words
 
 # 1. 1,000,000-iteration self-tail-recursive loop (would overflow 8 MiB stack without TCO!)
@@ -62,32 +62,32 @@ dec main() -> num:
     emit cf1
 
     # 4. Deterministic bump-arena region reclamation across 200 turns
-    let used_before = arena_used_bytes()
+    let used_before = arena_used()
     assert used_before > 0
     let m0 = arena_mark()
     let reclaimed_total = arena_reclaim_loop(200, 0)
     let _r0 = arena_reset(m0)
-    let used_after = arena_used_bytes()
+    let used_after = arena_used()
     assert used_after == used_before
     assert reclaimed_total >= 102400
     emit used_after == used_before
 
     # 5. Pure-`num` stdlib::num::net wire parser, DuonicPulse, and ShardNumTable
-    let words = split_ascii_words(b"SENSE 7 61/52 -3/4\n")
+    let words = split_ascii_words("SENSE 7 61/52 -3/4\n")
     assert len(words) == 4
-    let p_rat = parse_num_bytes(words[2])
+    let p_rat = parse_num_text(words[2])
     assert p_rat.ok and p_rat.val == 61 / 52
-    let csv = parse_num_csv(b"1,-2,3/5,61/52")
+    let csv = parse_num_csv("1,-2,3/5,61/52")
     assert csv.ok and len(csv.vals) == 4 and csv.vals[2] == 3 / 5
     let ok_line = format_ok_nums([1, 61 / 52, -7])
-    assert ok_line == b"OK 1 61/52 -7\n"
+    assert ok_line == "OK 1 61/52 -7\n"
     let cur = admit_sensor_pulse(DuonicPulse(3, 1, 9, 5, 4, 1 / 2))
     assert cur.rho_clipped == 4 and cur.pressure == 36 and cur.overhang == 9 and cur.sadar_flux == 18
-    let t0 = make_shard_table(16)
-    let t1 = shard_table_put(shard_table_put(t0, 65537, 137 / 76), 131073, 61 / 52)
-    assert t1.count == 2
-    assert shard_table_get(t1, 65537, 0) == 137 / 76
-    assert shard_table_get(t1, 131073, 0) == 61 / 52
+    let tbl0 = make_shard_table(16)
+    let tbl1 = shard_table_put(shard_table_put(tbl0, 65537, 137 / 76), 131073, 61 / 52)
+    assert tbl1.count == 2
+    assert shard_table_get(tbl1, 65537, 0) == 137 / 76
+    assert shard_table_get(tbl1, 131073, 0) == 61 / 52
     emit cur.sadar_flux
-    emit shard_table_get(t1, 65537, 0)
+    emit shard_table_get(tbl1, 65537, 0)
     0

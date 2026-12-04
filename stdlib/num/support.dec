@@ -1,5 +1,5 @@
 # Pure `num`-only AOD Support Forms, Moving-Boundary Flux, & Odd-Window Shedding Algebra (`stdlib::num::support`)
-# ZERO lower numeric primitives (`trit`, `t1`, `int`, `ratio`, `trit_ratio`, `b8`, `b64`, `float`); ZERO coercions.
+# ZERO non-`num` scalar primitives; ZERO `aod::sys` or text imports.
 
 struct SupportForm:
     inner: num
@@ -14,7 +14,7 @@ struct BoundaryAudit:
     c_close: num
     x_shedding: num
     burden_ratio: num
-    seated: bool
+    seated: num
     hinge: num
 
 struct BoundaryStep:
@@ -44,7 +44,7 @@ dec support_beat_co(fast_rd: num, slow_rd: num) -> num:
     assert slow_rd >= 1 and fast_rd > slow_rd
     fast_rd / (fast_rd + slow_rd)
 
-dec odd_window_shedding_audit(p_d: num, c_close: num, seated: bool) -> BoundaryAudit:
+dec odd_window_shedding_audit(p_d: num, c_close: num, seated: num) -> BoundaryAudit:
     assert p_d >= 0 and c_close >= 1
     assert not (seated and p_d > c_close)
     let surplus = select(p_d > c_close, p_d - c_close, 0)

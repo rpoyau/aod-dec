@@ -6,8 +6,10 @@
 use stdlib::num::support:
     proton_336, neutron_346, dimon_126, support_beat_counter, odd_window_shedding_audit
 use stdlib::num::chamber:
-    MODEL_STATUS_TAG, WallMode, ModelProvenance, Vec3, Box3, CarrierSpec, ChamberState, SensorRegion,
+    WallMode, ModelProvenance, Vec3, Box3, CarrierSpec, ChamberState, SensorRegion,
     make_carrier, concentric_box, run_observed_chamber
+use stdlib::num::text:
+    MODEL_STATUS_TAG
 
 dec build_opposing_336_chamber() -> ChamberState:
     let p336 = proton_336()
@@ -41,7 +43,7 @@ dec main() -> num:
     assert d.pi == 4 and d.rd1 == 9
     assert support_beat_counter(p.rd1, d.rd1) == 61 / 52
     assert support_beat_counter(n.rd1, p.rd1) == 137 / 76
-    let pre = odd_window_shedding_audit(27, 24, false)
+    let pre = odd_window_shedding_audit(27, 24, 0)
     assert pre.x_shedding == 3 and pre.burden_ratio == 9 / 8 and has_hinge(pre.hinge)
 
     # 2. Construct identical opposing 3:3:6 spatial preparation & 4 concentric passive shell sensors

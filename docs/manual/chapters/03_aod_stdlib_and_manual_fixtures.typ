@@ -12,10 +12,11 @@
 
 #aod-paragraph("Setup.")
 Eight pure-`num` modules under `stdlib/num/` expose executable AOD Manual calculations through `use stdlib::num::*`,
-compiled directly into static libc-free ELF64 executables by `stage2` (#tabref("tab:stdlib-modules")).
-Complete symbol tables extracted automatically by self-hosted `aod_docgen` appear in #secref("sec:selfhost-num-api")
-(the seven core modules `q4`..`net`) and #secref("sec:api-reference") (`cluster_sadar.dec`, the eight self-hosted
-tools, and all twelve migrated `manual_examples/01..12`).
+compiled directly into static libc-free ELF64 executables by `stage2` (#tabref("tab:stdlib-modules")). The six
+mathematical modules (`q4`, `wavelet`, `support`, `chamber`, `markov`, `cluster_sadar`) carry zero `aod::sys` and
+zero `stdlib::num::text` imports (`aod_audit ... pure_math`). Complete symbol tables extracted automatically by
+self-hosted `aod_docgen` appear in #secref("sec:selfhost-num-api") (`q4`..`net`) and #secref("sec:api-reference")
+(`cluster_sadar.dec`, the eight self-hosted tools, and all twelve migrated `manual_examples/01..12`).
 
 #figure(
   kind: table,
@@ -32,11 +33,11 @@ tools, and all twelve migrated `manual_examples/01..12`).
       [`stdlib::num::q4`], [`ex/01..03, 05`], [Exact $Q_4$ 4-cube vertex parity, non-backtracking axis selection, and exact rational step-$N$ Markov occupancy (`step 4`: `1/9`, `2/3`, `2/9`; `step 40` den `3^38`).],
       [`stdlib::num::wavelet`], [`ex/01`, `man/02`], [Coord-0 beats (`61/52`, `137/76`), single-support loop-current `DuadSeat` requiring `0_H`, Balmer ladder (`27/20`, `189/125`, `8/5`), opposing duon superposition retaining standing pressure, and ring shedding surplus.],
       [`stdlib::num::support`], [`man/01, 03, 06`], [Canonical `proton_336` (`Pi=30, RD=61`), `neutron_346` (`Pi=68, RD=137`), `dimon_126` (`Pi=4, RD=9`), counter/co-chiral beats, odd-window shedding audit (`0_H`), and conservative `moving_boundary_step`.],
-      [`stdlib::num::chamber`], [`ex/04`, `man/06, 11`], [Transparent spatial chamber (`Open` / `Reflective`), `0_H` chiral reversals, 0/1/2/4 passive sensors, committed-edge byte-for-byte passivity, boundary-crossing/bip tallies, and `MODEL_STATUS_TAG`.],
+      [`stdlib::num::chamber`], [`ex/04`, `man/06, 11`], [Pure-math spatial chamber (`Open` / `Reflective`), `0_H` chiral reversals, 0/1/2/4 passive sensors, committed-edge `[num]` passivity, and typed `CrossingEvent` / `BipCertificate` tallies.],
       [`stdlib::num::markov`], [`ex/05`], [Exact 108-trajectory step-4 ensemble identity (`tv = 0`), analytical mixing contraction, and live 4,800-tick non-backtracking $Q_4$ walker (`0` backtracks).],
-      [`stdlib::num::text`], [`tools/selfhost/*`, `man/10`], [Zero-float byte/line splitting, comment stripping, substring search, and canonical JSON emitters powering all self-hosted tools.],
-      [`stdlib::num::net`], [`ex/06`, `aod_net_daemon`], [Wire parser (`parse_num_bytes`, `parse_num_csv`), `DuonicPulse` admission, and sharded `ShardNumTable` over `/net/bus` and `AF_UNIX`.],
-      [`stdlib::num::cluster_sadar`], [`man/10, 12`], [Full `RC-047..RC-052` exact parity: two-channel Duad/Duon packets & crossing windows, outward-normal 11-event `1:2` kicks & witnessed walks, H/D/T ladders, `3:4 -> 3:3` decay, Ditrion `RD=21` rings/orbits, and heavy-metal (`Yb`, `Pb`, `Po`) FRG + Awareness shells.],
+      [`stdlib::num::text`], [`tools/selfhost/*`, `man/10`], [Float-free `[num]` line/CSV splitting, `parse_decimal_num`, comment stripping, substring search, `MODEL_STATUS_TAG`, and canonical JSON emitters.],
+      [`stdlib::num::net`], [`ex/06`, `aod_net_daemon`], [Wire parser (`parse_num_text`, `parse_num_csv`), `DuonicPulse` admission, and sharded `ShardNumTable` over `/net/bus` and `AF_UNIX`.],
+      [`stdlib::num::cluster_sadar`], [`man/12`], [Pure-math `RC-047..RC-052` parity: `[num]` lane packets, ordered 3-stage `WalkStep` return detector (`eval_walk_window`), 11-event `1:2` kicks, `BipVisit` & matched-arm verifier (`eval_matched_walk_pair`), H/D/T ladders, `3:4 -> 3:3` decay, Ditrion `RD=21` shells, and heavy-metal (`Xe`, `Yb`, `Pb`, `Po`) FRG + Awareness.],
       bottomrule,
     )
   ],
@@ -88,23 +89,24 @@ equations (#aod-cite("aod-manual-v41")) and execute without Rust or floats on `s
    and SWELLS/Tau `UNRESOLVED_PROVENANCE_QUARANTINED` guard (`RC-011`/`RC-020`), and live zero-hardcoding
    ingestion of all 90 ticks from `bindings/aod/s4_fixtures/wavelet_shedding_simulation.csv` inside
    `10_s4_cycle_shedding_90tick.dec` (`ticks=90`, shedding on `29..39`, exact `19:31` outward/local balance).
-6. *Two-Channel Wavelet Packets, Outward-Normal `1:2` Kicks, H/D/T Shell Ladders, `3:4 -> 3:3` Decay, Rank
-   $r = 1..2$ Shells, and Generalized Heavy-Metal FRG + Awareness (`12_cluster_sadar_packets_shells.dec`):* Mirrors
-   upstream `RC-047..RC-052` directly in `stdlib/num/cluster_sadar.dec` and populates #tabref("tab:live-cluster-sadar")
-   and #figref("fig:cluster-sadar-shells") live from `/docs/manual/data/selfhost_num_witnesses.json`, enforcing exact
-   integer counts via the total boolean predicate `cs_is_int` on discrete crossing, bip, shell, and tick parameters
-   while preserving rational `num` ratios and burdens, separating observer boundary convention (`normal_sign`) from
-   intrinsic `0_H` hinge chirality (`chi_mu`), verifying supplied pre/post-contact integer bip-count summaries with
-   matched-arm `target_n` and `q_sadar` equality (`eval_matched_walk_pair`), deriving closed-window LCM coupled-rotor
-   demos (`eval_coupled_rotor_demo`, `385/366` and `27/20`), evaluating the rational recurrent FRG ring value
+6. *Two-Channel Wavelet Packets, Ordered Walk Return Certification, Outward-Normal `1:2` Kicks, H/D/T Shell
+   Ladders, `3:4 -> 3:3` Decay, Rank $r = 1..2$ Shells, and Heavy-Metal FRG + Awareness
+   (`12_cluster_sadar_packets_shells.dec`):* Mirrors upstream `RC-047..RC-052` directly in pure-math
+   `stdlib/num/cluster_sadar.dec` (`0` `aod::sys`, `0` `text` imports) and populates #tabref("tab:live-cluster-sadar")
+   and #figref("fig:cluster-sadar-shells") live from `/docs/manual/data/selfhost_num_witnesses.json`, enforcing
+   structural-hinge-safe integer domains via `cs_is_int(x) = (not has_hinge(x)) and (den_part(x) == 1)` (`0_D -> 1`,
+   `0_H -> 0`), verifying $Q_4$ Hamming-1 walks, per-step `was_inside` continuity, interval-gap resets, and ordered
+   `Outbound -> 0_H -> Reflected` return closure with explicit `prior_origin_established` reclosure accounting
+   (#mainequation("main:eq:beat-reclosure"), #mainequation("main:eq:closure-phase-window")) in `eval_walk_window`,
+   enforcing period-spaced `BipVisit` traces (`eval_walk_bip_visits`) and full record recomputation in
+   `eval_matched_walk_pair` so contradictory `has_observed_after` flags with `post_bips = 0` fail closed, deriving
+   closed-window LCM coupled-rotor demos (`385/366` and `27/20`), evaluating rational recurrent FRG ring values
    (#mainequation("main:eq:frg-recurrent-ring-value"), #mainequation("main:eq:frg-identity")) for `Xe-132` (`1404/25`)
-   and conditional even--even $""^(176)"Yb" - ""^(174)"Yb"$ shift `102/7129823` while holding the external output
-   projection $lambda_(cal(Y))$ (#mainequation("main:eq:frg-value-map")) unbound, distinguishing occupancy-model REOS
-   evaluations at fixed species (`eval_single_control_reos`) from cross-species finite differences
-   (`eval_matched_reos_response`), verifying declared `Po-210` stoichiometric atom balance
-   `(84,126,84) -> (82,124,82) + (2,2,0) + (0,0,2)`, and quarantining external `Yb` ($F' = 3/2$ at `+833.24(75) MHz`,
-   $F' = 1/2$ at `+1152.86(60) MHz`), `Pb`, and `Po` measurements with uncomputed residuals
-   (#aod-cite("hellwig-hydrogen-1970, wineland-deuterium-1972, banerjee-yb-2003, moscatelli-pb-1982, kondev-nds-2025, basunia-nds-2014")).
+   and conditional even--even $""^(176)"Yb" - ""^(174)"Yb"$ shift `102/7129823` while holding $lambda_(cal(Y))$
+   (#mainequation("main:eq:frg-value-map")) unbound, distinguishing fixed-species REOS (`eval_single_control_reos`)
+   from cross-species differences (`eval_matched_reos_response`), verifying `Po-210` stoichiometric atom balance
+   `(84,126,84) -> (82,124,82) + (2,2,0) + (0,0,2)`, and quarantining external `Yb`, `Pb`, and `Po` measurements
+   via `HoldGate` (#aod-cite("hellwig-hydrogen-1970, wineland-deuterium-1972, banerjee-yb-2003, moscatelli-pb-1982, kondev-nds-2025, basunia-nds-2014")).
 
 #figure(
   kind: table,
@@ -118,8 +120,8 @@ equations (#aod-cite("aod-manual-v41")) and execute without Rust or floats on `s
       toprule,
       [*Upstream Vector*], [*Exact `stage2` Output*], [*Scope & Provenance Gate*],
       midrule,
-      [`RC-047` Two-channel packets ($r=0..3$)], [ratio #raw(_cs.rc047_ratio_r0), $P_"scaled" = #_cs.rc047_p_scaled_r0 .. #_cs.rc047_p_scaled_r3$, duad stand #_cs.rc047_standing_r2, duon stand #_cs.rc047_standing_r3, xings #_cs.f1_boundary_crossings (net #_cs.f1_boundary_signed_net, flip $chi'$=#_cs.f1_hinge_flip_chi_after)], [Seated duads ($E_2^(plus.minus)$) burn optional dwell; open duons ($E_2^0$) retain `0_D`; `cs_is_int` guards discrete counts; `F1` separates observer normal convention from `0_H` hinge chirality.],
-      [`RC-048` 11-event outward-normal kicks], [reflect (#raw(_cs.rc048_reflect_sadar_in), +#raw(_cs.rc048_reflect_sadar_out)), Ly$alpha$ #raw(_cs.rc048_up_kick_ly_alpha), stim #raw(_cs.rc048_down_kick_stim_total), spont `0_H` (+#raw(_cs.rc048_spont_0h_sadar_out), #raw(_cs.rc048_spont_0h_shell_delta)), 2-arm `Op`=#_cs.f2_matched_two_arm_op_e], [Fixed outward normal $hat(n)_"out"$ unifies Python/Rust/Dec push--pull signs; `eval_matched_walk_pair` verifies supplied integer bip summaries with matched `target_n` and `q_sadar`.],
+      [`RC-047` Two-channel packets ($r=0..3$)], [ratio #raw(_cs.rc047_ratio_r0), $P_"scaled" = #_cs.rc047_p_scaled_r0 .. #_cs.rc047_p_scaled_r3$, duad stand #_cs.rc047_standing_r2, duon stand #_cs.rc047_standing_r3, xings #_cs.f1_boundary_crossings (net #_cs.f1_boundary_signed_net, flip $chi'$=#_cs.f1_hinge_flip_chi_after)], [Seated duads ($E_2^(plus.minus)$) burn optional dwell; open duons ($E_2^0$) retain `0_D`; `cs_is_int` rejects `0_H`; `eval_walk_window` enforces `Outbound -> 0_H -> Reflected`.],
+      [`RC-048` 11-event outward-normal kicks], [reflect (#raw(_cs.rc048_reflect_sadar_in), +#raw(_cs.rc048_reflect_sadar_out)), Ly$alpha$ #raw(_cs.rc048_up_kick_ly_alpha), stim #raw(_cs.rc048_down_kick_stim_total), spont `0_H` (+#raw(_cs.rc048_spont_0h_sadar_out), #raw(_cs.rc048_spont_0h_shell_delta)), 2-arm `Op`=#_cs.f2_matched_two_arm_op_e], [Fixed outward normal $hat(n)_"out"$ unifies push--pull signs; `eval_walk_bip_visits` & `eval_matched_walk_pair` enforce arm-consistent `has_observed_after`.],
       [`RC-049` H / D / T shell ladders], [H: RD=#_cs.rc049_protium_rd (Ly$alpha$ #raw(_cs.rc049_protium_ly_alpha), #_cs.rc049_protium_rotor_endo/#_cs.rc049_protium_rotor_exo), D: RD=#_cs.rc049_deuterium_rd (Ly$alpha$ #raw(_cs.rc049_deuterium_ly_alpha), rotor #raw(_cs.rc049_sensor_recurrence_dh)), T: RD=#_cs.rc049_tritium_rd (Ly$alpha$ #raw(_cs.rc049_tritium_ly_alpha))], [Dynamic LCM coupled-rotor demo reduces `385/366`, #text(size: 6.2pt)[#_wrap-gate(_cs.tritium_qext_gate)], #text(size: 6.2pt)[#_wrap-gate(_cs.spin_multiplet_gate)].],
       [`RC-050` `3:4 -> 3:3` decay & stability], [$Delta Pi_"duon" = #_cs.rc050_open_duon_pi$, $Delta R D_"duon" = #_cs.rc050_open_duon_rd$, rotor #raw(_cs.rc050_visible_frac) seated vs #raw(_cs.rc050_open_duon_frac) $E_2^0$, $Q_beta = $ #raw(_cs.rc050_qext_qbeta_mev)], [Matches Tau Stage 2 (`RC-027`); D (`RD=99<137`) fusion-stabilized; T (`RD=167>137`) both channels active.],
       [`RC-051` Conditional rings & orbits], [$C_6..C_(12)$ shed (#_cs.rc051_shed_c6,#_cs.rc051_shed_c7,#_cs.rc051_shed_c8,#_cs.rc051_shed_c9,#_cs.rc051_shed_c10,#_cs.rc051_shed_c11,#_cs.rc051_shed_c12); $(r_"out"/r_"in")^3$: Cassini #raw(_cs.rc051_cassini_r3), C/B #raw(_cs.rc051_saturn_cb_r3), Jup--Sat #raw(_cs.rc051_jup_sat_r3), Nep--Plu #raw(_cs.rc051_nep_plu_r3), Earth--Ven #raw(_cs.rc051_ear_ven_r3)], [Conditional Ditrion (`RD=21`) cadence-shell fixture; Solar O0 gate #text(size: 6.2pt)[#_wrap-gate(_cs.solar_o0_gate)].],

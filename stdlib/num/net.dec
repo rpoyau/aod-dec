@@ -1,17 +1,17 @@
 # Pure `num`-only `aod-net` Wire Parser, Duonic Pulse Admission, & Sharded Table (`stdlib::num::net`)
-# ZERO lower numeric primitives; ZERO Rust execution; compiled directly by self-hosted `stage2` ELF64.
+# ZERO non-`num` scalar primitives; compiled directly by self-hosted `stage2` ELF64.
 
 use aod::sys:
-    num_to_bytes
+    num_to_text
 use stdlib::num::text:
-    join_bytes
+    join_text
 
 struct ParseNumOut:
-    ok: bool
+    ok: num
     val: num
 
 struct ParseCsvOut:
-    ok: bool
+    ok: num
     vals: [num]
 
 struct DuonicPulse:
@@ -48,7 +48,7 @@ dec num_min_local(a: num, b: num) -> num:
 dec num_max_local(a: num, b: num) -> num:
     select(a >= b, a, b)
 
-dec skip_ascii_ws(s: bytes, pos: num, n: num) -> num:
+dec skip_ascii_ws(s: [num], pos: num, n: num) -> num:
     select(
         pos >= n,
         pos,
@@ -59,7 +59,7 @@ dec skip_ascii_ws(s: bytes, pos: num, n: num) -> num:
         ),
     )
 
-dec scan_word_end(s: bytes, pos: num, n: num) -> num:
+dec scan_word_end(s: [num], pos: num, n: num) -> num:
     select(
         pos >= n,
         pos,
@@ -70,7 +70,7 @@ dec scan_word_end(s: bytes, pos: num, n: num) -> num:
         ),
     )
 
-dec split_ascii_words_loop(s: bytes, pos: num, n: num, acc: [bytes]) -> [bytes]:
+dec split_ascii_words_loop(s: [num], pos: num, n: num, acc: [[num]]) -> [[num]]:
     let p0 = skip_ascii_ws(s, pos, n)
     select(
         p0 >= n,
@@ -78,110 +78,110 @@ dec split_ascii_words_loop(s: bytes, pos: num, n: num, acc: [bytes]) -> [bytes]:
         split_ascii_words_step(s, p0, n, acc),
     )
 
-dec split_ascii_words_step(s: bytes, p0: num, n: num, acc: [bytes]) -> [bytes]:
+dec split_ascii_words_step(s: [num], p0: num, n: num, acc: [[num]]) -> [[num]]:
     let p1 = scan_word_end(s, p0, n)
-    split_ascii_words_loop(s, p1, n, push(acc, slice_bytes(s, p0, p1)))
+    split_ascii_words_loop(s, p1, n, push(acc, slice(s, p0, p1)))
 
-dec split_ascii_words(s: bytes) -> [bytes]:
-    let empty: [bytes] = []
+dec split_ascii_words(s: [num]) -> [[num]]:
+    let empty: [[num]] = []
     split_ascii_words_loop(s, 0, len(s), empty)
 
-dec parse_uint_loop(s: bytes, pos: num, n: num, acc: num) -> ParseNumOut:
+dec parse_uint_loop(s: [num], pos: num, n: num, acc: num) -> ParseNumOut:
     select(
         pos >= n,
-        ParseNumOut(true, acc),
+        ParseNumOut(1, acc),
         parse_uint_step(s, pos, n, acc),
     )
 
-dec parse_uint_step(s: bytes, pos: num, n: num, acc: num) -> ParseNumOut:
+dec parse_uint_step(s: [num], pos: num, n: num, acc: num) -> ParseNumOut:
     let c = s[pos]
     select(
         c >= 48 and c <= 57,
         parse_uint_loop(s, pos + 1, n, acc * 10 + (c - 48)),
-        ParseNumOut(false, 0),
+        ParseNumOut(0, 0),
     )
 
-dec parse_signed_int_bytes(s: bytes) -> ParseNumOut:
+dec parse_signed_int_text(s: [num]) -> ParseNumOut:
     let n = len(s)
     select(
         n == 0,
-        ParseNumOut(false, 0),
+        ParseNumOut(0, 0),
         select(
             s[0] == 45,
-            parse_neg_int_bytes(s, n),
+            parse_neg_int_text(s, n),
             parse_uint_loop(s, 0, n, 0),
         ),
     )
 
-dec parse_neg_int_bytes(s: bytes, n: num) -> ParseNumOut:
+dec parse_neg_int_text(s: [num], n: num) -> ParseNumOut:
     select(
         n <= 1,
-        ParseNumOut(false, 0),
+        ParseNumOut(0, 0),
         negate_parse_out(parse_uint_loop(s, 1, n, 0)),
     )
 
 dec negate_parse_out(r: ParseNumOut) -> ParseNumOut:
-    select(r.ok, ParseNumOut(true, -r.val), ParseNumOut(false, 0))
+    select(r.ok, ParseNumOut(1, -r.val), ParseNumOut(0, 0))
 
-dec find_slash_bytes(s: bytes, pos: num, n: num) -> num:
+dec find_slash_text(s: [num], pos: num, n: num) -> num:
     select(
         pos >= n,
         -1,
-        select(s[pos] == 47, pos, find_slash_bytes(s, pos + 1, n)),
+        select(s[pos] == 47, pos, find_slash_text(s, pos + 1, n)),
     )
 
-dec parse_num_bytes(s: bytes) -> ParseNumOut:
+dec parse_num_text(s: [num]) -> ParseNumOut:
     let n = len(s)
-    let sl = find_slash_bytes(s, 0, n)
+    let sl = find_slash_text(s, 0, n)
     select(
         sl < 0,
-        parse_signed_int_bytes(s),
-        parse_ratio_bytes(s, sl, n),
+        parse_signed_int_text(s),
+        parse_ratio_text(s, sl, n),
     )
 
-dec parse_ratio_bytes(s: bytes, sl: num, n: num) -> ParseNumOut:
-    let p = parse_signed_int_bytes(slice_bytes(s, 0, sl))
+dec parse_ratio_text(s: [num], sl: num, n: num) -> ParseNumOut:
+    let p = parse_signed_int_text(slice(s, 0, sl))
     let q = parse_uint_loop(s, sl + 1, n, 0)
     select(
         p.ok and q.ok and sl + 1 < n and q.val > 0,
-        ParseNumOut(true, p.val / q.val),
-        ParseNumOut(false, 0),
+        ParseNumOut(1, p.val / q.val),
+        ParseNumOut(0, 0),
     )
 
-dec find_comma_bytes(s: bytes, pos: num, n: num) -> num:
+dec find_comma_text(s: [num], pos: num, n: num) -> num:
     select(
         pos >= n,
         -1,
-        select(s[pos] == 44, pos, find_comma_bytes(s, pos + 1, n)),
+        select(s[pos] == 44, pos, find_comma_text(s, pos + 1, n)),
     )
 
-dec parse_num_csv_loop(s: bytes, pos: num, n: num, acc: [num]) -> ParseCsvOut:
-    let cm = find_comma_bytes(s, pos, n)
+dec parse_num_csv_loop(s: [num], pos: num, n: num, acc: [num]) -> ParseCsvOut:
+    let cm = find_comma_text(s, pos, n)
     let end_p = select(cm < 0, n, cm)
-    let item = parse_num_bytes(slice_bytes(s, pos, end_p))
+    let item = parse_num_text(slice(s, pos, end_p))
     select(
         not item.ok,
-        ParseCsvOut(false, acc),
+        ParseCsvOut(0, acc),
         select(
             cm < 0,
-            ParseCsvOut(true, push(acc, item.val)),
+            ParseCsvOut(1, push(acc, item.val)),
             parse_num_csv_loop(s, cm + 1, n, push(acc, item.val)),
         ),
     )
 
-dec parse_num_csv(s: bytes) -> ParseCsvOut:
+dec parse_num_csv(s: [num]) -> ParseCsvOut:
     let empty: [num] = []
-    select(len(s) == 0, ParseCsvOut(true, empty), parse_num_csv_loop(s, 0, len(s), empty))
+    select(len(s) == 0, ParseCsvOut(1, empty), parse_num_csv_loop(s, 0, len(s), empty))
 
-dec format_ok_nums_loop(vals: [num], idx: num, n: num, acc: [bytes]) -> [bytes]:
+dec format_ok_nums_loop(vals: [num], idx: num, n: num, acc: [[num]]) -> [[num]]:
     select(
         idx >= n,
-        push(acc, b"\n"),
-        format_ok_nums_loop(vals, idx + 1, n, push(push(acc, b" "), num_to_bytes(vals[idx]))),
+        push(acc, "\n"),
+        format_ok_nums_loop(vals, idx + 1, n, push(push(acc, " "), num_to_text(vals[idx]))),
     )
 
-dec format_ok_nums(vals: [num]) -> bytes:
-    join_bytes(format_ok_nums_loop(vals, 0, len(vals), [b"OK"]))
+dec format_ok_nums(vals: [num]) -> [num]:
+    join_text(format_ok_nums_loop(vals, 0, len(vals), ["OK"]))
 
 dec admit_sensor_pulse(p: DuonicPulse) -> DuonicCurrent:
     assert p.c3_cap > 0 and p.rd_unclipped >= 0 and p.win_len >= 0

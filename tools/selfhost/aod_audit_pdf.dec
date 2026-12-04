@@ -3,33 +3,33 @@
 # Usage: aod_audit_pdf <pdf1> [pdf2]
 
 use aod::sys:
-    cli_args, read_file_bytes, write_stdout_bytes, sha256_hex
+    cli_args, read_file, write_stdout, sha256_hex
 use stdlib::num::text:
-    join_bytes, starts_with, contains_bytes, json_kv_str, json_kv_num, json_kv_raw
+    join_text, starts_with, contains_text, json_kv_str, json_kv_num, json_kv_raw
 
 dec main() -> num:
     let args = cli_args()
     assert len(args) >= 2
     let p1 = args[1]
-    let b1 = read_file_bytes(p1)
+    let b1 = read_file(p1)
     assert len(b1) >= 1024
-    assert starts_with(b1, b"%PDF-")
-    assert contains_bytes(b1, b"%%EOF")
-    assert not contains_bytes(b1, b"/Subtype /Image")
-    assert not contains_bytes(b1, b"/Subtype/Image")
+    assert starts_with(b1, "%PDF-")
+    assert contains_text(b1, "%%EOF")
+    assert not contains_text(b1, "/Subtype /Image")
+    assert not contains_text(b1, "/Subtype/Image")
     let h1 = sha256_hex(b1)
     let has_cmp = len(args) >= 3
-    let h2 = select(has_cmp, sha256_hex(read_file_bytes(args[2])), h1)
+    let h2 = select(has_cmp, sha256_hex(read_file(args[2])), h1)
     assert h1 == h2
-    let report = join_bytes([
-        b"{",
-        json_kv_str(b"schema", b"aod.selfhost.pdf_audit.v1"), b", ",
-        json_kv_num(b"bytes", len(b1)), b", ",
-        json_kv_str(b"sha256", h1), b", ",
-        json_kv_raw(b"deterministic_match", select(has_cmp, b"true", b"null")), b", ",
-        json_kv_num(b"raster_violations", 0), b", ",
-        json_kv_str(b"status", b"PASS"),
-        b"}\n",
+    let report = join_text([
+        "{",
+        json_kv_str("schema", "aod.selfhost.pdf_audit.v1"), ", ",
+        json_kv_num("bytes", len(b1)), ", ",
+        json_kv_str("sha256", h1), ", ",
+        json_kv_raw("deterministic_match", select(has_cmp, "true", "null")), ", ",
+        json_kv_num("raster_violations", 0), ", ",
+        json_kv_str("status", "PASS"),
+        "}\n",
     ])
-    let _w = write_stdout_bytes(report)
+    let _w = write_stdout(report)
     0

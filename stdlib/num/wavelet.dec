@@ -20,7 +20,7 @@ struct DuadRecord:
 struct WaveletSuperposition:
     net_current: num
     standing_pressure: num
-    hinge_preserved: bool
+    hinge_preserved: num
 
 # Single-support loop-current convention (`loop_cur_a == loop_cur_b`); in two-support opposing-chiral coordinates (`stdlib::num::cluster_sadar`), co-seating maps to `chi_b == -chi_a`.
 dec seat_duad:
@@ -45,7 +45,7 @@ dec balmer_norm(n: num) -> num:
     assert n >= 3
     ((1 / 4) - (1 / (n * n))) / (5 / 36)
 
-dec ring_shedding_surplus(p_d: num, c_close: num, seated: bool) -> num:
+dec ring_shedding_surplus(p_d: num, c_close: num, seated: num) -> num:
     assert p_d >= 0 and c_close >= 1
     assert not (seated and p_d > c_close)
     select(p_d > c_close, p_d - c_close, 0)

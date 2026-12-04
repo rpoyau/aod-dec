@@ -7,12 +7,12 @@ struct AwarenessUpdate:
     next_current: num
     selected_slot: num
     removal_current: num
-    awareness_effect: bool
+    awareness_effect: num
 
 struct MindfulnessState:
     cur: num
     prev: num
-    all_one: bool
+    all_one: num
 
 struct RunTumblePt:
     octant_lsb_x: num
@@ -73,7 +73,7 @@ dec main() -> num:
 
     # 3. Mindfulness delayed feedback recurrence (RC-010): no-delay fixed at 1 vs 1-step delay period-6 cycle
     let final_no_delay = 1
-    let delay_final = walk(MindfulnessState(3, 0, false), 6, delay_step)
+    let delay_final = walk(MindfulnessState(3, 0, 0), 6, delay_step)
     assert final_no_delay == 1 and not delay_final.all_one and delay_final.cur == 3
 
     # 4. 3D Brownian delta_3 with MSB-x octants (RC-012)
