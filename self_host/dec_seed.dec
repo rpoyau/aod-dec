@@ -1,4 +1,4 @@
-# Alpha-Omega Dynamics (AOD) Pure `num`-Only Self-Hosting Compiler (aodc_self.dec)
+# Frozen Stage-0 Pure `num`-Only Self-Hosting Seed Compiler (`self_host/dec_seed.dec`)
 # Compiles pure `num`-only Dec source directly to standalone static libc-free Linux x86-64 ELF64.
 # Foundational Surface Law: `num` is the SOLE scalar primitive in Dec (`[T]`, `struct`, `enum` only).
 # Host OS encoding/decoding is strictly isolated inside `aod::sys`.
@@ -563,11 +563,11 @@ dec chk_ind_rax() -> [num]:
 # ============================================================================
 
 dec build_rt_assert_fail() -> [num]:
-    let msg = "aodc: AssertionFailed\n"
+    let msg = "dec: AssertionFailed\n"
     cb5(
         [0x48, 0x8D, 0x35, 5, 0, 0, 0],
         jmp_over(msg),
-        cb3(b5(0xBF, 2, 0, 0, 0), b5(0xBA, 22, 0, 0, 0), b5(0xB8, 1, 0, 0, 0)),
+        cb3(b5(0xBF, 2, 0, 0, 0), b5(0xBA, len(msg), 0, 0, 0), b5(0xB8, 1, 0, 0, 0)),
         b2(0x0F, 0x05),
         cb3(b5(0xBF, 1, 0, 0, 0), b5(0xB8, 60, 0, 0, 0), b2(0x0F, 0x05)),
     )
@@ -2632,7 +2632,7 @@ dec build_rt_bn_divmod() -> [num]:
         b4(0x48, 0x8D, 0x7B, 0x02),
         b4(0x48, 0xC1, 0xE7, 0x03),
         call_rt(RT_ALLOC),
-        b5(0x48, 0x89, 0x44, 0x24, 0x18),
+   b5(0x48, 0x89, 0x44, 0x24, 0x18),
         b3(0x48, 0x89, 0xC7),
         b4(0x48, 0x8D, 0x4B, 0x02),
         b2(0x31, 0xC0),
@@ -2883,7 +2883,7 @@ dec build_rt_bn_op_add() -> [num]:
     ])
 
 dec build_rt_bn_op_muldiv() -> [num]:
-    # rdi = a, rsi = b, rdx = is_div -> rax = a * b or a / b (arbitrary precision)
+    # rdi = a, r a, rsi = b, rdx = is_div -> rax = a * b or a / b (arbitrary precision)
     let ret_zero = join_seq([
         b2(0x31, 0xC0),
         b4(0x48, 0x83, 0xC4, 0x40),

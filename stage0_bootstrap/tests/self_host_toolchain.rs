@@ -17,7 +17,7 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const EXPECTED_SEED_ELF_SHA256: &str =
-    "a99e48de53734c3b717fd1874718d422391bcb9512932083fb74a0329f2f3170";
+    "24521063f6fb419df52ae6f80c5cd07de86b9658361ef5c4ae344a1849e2a9c4";
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
