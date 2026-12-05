@@ -1,10 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/aod-core",
-    "crates/aod-rt",
-    "crates/aod-llvm",
-    "crates/aodc",
+    "stage0_bootstrap",
 ]
 
 [workspace.package]
